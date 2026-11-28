@@ -35,7 +35,7 @@ test("should recover from transient HTTP 503 throttling and resume sealed OPFS s
       "#EXT-X-TARGETDURATION:1",
       ...Array.from(
         { length: totalSegments },
-        (_, i) => `#EXTINF:0.1,\nseg${i}.ts`,
+        (_, segmentNumber) => `#EXTINF:0.1,\nseg${segmentNumber}.ts`,
       ),
       "#EXT-X-ENDLIST",
     ].join("\n");
@@ -185,8 +185,11 @@ test("should recover from transient HTTP 503 throttling and resume sealed OPFS s
       );
 
       // Segments 0..99 were checkpointed into part-000001.ts and must NOT be re-fetched!
-      for (const idx of Array.from({ length: 100 }, (_, i) => i)) {
-        expect(segmentHits.get(idx) ?? 0).toBe(0);
+      for (const segmentIndex of Array.from(
+        { length: 100 },
+        (_, offset) => offset,
+      )) {
+        expect(segmentHits.get(segmentIndex) ?? 0).toBe(0);
       }
 
       // Only un-sealed tail segments (>= 100) were fetched on resume.
@@ -198,7 +201,7 @@ test("should recover from transient HTTP 503 throttling and resume sealed OPFS s
 
         for await (const key of root.keys()) names.push(key);
 
-        return names.filter((n) => n.startsWith("hls-resume-"));
+        return names.filter((dirName) => dirName.startsWith("hls-resume-"));
       });
 
       expect(opfsDirs).toEqual([]);

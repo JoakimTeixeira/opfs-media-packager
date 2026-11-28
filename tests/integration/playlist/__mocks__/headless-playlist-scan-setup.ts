@@ -12,13 +12,13 @@ import {
 } from "./headless-playlist-scan-harness.ts";
 
 globalThis.setTimeout = ((
-  fn: (...args: unknown[]) => void,
-  ms = 0,
+  callback: (...args: unknown[]) => void,
+  delayMs = 0,
   ...args: unknown[]
 ) =>
   realSetTimeout(
-    fn,
-    ms > 20 ? Math.min(15, Math.ceil(ms / 40)) : ms,
+    callback,
+    delayMs > 20 ? Math.min(15, Math.ceil(delayMs / 40)) : delayMs,
     ...args,
   )) as unknown as typeof globalThis.setTimeout;
 
@@ -53,13 +53,13 @@ export async function waitForScanReady(
   const deadline = Date.now() + timeoutMs;
 
   while (Date.now() < deadline) {
-    const res = await harness.sendRuntimeMessage(
+    const response = await harness.sendRuntimeMessage(
       { type: "get-playlist-scan", scanId },
       extSender,
     );
 
-    if (res?.scan?.status === "ready") return res.scan;
-    await new Promise<void>((r) => setTimeout(r, 25));
+    if (response?.scan?.status === "ready") return response.scan;
+    await new Promise<void>((resolve) => setTimeout(resolve, 25));
   }
 
   const latest = await harness.sendRuntimeMessage(

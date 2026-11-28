@@ -73,19 +73,21 @@ test("should expand collapsed sidebar sections and reset subtitle resource floor
     await page.addScriptTag({ content: contentScript });
 
     const outcome = await page.evaluate(async () => {
-      const win = window as unknown as {
+      const mockWindow = window as unknown as {
         readonly __events: string[];
         readonly __runtimeListeners: ((
-          msg: Record<string, unknown>,
+          runtimeMessage: Record<string, unknown>,
           sender: Record<string, unknown>,
           sendResponse: (value: unknown) => void,
         ) => unknown)[];
       };
 
-      const dispatch = (msg: Record<string, unknown>): Promise<unknown> =>
+      const dispatch = (
+        runtimeMessage: Record<string, unknown>,
+      ): Promise<unknown> =>
         new Promise((resolve) => {
-          for (const listener of win.__runtimeListeners) {
-            listener(msg, {}, resolve);
+          for (const listener of mockWindow.__runtimeListeners) {
+            listener(runtimeMessage, {}, resolve);
           }
         });
 
@@ -103,7 +105,7 @@ test("should expand collapsed sidebar sections and reset subtitle resource floor
         beforeTracks,
         navResult,
         afterTracks,
-        events: [...win.__events],
+        events: [...mockWindow.__events],
       };
     });
 

@@ -44,7 +44,9 @@ test("Tier 1.5 invisible same-origin iframe captures nested player iframe via pa
           {
             type: "playlist-items-probe-done",
             requestId: stringField(message, "requestId"),
-            unresolvedIndices: probeLessons(message).map((l) => l.itemIndex),
+            unresolvedIndices: probeLessons(message).map(
+              (probeItem) => probeItem.itemIndex,
+            ),
             unresolvedLinks: {},
           },
           { id: EXT_ID, tab: { id: tabId }, frameId: 0, url: lessons[0].url },

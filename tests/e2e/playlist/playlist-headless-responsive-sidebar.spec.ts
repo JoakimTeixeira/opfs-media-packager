@@ -82,15 +82,16 @@ test("should extract all 21 lessons across large, medium, and small responsive b
         .poll(
           async () => {
             return await page.evaluate(() => {
-              const win = window as unknown as {
+              const mockWindow = window as unknown as {
                 readonly __messages: readonly {
                   readonly type?: string;
                   readonly outline?: { readonly items?: readonly unknown[] };
                 }[];
               };
 
-              const outlines = win.__messages.filter(
-                (msg) => msg.type === "playlist-outline",
+              const outlines = mockWindow.__messages.filter(
+                (recordedMessage) =>
+                  recordedMessage.type === "playlist-outline",
               );
 
               return outlines.at(-1)?.outline?.items?.length ?? 0;

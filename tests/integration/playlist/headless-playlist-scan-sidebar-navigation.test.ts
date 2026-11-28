@@ -109,7 +109,9 @@ test("Tier 1.5 steps invisibly through sidebar lessons, skips seeded stream on f
           {
             type: "playlist-items-probe-done",
             requestId: stringField(message, "requestId"),
-            unresolvedIndices: probeLessons(message).map((l) => l.itemIndex),
+            unresolvedIndices: probeLessons(message).map(
+              (probeItem) => probeItem.itemIndex,
+            ),
             unresolvedLinks: { 2: linkedPostUrl },
           },
           {

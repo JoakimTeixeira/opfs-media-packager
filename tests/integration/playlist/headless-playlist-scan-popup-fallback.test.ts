@@ -36,7 +36,9 @@ test("Tier 2 fallback opens minimized popup WITHOUT focused property and NEVER f
           {
             type: "playlist-items-probe-done",
             requestId: stringField(message, "requestId"),
-            unresolvedIndices: probeLessons(message).map((l) => l.itemIndex),
+            unresolvedIndices: probeLessons(message).map(
+              (probeItem) => probeItem.itemIndex,
+            ),
             unresolvedLinks: {},
           },
           { id: EXT_ID, tab: { id: tabId }, frameId: 0, url: lessons[0].url },
@@ -64,7 +66,7 @@ test("Tier 2 fallback opens minimized popup WITHOUT focused property and NEVER f
   );
 
   // Give async Tier 1 -> Tier 1.5 -> Tier 2 transition a tick to run
-  await new Promise<void>((r) => setTimeout(r, 120));
+  await new Promise<void>((resolve) => setTimeout(resolve, 120));
   assert.strictEqual(harness.calls.windowsCreated.length, 1);
   assert.strictEqual(harness.calls.windowsCreated[0].state, "minimized");
   assert.strictEqual(harness.calls.windowsCreated[0].type, "popup");

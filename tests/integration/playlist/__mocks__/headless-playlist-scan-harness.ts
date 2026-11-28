@@ -61,8 +61,8 @@ export function createHarness() {
         return `${EXT_ORIGIN}${path}`;
       },
       onMessage: {
-        addListener(fn: RuntimeMessageListener): void {
-          messageListeners.push(fn);
+        addListener(listener: RuntimeMessageListener): void {
+          messageListeners.push(listener);
         },
       },
     },
@@ -78,13 +78,13 @@ export function createHarness() {
           }
 
           if (Array.isArray(keys)) {
-            const out: Record<string, unknown> = {};
+            const entries: Record<string, unknown> = {};
 
             for (const key of keys) {
-              if (sessionStore.has(key)) out[key] = sessionStore.get(key);
+              if (sessionStore.has(key)) entries[key] = sessionStore.get(key);
             }
 
-            return out;
+            return entries;
           }
 
           return Object.fromEntries(sessionStore.entries());
@@ -139,7 +139,7 @@ export function createHarness() {
       },
       async remove(tabId: number): Promise<void> {
         tabs.delete(tabId);
-        for (const fn of tabRemovedListeners) await fn(tabId);
+        for (const listener of tabRemovedListeners) await listener(tabId);
       },
       async sendMessage(
         tabId: number,
@@ -154,8 +154,8 @@ export function createHarness() {
         addListener(): void {},
       },
       onRemoved: {
-        addListener(fn: TabRemovedListener): void {
-          tabRemovedListeners.push(fn);
+        addListener(listener: TabRemovedListener): void {
+          tabRemovedListeners.push(listener);
         },
       },
     },
@@ -179,24 +179,26 @@ export function createHarness() {
 
         tabs.set(tabId, tab);
 
-        const win: MockWindow = {
+        const createdWindow: MockWindow = {
           id: winId,
           state: opts.state || "normal",
           tabs: [tab],
         };
 
-        windows.set(winId, win);
+        windows.set(winId, createdWindow);
         calls.windowsCreated.push({ ...opts, id: winId, tabId });
 
-        return win;
+        return createdWindow;
       },
       async remove(winId: number): Promise<void> {
-        const win = windows.get(winId);
+        const existingWindow = windows.get(winId);
 
         windows.delete(winId);
 
-        if (win?.tabs) {
-          for (const t of win.tabs) tabs.delete(t.id);
+        if (existingWindow?.tabs) {
+          for (const windowTab of existingWindow.tabs) {
+            tabs.delete(windowTab.id);
+          }
         }
       },
     },
@@ -230,8 +232,8 @@ export function createHarness() {
     },
     webRequest: {
       onCompleted: {
-        addListener(fn: WebRequestListener): void {
-          webRequestListeners.push(fn);
+        addListener(listener: WebRequestListener): void {
+          webRequestListeners.push(listener);
         },
       },
     },
@@ -294,11 +296,11 @@ export function createHarness() {
     sendRuntimeMessage,
     emitWebRequest,
     reset,
-    setTabMessageHandler(fn: TabMessageHandler): void {
-      harnessState.tabMessageHandler = fn;
+    setTabMessageHandler(handler: TabMessageHandler): void {
+      harnessState.tabMessageHandler = handler;
     },
-    setFetchHandler(fn: FetchHandler): void {
-      harnessState.fetchHandler = fn;
+    setFetchHandler(handler: FetchHandler): void {
+      harnessState.fetchHandler = handler;
     },
     async mockFetch(
       url: string | URL | Request,
