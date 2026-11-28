@@ -661,7 +661,9 @@ interface PageMediaResponse {
   const GENERIC_ITEM_KEYS: readonly string[] = [
     "rich_text_body",
     "tiptap_body",
+    "serialized_rich_text_body",
     "featured_media",
+    "featured_media_embed",
   ];
 
   function recordHasGenericTopicKey(record: Record<string, unknown>): boolean {
@@ -681,11 +683,24 @@ interface PageMediaResponse {
     );
   }
 
+  function hasUsableRichTextValue(value: unknown): boolean {
+    if (typeof value === "string") return value.trim().length > 0;
+
+    return isObjectRecord(value) && Object.keys(value).length > 0;
+  }
+
   function extractRichTextField(payload: unknown): unknown {
-    return (
-      nestedTopicField(payload, "rich_text_body") ??
-      nestedTopicField(payload, "tiptap_body")
-    );
+    for (const key of [
+      "rich_text_body",
+      "tiptap_body",
+      "serialized_rich_text_body",
+    ]) {
+      const candidate = nestedTopicField(payload, key);
+
+      if (hasUsableRichTextValue(candidate)) return candidate;
+    }
+
+    return null;
   }
 
   function extractDocumentsFromPayload(
@@ -961,9 +976,24 @@ interface PageMediaResponse {
     parsed: URL,
     linkedTopicRoute: RegExpExecArray,
   ): Promise<LinkedTopicApiResult> {
-    const template = observedState.genericTopicTemplate;
+    const currentRoute =
+      sidebarRoutePath.exec(location.pathname) ||
+      spaceOverviewPath.exec(location.pathname);
 
-    if (!template || parsed.origin !== location.origin) {
+    if (
+      !currentRoute ||
+      linkedTopicRoute[1].toLowerCase() !== currentRoute[1].toLowerCase() ||
+      parsed.origin !== location.origin
+    ) {
+      return Object.freeze({ stream: null, rateLimited: false });
+    }
+
+    const template = effectiveGenericTopicTemplate(
+      linkedTopicRoute[3],
+      linkedTopicRoute[2],
+    );
+
+    if (!template) {
       return Object.freeze({ stream: null, rateLimited: false });
     }
 
@@ -1556,9 +1586,7 @@ interface PageMediaResponse {
   }
 
   function maybePublishSpaceOutline(parsed: unknown): void {
-    if (!isObjectRecord(parsed) || !Array.isArray(parsed.course_sections)) {
-      return;
-    }
+    if (!isObjectRecord(parsed)) return;
 
     const route =
       sidebarRoutePath.exec(location.pathname) ||
@@ -1577,6 +1605,8 @@ interface PageMediaResponse {
     const spaceId = validIdentifierString(parsed.id);
 
     if (spaceId) observedState.spaceId = spaceId;
+
+    if (!Array.isArray(parsed.course_sections)) return;
 
     const trackTitle = firstStringField(parsed, ["name", "title"]) || spaceSlug;
 

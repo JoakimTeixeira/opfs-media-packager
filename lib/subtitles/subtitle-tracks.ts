@@ -18,6 +18,9 @@ const TRANSCRIPT_METADATA_PATTERN =
 const STORYBOARD_PATH_PATTERN =
   /(?:^|[/_-])(?:mosaic|storyboard|thumbnails?|thumbs?|sprites?|preview)(?:[._/-]|$)/i;
 
+const CHAPTERS_PATH_PATTERN =
+  /(?:(?:^|\/)media_chapters(?:\/|$)|(?:^|[/_-])chapters?\.(?:vtt|srt|ttml|dfxp)$)/i;
+
 const CUE_TIMING_PATTERN = /\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3}\s*-->/;
 
 const STORYBOARD_CUE_LINE_PATTERN =
@@ -25,12 +28,16 @@ const STORYBOARD_CUE_LINE_PATTERN =
 
 /**
  * Returns true when a URL pathname looks like a video thumbnail/storyboard
- * sprite map (such as `mosaic.vtt`) rather than spoken captions.
+ * sprite map (such as `mosaic.vtt`) or video chapter track (such as
+ * `/media_chapters/...` or `chapters.vtt`) rather than spoken captions.
  */
 export function isStoryboardSubtitleUrl(url: string): boolean {
   try {
-    return STORYBOARD_PATH_PATTERN.test(
-      decodeURIComponent(new URL(url).pathname),
+    const decodedPath = decodeURIComponent(new URL(url).pathname);
+
+    return (
+      STORYBOARD_PATH_PATTERN.test(decodedPath) ||
+      CHAPTERS_PATH_PATTERN.test(decodedPath)
     );
   } catch {
     return false;
@@ -51,7 +58,8 @@ export function isTranscriptMetadataUrl(url: string): boolean {
 
 /**
  * Returns true when a URL points to a supported subtitle file extension or an
- * explicit transcript endpoint and is not a thumbnail/storyboard preview VTT.
+ * explicit transcript endpoint and is not a thumbnail/storyboard preview or
+ * video chapter track.
  */
 export function isSubtitleResourceUrl(url: string): boolean {
   try {
