@@ -25,14 +25,14 @@ export type RuntimeMessageHandler = (
 ) => void;
 
 export interface MockChromeWindow {
-  __recordMessage?: (msg: unknown) => void;
-  __childMessage?: (msg: unknown) => void;
+  __recordMessage?: (message: unknown) => void;
+  __childMessage?: (message: unknown) => void;
   __onMsg?: RuntimeMessageHandler | null;
   chrome?: {
     runtime: {
-      sendMessage: (msg: unknown) => Promise<{ ok: boolean }>;
+      sendMessage: (message: unknown) => Promise<{ ok: boolean }>;
       onMessage: {
-        addListener: (fn: RuntimeMessageHandler) => void;
+        addListener: (listener: RuntimeMessageHandler) => void;
       };
     };
   };

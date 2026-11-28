@@ -93,9 +93,9 @@ function collectNodePlainText(
   if (SGID_LINK_NODE_TYPES.has(String(node.type || ""))) {
     const attrs = externalRecord(node.attrs);
     const sgid = stringField(attrs?.sgid);
-    const ref = sgid ? entitiesBySgid.get(sgid) : undefined;
+    const entityReference = sgid ? entitiesBySgid.get(sgid) : undefined;
 
-    if (ref?.title) parts.push(ref.title);
+    if (entityReference?.title) parts.push(entityReference.title);
   }
 
   for (const child of node.content ?? []) {
@@ -130,9 +130,9 @@ function resolveDirectNodeUrl(
   const attrs = externalRecord(node.attrs);
 
   if (SGID_LINK_NODE_TYPES.has(type)) {
-    const ref = entitiesBySgid.get(stringField(attrs?.sgid));
+    const entityReference = entitiesBySgid.get(stringField(attrs?.sgid));
 
-    if (ref) return ref.url;
+    if (entityReference) return entityReference.url;
   }
 
   if (SGID_LINK_NODE_TYPES.has(type) || EMBED_LINK_NODE_TYPES.has(type)) {

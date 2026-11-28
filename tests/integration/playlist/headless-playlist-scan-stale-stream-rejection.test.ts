@@ -50,7 +50,9 @@ test("Tier 1.5 ignores stale collect-direct-video matching previousStreamKey aft
           {
             type: "playlist-items-probe-done",
             requestId,
-            unresolvedIndices: probeLessons(message).map((l) => l.itemIndex),
+            unresolvedIndices: probeLessons(message).map(
+              (probeItem) => probeItem.itemIndex,
+            ),
             unresolvedLinks: {},
           },
           {

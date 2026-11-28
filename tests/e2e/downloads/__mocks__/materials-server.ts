@@ -15,35 +15,35 @@ import {
 } from "../__fixtures__/download-data.ts";
 
 export function handleMaterialsE2eRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
+  request: IncomingMessage,
+  response: ServerResponse,
   port: number,
   segmentBuffer: Buffer,
   recordHit: (key: string) => void,
 ): void {
-  const origin = req.headers.origin;
+  const origin = request.headers.origin;
 
-  res.setHeader("Access-Control-Allow-Origin", origin || "*");
-  res.setHeader("Access-Control-Allow-Credentials", "true");
-  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "*");
+  response.setHeader("Access-Control-Allow-Origin", origin || "*");
+  response.setHeader("Access-Control-Allow-Credentials", "true");
+  response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  response.setHeader("Access-Control-Allow-Headers", "*");
 
-  if (req.method === "OPTIONS") {
-    res.writeHead(204);
-    res.end();
+  if (request.method === "OPTIONS") {
+    response.writeHead(204);
+    response.end();
 
     return;
   }
 
-  const host = req.headers.host || "";
+  const host = request.headers.host || "";
 
-  const pathname = new URL(req.url || "/", `http://${host || "127.0.0.1"}`)
+  const pathname = new URL(request.url || "/", `http://${host || "127.0.0.1"}`)
     .pathname;
 
   if (host.startsWith("e2e.excalidraw.com")) {
     if (pathname === "/s/test-room/scene-1") recordHit("diagram");
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(E2E_EXCALIDRAW_HTML);
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    response.end(E2E_EXCALIDRAW_HTML);
 
     return;
   }
@@ -51,11 +51,11 @@ export function handleMaterialsE2eRequest(
   if (pathname === "/redirect-pdf") {
     recordHit("redirect-pdf");
 
-    res.writeHead(302, {
+    response.writeHead(302, {
       Location: `http://materials.example.test:${port}/files/apostila.pdf`,
     });
 
-    res.end();
+    response.end();
 
     return;
   }
@@ -63,11 +63,11 @@ export function handleMaterialsE2eRequest(
   if (pathname === "/redirect-img") {
     recordHit("redirect-img");
 
-    res.writeHead(302, {
+    response.writeHead(302, {
       Location: `http://materials.example.test:${port}/files/diagrama.png`,
     });
 
-    res.end();
+    response.end();
 
     return;
   }
@@ -134,14 +134,14 @@ export function handleMaterialsE2eRequest(
 
   if (matched) {
     if (matched.hitKey) recordHit(matched.hitKey);
-    res.writeHead(200, { "Content-Type": matched.contentType });
-    res.end(matched.body);
+    response.writeHead(200, { "Content-Type": matched.contentType });
+    response.end(matched.body);
 
     return;
   }
 
-  res.writeHead(404, { "Content-Type": "text/plain" });
-  res.end("Not Found");
+  response.writeHead(404, { "Content-Type": "text/plain" });
+  response.end("Not Found");
 }
 
 export async function startMaterialsE2eServer(segmentBuffer: Buffer): Promise<{
@@ -156,10 +156,10 @@ export async function startMaterialsE2eServer(segmentBuffer: Buffer): Promise<{
     hits.set(key, (hits.get(key) ?? 0) + 1);
   };
 
-  const server: Server = createServer((req, res) => {
+  const server: Server = createServer((request, response) => {
     handleMaterialsE2eRequest(
-      req,
-      res,
+      request,
+      response,
       portRef.value,
       segmentBuffer,
       recordHit,
