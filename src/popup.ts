@@ -406,6 +406,16 @@ if (tabId) {
   }, 1500);
 }
 
+if (tabId && chrome.storage.onChanged?.addListener) {
+  const expectedOutlineKey = `outline:${tabId}`;
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === "session" && Object.hasOwn(changes, expectedOutlineKey)) {
+      refreshPopup().catch(() => {});
+    }
+  });
+}
+
 clear.addEventListener("click", async () => {
   if (!tabId) return;
   await chrome.runtime.sendMessage({ type: "clear-detections", tabId });
