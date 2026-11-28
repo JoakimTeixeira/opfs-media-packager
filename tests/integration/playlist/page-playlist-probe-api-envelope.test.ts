@@ -24,7 +24,7 @@ test("captures custom deflated-envelope API template from generic JSON fetch and
 
   // Simulate the page's own SPA fetching a non-default API endpoint for the active lesson.
   await sandbox.windowObj.fetch("https://training.example/api/v2/items/9001");
-  await new Promise<void>((r) => setTimeout(r, 40));
+  await new Promise<void>((resolve) => setTimeout(resolve, 40));
 
   const result = await sandbox.runBatchProbe([
     {

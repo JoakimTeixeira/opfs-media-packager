@@ -328,9 +328,9 @@ test("should validate the download request once at the privileged boundary", () 
   );
 
   // Boundary & sanitization checks for sourceTabId, qualityOptions cap/regex/trim, and invalid subtitle shapes.
-  const elevenOptions = Array.from({ length: 11 }, (_, idx) => ({
-    url: `https://cdn.example/${idx}.m3u8`,
-    label: `  ${360 + idx * 10}p (${idx})  `,
+  const elevenOptions = Array.from({ length: 11 }, (_, optionIndex) => ({
+    url: `https://cdn.example/${optionIndex}.m3u8`,
+    label: `  ${360 + optionIndex * 10}p (${optionIndex})  `,
   }));
 
   const capped = validatedDownloadRequest({

@@ -1,4 +1,4 @@
-import vm from "node:vm";
+import nodeVm from "node:vm";
 import {
   type ProbeSandboxOptions,
   type ProbeSandbox,
@@ -26,15 +26,15 @@ export function createProbeSandbox({
 
   const windowObj: ProbeWindow = {
     location: parsedLocation,
-    addEventListener(type: string, fn: MessageListener) {
-      if (type === "message") listeners.push(fn);
+    addEventListener(type: string, listener: MessageListener) {
+      if (type === "message") listeners.push(listener);
     },
     postMessage(data: unknown, origin: string) {
       postedMessages.push({ data, origin });
 
       queueMicrotask(() => {
-        for (const fn of [...listeners]) {
-          fn({
+        for (const listener of [...listeners]) {
+          listener({
             source: frameRef.vmWindow || windowObj,
             origin: parsedLocation.origin,
             data,
@@ -66,10 +66,10 @@ export function createProbeSandbox({
     Uint8Array,
     atob,
     btoa,
-    setTimeout(fn: (...args: unknown[]) => void, delay = 0) {
+    setTimeout(callback: (...args: unknown[]) => void, delay = 0) {
       scheduledDelays.push(delay);
 
-      return setTimeout(fn, 0);
+      return setTimeout(callback, 0);
     },
     clearTimeout,
     Object,
@@ -89,9 +89,9 @@ export function createProbeSandbox({
   windowObj.self = windowObj;
   windowObj.globalThis = windowObj;
 
-  const context = vm.createContext(windowObj);
+  const context = nodeVm.createContext(windowObj);
 
-  frameRef.vmWindow = vm.runInContext("window", context);
+  frameRef.vmWindow = nodeVm.runInContext("window", context);
   compiledProbeScript.runInContext(context);
 
   function runBatchProbe(
@@ -103,31 +103,34 @@ export function createProbeSandbox({
 
     return new Promise((resolve) => {
       const onMessage: MessageListener = (event) => {
-        const msg = asProbeMessage(event.data);
+        const probeMessage = asProbeMessage(event.data);
 
-        if (msg?.requestId !== requestId) return;
+        if (probeMessage?.requestId !== requestId) return;
 
         if (
-          msg.type === "playlist-item-probed" &&
-          typeof msg.itemIndex === "number"
+          probeMessage.type === "playlist-item-probed" &&
+          typeof probeMessage.itemIndex === "number"
         ) {
-          if (msg.partial) {
-            partialLessons.set(msg.itemIndex, msg.stream ?? null);
+          if (probeMessage.partial) {
+            partialLessons.set(
+              probeMessage.itemIndex,
+              probeMessage.stream ?? null,
+            );
 
             return;
           }
 
-          discovered.set(msg.itemIndex, msg.stream ?? null);
+          discovered.set(probeMessage.itemIndex, probeMessage.stream ?? null);
         }
 
-        if (msg.type === "playlist-items-probe-done") {
+        if (probeMessage.type === "playlist-items-probe-done") {
           resolve({
             discovered,
             partialLessons,
-            unresolvedIndices: msg.unresolvedIndices ?? [],
-            unresolvedLinks: msg.unresolvedLinks ?? {},
-            unresolvedLinkLists: msg.unresolvedLinkLists ?? {},
-            rateLimited: Boolean(msg.rateLimited),
+            unresolvedIndices: probeMessage.unresolvedIndices ?? [],
+            unresolvedLinks: probeMessage.unresolvedLinks ?? {},
+            unresolvedLinkLists: probeMessage.unresolvedLinkLists ?? {},
+            rateLimited: Boolean(probeMessage.rateLimited),
           });
         }
       };

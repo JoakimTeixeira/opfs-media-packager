@@ -455,9 +455,9 @@ interface PageMediaResponse {
       );
 
     if (ogTitle?.[1]) return cleanLinkedPageTitle(ogTitle[1]);
-    const h1 = /<h1[^>]*>([\s\S]{1,300}?)<\/h1>/i.exec(html);
+    const headingMatch = /<h1[^>]*>([\s\S]{1,300}?)<\/h1>/i.exec(html);
 
-    if (h1?.[1]) return cleanLinkedPageTitle(h1[1]);
+    if (headingMatch?.[1]) return cleanLinkedPageTitle(headingMatch[1]);
     const titleTag = /<title[^>]*>([\s\S]{1,300}?)<\/title>/i.exec(html);
 
     if (titleTag?.[1]) return cleanLinkedPageTitle(titleTag[1]);
@@ -1634,19 +1634,19 @@ interface PageMediaResponse {
   function copyHeaders(
     source: HeadersInit | undefined,
   ): Readonly<Record<string, string>> {
-    const out: Record<string, string> = {};
+    const copiedHeaders: Record<string, string> = {};
 
-    if (!source) return Object.freeze(out);
+    if (!source) return Object.freeze(copiedHeaders);
 
     try {
       new Headers(source).forEach((value, key) => {
-        out[key] = value;
+        copiedHeaders[key] = value;
       });
     } catch {
       // Ignore non-standard header shapes.
     }
 
-    return Object.freeze(out);
+    return Object.freeze(copiedHeaders);
   }
 
   function resolveItemId(
@@ -1713,9 +1713,9 @@ interface PageMediaResponse {
     });
   }
 
-  function waitMs(ms: number): Promise<void> {
+  function waitMs(durationMs: number): Promise<void> {
     return new Promise((resolve) => {
-      setTimeout(resolve, ms);
+      setTimeout(resolve, durationMs);
     });
   }
 

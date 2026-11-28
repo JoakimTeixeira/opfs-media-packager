@@ -129,9 +129,9 @@ function embeddedNodeLinkTarget(
   const attrs = externalRecord(node.attrs);
 
   if (SGID_LINK_NODE_TYPES.has(type)) {
-    const ref = entitiesBySgid.get(stringField(attrs?.sgid));
+    const entityReference = entitiesBySgid.get(stringField(attrs?.sgid));
 
-    if (ref) return ref;
+    if (entityReference) return entityReference;
   }
 
   if (!EMBED_LINK_NODE_TYPES.has(type)) return null;

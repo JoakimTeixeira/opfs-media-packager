@@ -14,8 +14,10 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
   try {
     const childMessages: RecordedCourseMessage[] = [];
 
-    await page.exposeFunction("__childMessage", (msg: RecordedCourseMessage) =>
-      childMessages.push(msg),
+    await page.exposeFunction(
+      "__childMessage",
+      (recordedMessage: RecordedCourseMessage) =>
+        childMessages.push(recordedMessage),
     );
 
     await page.route("https://training.example/**", (route) => {
@@ -29,18 +31,18 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
     await page.goto("https://training.example/courses/abc/1/2/3/conteudos");
 
     await page.evaluate((src: string) => {
-      const win = window as unknown as MockChromeWindow;
+      const mockWindow = window as unknown as MockChromeWindow;
 
-      win.__onMsg = null;
+      mockWindow.__onMsg = null;
 
-      win.chrome = {
+      mockWindow.chrome = {
         runtime: {
           sendMessage() {
             return Promise.resolve({ ok: true });
           },
           onMessage: {
-            addListener(fn: RuntimeMessageHandler) {
-              win.__onMsg = fn;
+            addListener(listener: RuntimeMessageHandler) {
+              mockWindow.__onMsg = listener;
             },
           },
         },
@@ -50,10 +52,10 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
     }, contentScript);
 
     const openResult = await page.evaluate(async () => {
-      const win = window as unknown as MockChromeWindow;
+      const mockWindow = window as unknown as MockChromeWindow;
 
       return await new Promise<Record<string, unknown>>((done) => {
-        win.__onMsg?.(
+        mockWindow.__onMsg?.(
           {
             type: "open-hidden-probe-frame",
             probeId: "probe-xyz",
@@ -95,20 +97,20 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
 
     const childFrame = page
       .frames()
-      .find((f) => f.name() === "opfs-media-packager-probe:probe-xyz");
+      .find((frame) => frame.name() === "opfs-media-packager-probe:probe-xyz");
 
     expect(childFrame).toBeTruthy();
     if (!childFrame) throw new Error("Expected hidden probe child frame");
     await childFrame.waitForLoadState("domcontentloaded");
 
     await childFrame.evaluate((src: string) => {
-      const win = window as unknown as MockChromeWindow;
+      const mockWindow = window as unknown as MockChromeWindow;
       const parentWin = window.parent as unknown as MockChromeWindow;
 
-      win.chrome = {
+      mockWindow.chrome = {
         runtime: {
-          sendMessage(msg: unknown) {
-            parentWin.__childMessage?.(msg);
+          sendMessage(sentMessage: unknown) {
+            parentWin.__childMessage?.(sentMessage);
 
             return Promise.resolve({ ok: true });
           },
@@ -123,25 +125,31 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
       .poll(
         () =>
           childMessages.some(
-            (m) =>
-              m?.type === "hidden-probe-frame-ready" &&
-              m.probeId === "probe-xyz",
+            (childMessage) =>
+              childMessage?.type === "hidden-probe-frame-ready" &&
+              childMessage.probeId === "probe-xyz",
           ),
         { timeout: 2000 },
       )
       .toBe(true);
 
-    expect(childMessages.some((m) => m?.type === "playlist-outline")).toBe(
-      false,
-    );
+    expect(
+      childMessages.some(
+        (childMessage) => childMessage?.type === "playlist-outline",
+      ),
+    ).toBe(false);
 
-    expect(childMessages.some((m) => m?.type === "page-location")).toBe(false);
+    expect(
+      childMessages.some(
+        (childMessage) => childMessage?.type === "page-location",
+      ),
+    ).toBe(false);
 
     await page.evaluate(async () => {
-      const win = window as unknown as MockChromeWindow;
+      const mockWindow = window as unknown as MockChromeWindow;
 
       await new Promise<Record<string, unknown>>((done) => {
-        win.__onMsg?.(
+        mockWindow.__onMsg?.(
           { type: "close-hidden-probe-frame", probeId: "probe-xyz" },
           {},
           done,

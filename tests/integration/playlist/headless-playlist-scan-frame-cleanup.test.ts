@@ -140,7 +140,9 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
           {
             type: "playlist-items-probe-done",
             requestId,
-            unresolvedIndices: probeLessons(message).map((l) => l.itemIndex),
+            unresolvedIndices: probeLessons(message).map(
+              (probeItem) => probeItem.itemIndex,
+            ),
             unresolvedLinks: { 1: linkedEventUrl },
             unresolvedLinkLists: { 1: [linkedEventUrl] },
           },
@@ -277,7 +279,11 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
   ]);
 
   // Failed navigation for lesson 4 (10.1) aborted cleanly without scraping materials/direct video.
-  assert.deepStrictEqual(probeState.extractedMaterialFrames, [0, 201, 202, 202]);
+  assert.deepStrictEqual(
+    probeState.extractedMaterialFrames,
+    [0, 201, 202, 202],
+  );
+
   assert.deepStrictEqual(probeState.collectedDirectFrames, []);
   assert.strictEqual(scan.discovered.length, 4);
 

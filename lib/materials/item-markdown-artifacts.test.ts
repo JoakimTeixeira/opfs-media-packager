@@ -17,7 +17,7 @@ test("should annotate Markdown inline links and non-inline attachments with down
     "   ",
   );
 
-  const md = [
+  const markdown = [
     "# 1.2 Revisao",
     "",
     "## **Slides**",
@@ -33,7 +33,7 @@ test("should annotate Markdown inline links and non-inline attachments with down
   ].join("\n");
 
   const annotated = annotateMarkdownWithDownloadedArtifacts(
-    md,
+    markdown,
     [
       {
         kind: "slides",

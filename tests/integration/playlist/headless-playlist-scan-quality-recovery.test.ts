@@ -92,12 +92,12 @@ test("list-detections recovers empty quality options via course page fallback an
       type: "playlist-outline",
       outline: {
         title: "IA First Dev",
-        items: Array.from({ length: 21 }, (_, idx) => ({
-          id: `sidebar-${idx}`,
+        items: Array.from({ length: 21 }, (_, sidebarIndex) => ({
+          id: `sidebar-${sidebarIndex}`,
           url: playlistUrl,
-          fileTitle: `1.${idx + 1} Lesson ${idx + 1}`,
+          fileTitle: `1.${sidebarIndex + 1} Lesson ${sidebarIndex + 1}`,
           folderPath: ["1. IA First Dev", "1. Module"],
-          navigationIndex: idx === 0 ? -1 : idx - 1,
+          navigationIndex: sidebarIndex === 0 ? -1 : sidebarIndex - 1,
         })),
       },
     },
@@ -109,10 +109,10 @@ test("list-detections recovers empty quality options via course page fallback an
       type: "playlist-outline",
       outline: {
         title: "IA First Dev",
-        items: Array.from({ length: 2 }, (_, idx) => ({
-          id: `stray-${idx}`,
-          url: `${COURSE_ORIGIN}/c/ai/sections/98/lessons/${idx + 1}`,
-          fileTitle: `1.${idx + 1} Stray ${idx + 1}`,
+        items: Array.from({ length: 2 }, (_, strayIndex) => ({
+          id: `stray-${strayIndex}`,
+          url: `${COURSE_ORIGIN}/c/ai/sections/98/lessons/${strayIndex + 1}`,
+          fileTitle: `1.${strayIndex + 1} Stray ${strayIndex + 1}`,
           folderPath: ["1. IA First Dev", "1. Section"],
         })),
       },

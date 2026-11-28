@@ -125,7 +125,7 @@ function findLinkHref(
 
 export function extractMediaCaptionLink(
   node: TiptapNode,
-  ctx: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
+  context: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
 ): string {
   const attrs = externalRecord(node.attrs);
 
@@ -133,14 +133,18 @@ export function extractMediaCaptionLink(
     stringAttr(attrs, "caption", "title", "alt"),
   );
 
-  const attrHref = safeMarkdownHref(attrs?.href ?? attrs?.link, ctx.pageUrl);
-  const markHref = findLinkHref(node.marks, ctx.pageUrl);
+  const attrHref = safeMarkdownHref(
+    attrs?.href ?? attrs?.link,
+    context.pageUrl,
+  );
+
+  const markHref = findLinkHref(node.marks, context.pageUrl);
   const href = attrHref || markHref;
 
   if (caption && href) return `[${caption}](${href})`;
 
   if (Array.isArray(node.content) && node.content.length > 0) {
-    const nested = renderInlineNodes(node.content, ctx);
+    const nested = renderInlineNodes(node.content, context);
 
     return nested.includes("](") ? nested : "";
   }
@@ -166,28 +170,34 @@ function extractEntityLabel(node: TiptapNode): string {
 
 function rawNodeLinkCandidate(
   attrs: ExternalRecord | null,
-  ref: TiptapEntityRef | undefined,
+  entityReference: TiptapEntityRef | undefined,
 ): unknown {
-  return ref ? ref.url : (attrs?.url ?? attrs?.href ?? attrs?.src);
+  return entityReference
+    ? entityReference.url
+    : (attrs?.url ?? attrs?.href ?? attrs?.src);
 }
 
 function resolveEntityOrLinkTarget(
   node: TiptapNode,
   type: string,
-  ctx: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
+  context: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
 ): { readonly label: string; readonly href: string | null } {
   const attrs = externalRecord(node.attrs);
   const sgid = typeof attrs?.sgid === "string" ? attrs.sgid : "";
 
-  const ref =
+  const entityReference =
     (type === "entity" || type === "embed") && sgid
-      ? ctx.entitiesBySgid?.get(sgid)
+      ? context.entitiesBySgid?.get(sgid)
       : undefined;
 
   const label =
-    (ref ? sanitizeMarkdownText(ref.title) : "") || extractEntityLabel(node);
+    (entityReference ? sanitizeMarkdownText(entityReference.title) : "") ||
+    extractEntityLabel(node);
 
-  const href = safeMarkdownHref(rawNodeLinkCandidate(attrs, ref), ctx.pageUrl);
+  const href = safeMarkdownHref(
+    rawNodeLinkCandidate(attrs, entityReference),
+    context.pageUrl,
+  );
 
   return { label, href };
 }
@@ -195,9 +205,9 @@ function resolveEntityOrLinkTarget(
 function renderEntityOrLinkNode(
   node: TiptapNode,
   type: string,
-  ctx: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
+  context: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
 ): string {
-  const { label, href } = resolveEntityOrLinkTarget(node, type, ctx);
+  const { label, href } = resolveEntityOrLinkTarget(node, type, context);
 
   if (href) {
     return applyStyleMarks(`[${label || href}](${href})`, node.marks ?? []);
@@ -206,7 +216,7 @@ function renderEntityOrLinkNode(
   if (label) return applyStyleMarks(label, node.marks ?? []);
 
   if (Array.isArray(node.content)) {
-    return renderInlineNodes(node.content, ctx);
+    return renderInlineNodes(node.content, context);
   }
 
   return "";
@@ -214,7 +224,7 @@ function renderEntityOrLinkNode(
 
 function renderUnlinkedInlineNode(
   node: TiptapNode,
-  ctx: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
+  context: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
 ): string {
   const type = typeof node.type === "string" ? node.type : "";
 
@@ -228,15 +238,15 @@ function renderUnlinkedInlineNode(
   if (type === "hardBreak") return "  \n";
 
   if (SKIP_TIPTAP_MEDIA_TYPES.has(type)) {
-    return extractMediaCaptionLink(node, ctx);
+    return extractMediaCaptionLink(node, context);
   }
 
-  return renderEntityOrLinkNode(node, type, ctx);
+  return renderEntityOrLinkNode(node, type, context);
 }
 
 export function renderInlineNodes(
   nodes: readonly TiptapNode[] | undefined,
-  ctx: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
+  context: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
 ): string {
   if (!nodes || nodes.length === 0) return "";
 
@@ -260,8 +270,8 @@ export function renderInlineNodes(
   };
 
   for (const node of nodes) {
-    const linkHref = findLinkHref(node.marks, ctx.pageUrl);
-    const rendered = renderUnlinkedInlineNode(node, ctx);
+    const linkHref = findLinkHref(node.marks, context.pageUrl);
+    const rendered = renderUnlinkedInlineNode(node, context);
 
     if (linkHref && rendered) {
       if (pendingLink.href && pendingLink.href !== linkHref) flushPendingLink();

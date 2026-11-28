@@ -1,4 +1,4 @@
-import vm from "node:vm";
+import nodeVm from "node:vm";
 import { readFile } from "node:fs/promises";
 import { deflateSync } from "node:zlib";
 import { type ItemCompanionDocuments } from "../../../../lib/materials/item-assets.ts";
@@ -83,7 +83,7 @@ export class FakeXHR {
 export interface ProbeWindow {
   [key: string]: unknown;
   location: URL;
-  addEventListener(type: string, fn: MessageListener): void;
+  addEventListener(type: string, listener: MessageListener): void;
   postMessage(data: unknown, origin: string): void;
   fetch: ProbeFetch;
   XMLHttpRequest: typeof FakeXHR;
@@ -104,7 +104,7 @@ export interface ProbeWindow {
   atob: typeof atob;
   btoa: typeof btoa;
   setTimeout(
-    fn: (...args: unknown[]) => void,
+    callback: (...args: unknown[]) => void,
     delay?: number,
   ): ReturnType<typeof setTimeout>;
   clearTimeout: typeof clearTimeout;
@@ -127,7 +127,7 @@ export interface ProbeWindow {
 
 export interface ProbeSandbox {
   readonly windowObj: ProbeWindow;
-  readonly context: vm.Context;
+  readonly context: nodeVm.Context;
   readonly postedMessages: readonly {
     readonly data: unknown;
     readonly origin: string;
@@ -143,7 +143,7 @@ export const probeSource = await readFile(
   "utf8",
 );
 
-export const compiledProbeScript = new vm.Script(probeSource, {
+export const compiledProbeScript = new nodeVm.Script(probeSource, {
   filename: "page-course-probe.js",
 });
 

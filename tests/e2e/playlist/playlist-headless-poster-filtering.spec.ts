@@ -68,19 +68,21 @@ test("should filter embed preview and player poster images and disambiguate dupl
     await page.addScriptTag({ content: contentScript });
 
     const outcome = await page.evaluate(async () => {
-      const win = window as unknown as {
+      const mockWindow = window as unknown as {
         readonly __clicked: string[];
         readonly __runtimeListeners: ((
-          msg: Record<string, unknown>,
+          runtimeMessage: Record<string, unknown>,
           sender: Record<string, unknown>,
           sendResponse: (value: unknown) => void,
         ) => unknown)[];
       };
 
-      const dispatch = (msg: Record<string, unknown>): Promise<unknown> =>
+      const dispatch = (
+        runtimeMessage: Record<string, unknown>,
+      ): Promise<unknown> =>
         new Promise((resolve) => {
-          for (const listener of win.__runtimeListeners) {
-            listener(msg, {}, resolve);
+          for (const listener of mockWindow.__runtimeListeners) {
+            listener(runtimeMessage, {}, resolve);
           }
         });
 
@@ -104,7 +106,7 @@ test("should filter embed preview and player poster images and disambiguate dupl
         materialsRes,
         navPunctuated,
         navDuplicate,
-        clicked: [...win.__clicked],
+        clicked: [...mockWindow.__clicked],
       };
     });
 
@@ -116,7 +118,7 @@ test("should filter embed preview and player poster images and disambiguate dupl
       }
     )?.documents;
 
-    expect(materialsPayload?.images?.map((img) => img.url)).toEqual([
+    expect(materialsPayload?.images?.map((image) => image.url)).toEqual([
       "https://assets.example.net/real-diagram-1.png",
       "https://assets.example.net/real-diagram-2.png",
     ]);

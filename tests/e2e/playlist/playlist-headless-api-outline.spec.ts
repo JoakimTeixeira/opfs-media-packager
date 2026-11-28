@@ -13,8 +13,10 @@ test("should extract all 35 multi-chapter API-route lessons updating both pathna
   try {
     const sentMessages: RecordedCourseMessage[] = [];
 
-    await page.exposeFunction("__recordMessage", (msg: RecordedCourseMessage) =>
-      sentMessages.push(msg),
+    await page.exposeFunction(
+      "__recordMessage",
+      (recordedMessage: RecordedCourseMessage) =>
+        sentMessages.push(recordedMessage),
     );
 
     await page.route("https://training.example/**", (route) => {
@@ -42,12 +44,12 @@ test("should extract all 35 multi-chapter API-route lessons updating both pathna
     );
 
     await page.evaluate((src: string) => {
-      const win = window as unknown as MockChromeWindow;
+      const mockWindow = window as unknown as MockChromeWindow;
 
-      win.chrome = {
+      mockWindow.chrome = {
         runtime: {
-          sendMessage(msg: unknown) {
-            win.__recordMessage?.(msg);
+          sendMessage(sentMessage: unknown) {
+            mockWindow.__recordMessage?.(sentMessage);
 
             return Promise.resolve({ ok: true });
           },
@@ -63,15 +65,15 @@ test("should extract all 35 multi-chapter API-route lessons updating both pathna
         () =>
           [...sentMessages]
             .reverse()
-            .find((msg) => msg?.type === "playlist-outline")?.outline?.items
-            ?.length ?? 0,
+            .find((recorded) => recorded?.type === "playlist-outline")?.outline
+            ?.items?.length ?? 0,
         { timeout: 3000 },
       )
       .toBe(35);
 
     const outlineMsg = [...sentMessages]
       .reverse()
-      .find((msg) => msg?.type === "playlist-outline");
+      .find((recorded) => recorded?.type === "playlist-outline");
 
     const outline = outlineMsg?.outline;
 

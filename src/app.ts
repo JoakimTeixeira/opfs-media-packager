@@ -1080,7 +1080,7 @@ async function saveBrowserDownload(
 interface OpfsWorkspace {
   readonly root: FileSystemDirectoryHandle;
   readonly jobDir: string;
-  readonly dir: FileSystemDirectoryHandle;
+  readonly directory: FileSystemDirectoryHandle;
 }
 
 interface RemuxJobOptions {
@@ -1140,8 +1140,8 @@ async function readOpfsResumeUpdatedAt(
   dirName: string,
 ): Promise<number> {
   try {
-    const dir = await root.getDirectoryHandle(dirName);
-    const handle = await dir.getFileHandle(OPFS_CHECKPOINT_FILE);
+    const directory = await root.getDirectoryHandle(dirName);
+    const handle = await directory.getFileHandle(OPFS_CHECKPOINT_FILE);
     const text = await (await handle.getFile()).text();
     const parsed = JSON.parse(text) as { updatedAt?: unknown };
 
@@ -1202,8 +1202,11 @@ async function tryOpenOpfsWorkspace(
   try {
     const root = await navigator.storage.getDirectory();
     const jobDir = jobDirOverride || `${OPFS_JOB_PREFIX}${crypto.randomUUID()}`;
-    const dir = await root.getDirectoryHandle(jobDir, { create: true });
-    const probeHandle = await dir.getFileHandle("probe.tmp", { create: true });
+    const directory = await root.getDirectoryHandle(jobDir, { create: true });
+
+    const probeHandle = await directory.getFileHandle("probe.tmp", {
+      create: true,
+    });
 
     if (typeof probeHandle.createWritable !== "function") {
       await cleanupOpfsDirectory(root, jobDir);
@@ -1211,9 +1214,9 @@ async function tryOpenOpfsWorkspace(
       return null;
     }
 
-    await dir.removeEntry("probe.tmp").catch(() => {});
+    await directory.removeEntry("probe.tmp").catch(() => {});
 
-    return Object.freeze({ root, jobDir, dir });
+    return Object.freeze({ root, jobDir, directory });
   } catch {
     return null;
   }
@@ -1229,10 +1232,10 @@ interface OpfsPartWriterState {
 }
 
 async function saveOpfsCheckpoint(
-  dir: FileSystemDirectoryHandle,
+  directory: FileSystemDirectoryHandle,
   checkpoint: OpfsResumeCheckpoint,
 ): Promise<void> {
-  const handle = await dir.getFileHandle(OPFS_CHECKPOINT_FILE, {
+  const handle = await directory.getFileHandle(OPFS_CHECKPOINT_FILE, {
     create: true,
   });
 
@@ -1243,37 +1246,39 @@ async function saveOpfsCheckpoint(
 }
 
 async function resetOpfsPartsDirectory(
-  dir: FileSystemDirectoryHandle,
+  directory: FileSystemDirectoryHandle,
 ): Promise<void> {
   const toRemove: string[] = [];
 
-  for await (const name of dir.keys()) {
+  for await (const name of directory.keys()) {
     if (name === OPFS_CHECKPOINT_FILE || /^part-\d+\.ts$/i.test(name)) {
       toRemove.push(name);
     }
   }
 
   for (const name of toRemove) {
-    await dir.removeEntry(name).catch(() => {});
+    await directory.removeEntry(name).catch(() => {});
   }
 }
 
 async function loadOpfsCheckpoint(
-  dir: FileSystemDirectoryHandle,
+  directory: FileSystemDirectoryHandle,
   totalSegments: number,
 ): Promise<OpfsResumeCheckpoint | null> {
   try {
     const existingSizes = new Map<string, number>();
 
-    for await (const name of dir.keys()) {
+    for await (const name of directory.keys()) {
       if (!/^part-\d{6}\.ts$/.test(name)) continue;
-      const handle = await dir.getFileHandle(name);
+      const handle = await directory.getFileHandle(name);
       const file = await handle.getFile();
 
       existingSizes.set(name, file.size);
     }
 
-    const checkpointHandle = await dir.getFileHandle(OPFS_CHECKPOINT_FILE);
+    const checkpointHandle =
+      await directory.getFileHandle(OPFS_CHECKPOINT_FILE);
+
     const parsed = JSON.parse(await (await checkpointHandle.getFile()).text());
 
     const validated = validateResumeCheckpoint(
@@ -1287,13 +1292,13 @@ async function loadOpfsCheckpoint(
     // Missing or unreadable checkpoint starts cleanly from segment 1.
   }
 
-  await resetOpfsPartsDirectory(dir);
+  await resetOpfsPartsDirectory(directory);
 
   return null;
 }
 
 async function sealCurrentOpfsPart(
-  dir: FileSystemDirectoryHandle,
+  directory: FileSystemDirectoryHandle,
   totalSegments: number,
   sealedParts: OpfsCheckpointPart[],
   writerState: OpfsPartWriterState,
@@ -1317,7 +1322,7 @@ async function sealCurrentOpfsPart(
   const file = await handle.getFile();
 
   if (!file.size) {
-    await dir.removeEntry(partName).catch(() => {});
+    await directory.removeEntry(partName).catch(() => {});
 
     return;
   }
@@ -1335,7 +1340,7 @@ async function sealCurrentOpfsPart(
     0,
   );
 
-  await saveOpfsCheckpoint(dir, {
+  await saveOpfsCheckpoint(directory, {
     totalSegments,
     completedSegments,
     updatedAt: Date.now(),
@@ -1344,15 +1349,15 @@ async function sealCurrentOpfsPart(
 }
 
 async function openNextOpfsPart(
-  dir: FileSystemDirectoryHandle,
+  directory: FileSystemDirectoryHandle,
   totalSegments: number,
   sealedParts: OpfsCheckpointPart[],
   writerState: OpfsPartWriterState,
 ): Promise<FileSystemWritableFileStream> {
-  await sealCurrentOpfsPart(dir, totalSegments, sealedParts, writerState);
+  await sealCurrentOpfsPart(directory, totalSegments, sealedParts, writerState);
   writerState.partIndex += 1;
   const partName = `part-${String(writerState.partIndex).padStart(6, "0")}.ts`;
-  const handle = await dir.getFileHandle(partName, { create: true });
+  const handle = await directory.getFileHandle(partName, { create: true });
   const writable = await handle.createWritable();
 
   writerState.currentPartName = partName;
@@ -1364,7 +1369,7 @@ async function openNextOpfsPart(
 }
 
 async function writeGroupChunksToOpfs(
-  dir: FileSystemDirectoryHandle,
+  directory: FileSystemDirectoryHandle,
   totalSegments: number,
   partLimit: number,
   segmentGroup: readonly MediaSegment[],
@@ -1385,7 +1390,12 @@ async function writeGroupChunksToOpfs(
       );
 
     const writable = needsNewPart
-      ? await openNextOpfsPart(dir, totalSegments, sealedParts, writerState)
+      ? await openNextOpfsPart(
+          directory,
+          totalSegments,
+          sealedParts,
+          writerState,
+        )
       : writerState.writable;
 
     if (writable) {
@@ -1465,12 +1475,12 @@ async function fetchOrderedSegmentGroups(
 }
 
 async function writeSegmentsToOpfs(
-  dir: FileSystemDirectoryHandle,
+  directory: FileSystemDirectoryHandle,
   media: MediaPlaylistAnalysis,
   parallel: number,
   signal: AbortSignal,
 ): Promise<string[]> {
-  const checkpoint = await loadOpfsCheckpoint(dir, media.segments.length);
+  const checkpoint = await loadOpfsCheckpoint(directory, media.segments.length);
 
   const sealedParts: OpfsCheckpointPart[] = checkpoint
     ? [...checkpoint.parts]
@@ -1504,7 +1514,7 @@ async function writeSegmentsToOpfs(
       signal,
       (segmentGroup, bytes, start) =>
         writeGroupChunksToOpfs(
-          dir,
+          directory,
           media.segments.length,
           partLimit,
           segmentGroup,
@@ -1517,7 +1527,7 @@ async function writeSegmentsToOpfs(
     );
 
     await sealCurrentOpfsPart(
-      dir,
+      directory,
       media.segments.length,
       sealedParts,
       writerState,
@@ -1527,7 +1537,7 @@ async function writeSegmentsToOpfs(
   } catch (error) {
     if (!writerState.ioFailed && writerState.currentPartSegments > 0) {
       await sealCurrentOpfsPart(
-        dir,
+        directory,
         media.segments.length,
         sealedParts,
         writerState,
@@ -1539,7 +1549,7 @@ async function writeSegmentsToOpfs(
 
       await writerState.writable.abort().catch(() => {});
       writerState.writable = null;
-      if (partialName) await dir.removeEntry(partialName).catch(() => {});
+      if (partialName) await directory.removeEntry(partialName).catch(() => {});
     }
 
     throw error;
@@ -1702,13 +1712,13 @@ async function remuxWithOpfsWorkspace(
 
   try {
     const partNames = await writeSegmentsToOpfs(
-      workspace.dir,
+      workspace.directory,
       media,
       parallel,
       signal,
     );
 
-    await workspace.dir.removeEntry(outputName).catch(() => {});
+    await workspace.directory.removeEntry(outputName).catch(() => {});
 
     setStatus(
       "Loading the MP4 engine…",
@@ -1761,10 +1771,10 @@ async function remuxWithOpfsWorkspace(
     }
 
     for (const partName of partNames) {
-      await workspace.dir.removeEntry(partName).catch(() => {});
+      await workspace.directory.removeEntry(partName).catch(() => {});
     }
 
-    const outputHandle = await workspace.dir.getFileHandle(outputName);
+    const outputHandle = await workspace.directory.getFileHandle(outputName);
     const outputFile = await outputHandle.getFile();
 
     if (!outputFile.size) {
@@ -1796,7 +1806,7 @@ async function remuxWithOpfsWorkspace(
     }
 
     if (!jobOutcome.completed) {
-      await workspace.dir.removeEntry(outputName).catch(() => {});
+      await workspace.directory.removeEntry(outputName).catch(() => {});
     }
   }
 }
@@ -2325,9 +2335,9 @@ function inferImageExtension(
 
   if (!extMatch) return "png";
 
-  const ext = extMatch[1].toLowerCase();
+  const extension = extMatch[1].toLowerCase();
 
-  return ext === "jpeg" ? "jpg" : ext;
+  return extension === "jpeg" ? "jpg" : extension;
 }
 
 function imageMimeType(extension: string): string {
@@ -2460,10 +2470,10 @@ function peekUniqueDocumentFilename(
 
   const dotIndex = candidate.lastIndexOf(".");
   const stem = dotIndex > 0 ? candidate.slice(0, dotIndex) : candidate;
-  const ext = dotIndex > 0 ? candidate.slice(dotIndex) : "";
+  const extension = dotIndex > 0 ? candidate.slice(dotIndex) : "";
 
-  for (const suffix of Array.from({ length: 99 }, (_, idx) => idx + 2)) {
-    const next = `${stem} (${suffix})${ext}`;
+  for (const suffix of Array.from({ length: 99 }, (_, offset) => offset + 2)) {
+    const next = `${stem} (${suffix})${extension}`;
 
     if (!usedFilenames.has(next.toLowerCase())) {
       return next;
@@ -2746,16 +2756,23 @@ function existingDocumentFilenameOnDisk(
   const extensions = normalizedExplicit
     ? [
         normalizedExplicit,
-        ...COMMON_IMAGE_EXTENSIONS.filter((ext) => ext !== normalizedExplicit),
+        ...COMMON_IMAGE_EXTENSIONS.filter(
+          (extension) => extension !== normalizedExplicit,
+        ),
       ]
     : COMMON_IMAGE_EXTENSIONS;
 
   return findExistingFilenameByExtensions(
     existingDownloads,
     currentDownloadSubfolder(),
-    (ext) =>
+    (extension) =>
       peekUniqueDocumentFilename(
-        prefixedDocumentFilename(itemTitle, asset.filename, ext, fallbackStem),
+        prefixedDocumentFilename(
+          itemTitle,
+          asset.filename,
+          extension,
+          fallbackStem,
+        ),
         usedFilenames,
       ),
     extensions,
@@ -2814,17 +2831,17 @@ async function downloadDocumentFiles(
           context.signal,
         );
 
-        const ext = isPdf
+        const extension = isPdf
           ? "pdf"
           : inferImageExtension(asset.filename, contentType);
 
-        const mime = isPdf ? "application/pdf" : imageMimeType(ext);
+        const mime = isPdf ? "application/pdf" : imageMimeType(extension);
 
         const targetName = uniqueDocumentFilename(
           prefixedDocumentFilename(
             context.itemTitle,
             asset.filename,
-            ext,
+            extension,
             fallbackStem,
           ),
           context.usedFilenames,
@@ -2859,7 +2876,7 @@ async function exportLinkPayload(
   readonly mime: string;
 }> {
   if (link.kind === "diagram") {
-    const res = await exportViaHiddenFrame<ExportDiagramResponse>({
+    const diagramResponse = await exportViaHiddenFrame<ExportDiagramResponse>({
       url: link.url,
       framePrefix: "opfs-media-packager-diagram-frame:",
       messageType: "export-diagram-svg",
@@ -2868,12 +2885,14 @@ async function exportLinkPayload(
       signal,
     });
 
-    if (!res?.svg || res.ok === false) {
-      throw new Error(res?.error || "Could not export Excalidraw diagram.");
+    if (!diagramResponse?.svg || diagramResponse.ok === false) {
+      throw new Error(
+        diagramResponse?.error || "Could not export Excalidraw diagram.",
+      );
     }
 
     return Object.freeze({
-      contents: res.svg,
+      contents: diagramResponse.svg,
       extension: "svg",
       mime: "image/svg+xml",
     });
@@ -2883,7 +2902,7 @@ async function exportLinkPayload(
 
   if (!safeSlidesUrl) throw new Error("Unsafe slides URL.");
 
-  const res = await exportViaHiddenFrame<ExportSlidesResponse>({
+  const slidesResponse = await exportViaHiddenFrame<ExportSlidesResponse>({
     url: slidesStartUrl(safeSlidesUrl),
     framePrefix: "opfs-media-packager-slides-frame:",
     messageType: "export-slides-pdf",
@@ -2892,11 +2911,11 @@ async function exportLinkPayload(
     signal,
   });
 
-  if (!res?.pdfBase64 || res.ok === false) {
-    throw new Error(res?.error || "Could not export slide deck.");
+  if (!slidesResponse?.pdfBase64 || slidesResponse.ok === false) {
+    throw new Error(slidesResponse?.error || "Could not export slide deck.");
   }
 
-  const pdfBytes = bytesFromBase64(res.pdfBase64);
+  const pdfBytes = bytesFromBase64(slidesResponse.pdfBase64);
 
   if (!pdfBytes.byteLength) throw new Error("Empty slide deck PDF.");
 
@@ -2917,7 +2936,7 @@ async function downloadDocumentLinks(
     throwIfAborted(context.signal);
     const labelPrefix = link.kind === "diagram" ? "Diagram" : "Slides";
     const fallbackStem = `${labelPrefix} ${index + 1}`;
-    const ext = link.kind === "diagram" ? "svg" : "pdf";
+    const extension = link.kind === "diagram" ? "svg" : "pdf";
 
     const lookup = tryReuseDownloadedDocument(
       link.url,
@@ -2932,7 +2951,7 @@ async function downloadDocumentLinks(
       prefixedDocumentFilename(
         context.itemTitle,
         link.title,
-        ext,
+        extension,
         fallbackStem,
       ),
       context.usedFilenames,
@@ -4035,8 +4054,8 @@ async function runPlaylistDownloads(
   appState.playlistRunActive = true;
   appState.playlistDownloadCancelled = false;
 
-  for (const idx of initialPlan.completedItemIndices || []) {
-    appState.playlistCompletedIndices.add(idx);
+  for (const completedIndex of initialPlan.completedItemIndices || []) {
+    appState.playlistCompletedIndices.add(completedIndex);
   }
 
   updateDownloadButtonLabel();
