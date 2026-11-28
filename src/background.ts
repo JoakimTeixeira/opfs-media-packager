@@ -2378,9 +2378,9 @@ async function fetchFramePageHeading(
   return chrome.tabs
     .sendMessage(sourceTabId, { type: "get-page-heading" }, { frameId })
     .then((raw: unknown) => {
-      const res = externalRecord(raw);
+      const response = externalRecord(raw);
 
-      return typeof res?.title === "string" ? res.title : "";
+      return typeof response?.title === "string" ? response.title : "";
     })
     .catch(() => "");
 }
@@ -2406,13 +2406,13 @@ async function collectDomDirectVideoInFrame(
   tabId: number,
   frameId: number,
 ): Promise<string> {
-  const res = externalRecord(
+  const response = externalRecord(
     await chrome.tabs
       .sendMessage(tabId, { type: "collect-direct-video" }, { frameId })
       .catch(() => null),
   );
 
-  const url = safeMediaUrl(res?.url);
+  const url = safeMediaUrl(response?.url);
 
   return url && isDirectVideoUrl(url) ? url : "";
 }
@@ -4869,16 +4869,16 @@ function handleOpenPlaylistDownload(
   return true;
 }
 
-function pauseMs(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function pauseMs(delayMs: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
 async function runExcalidrawSvgExport(): Promise<
   | { readonly ok: true; readonly svg: string }
   | { readonly ok: false; readonly error: string }
 > {
-  const sleep = (ms: number): Promise<void> =>
-    new Promise((resolve) => setTimeout(resolve, ms));
+  const sleep = (durationMs: number): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, durationMs));
 
   const waitUntil = async <T>(
     probe: () => T | null | undefined,
@@ -4915,7 +4915,8 @@ async function runExcalidrawSvgExport(): Promise<
       document.querySelectorAll<HTMLButtonElement>(
         'button[type="submit"], button',
       ),
-    ).find((btn) => /join as a guest/i.test(btn.textContent || "")) || null;
+    ).find((button) => /join as a guest/i.test(button.textContent || "")) ||
+    null;
 
   const findMenuTrigger = (): HTMLElement | null =>
     document.querySelector<HTMLElement>('[data-testid="main-menu-trigger"]');
@@ -4989,16 +4990,16 @@ async function runExcalidrawSvgExport(): Promise<
     }
   };
 
-  const win = window as unknown as {
+  const pickerWindow = window as unknown as {
     showSaveFilePicker?: (options?: unknown) => Promise<unknown>;
   };
 
-  const hasPicker = typeof win.showSaveFilePicker === "function";
-  const origPicker = win.showSaveFilePicker;
+  const hasPicker = typeof pickerWindow.showSaveFilePicker === "function";
+  const origPicker = pickerWindow.showSaveFilePicker;
   const origCreateObjectUrl = URL.createObjectURL.bind(URL);
   const origAnchorClick = HTMLAnchorElement.prototype.click;
 
-  win.showSaveFilePicker = async () => {
+  pickerWindow.showSaveFilePicker = async () => {
     const chunks: string[] = [];
 
     return {
@@ -5015,13 +5016,13 @@ async function runExcalidrawSvgExport(): Promise<
     };
   };
 
-  URL.createObjectURL = (obj: Blob | MediaSource): string => {
-    const url = origCreateObjectUrl(obj);
+  URL.createObjectURL = (blobOrMediaSource: Blob | MediaSource): string => {
+    const url = origCreateObjectUrl(blobOrMediaSource);
 
-    if (obj instanceof Blob) {
-      capturedBlobs.set(url, obj);
+    if (blobOrMediaSource instanceof Blob) {
+      capturedBlobs.set(url, blobOrMediaSource);
 
-      obj
+      blobOrMediaSource
         .text()
         .then(recordSvg)
         .catch(() => {});
@@ -5085,8 +5086,8 @@ async function runExcalidrawSvgExport(): Promise<
           : "Could not export Excalidraw SVG.",
     };
   } finally {
-    if (hasPicker) win.showSaveFilePicker = origPicker;
-    if (!hasPicker) delete win.showSaveFilePicker;
+    if (hasPicker) pickerWindow.showSaveFilePicker = origPicker;
+    if (!hasPicker) delete pickerWindow.showSaveFilePicker;
     URL.createObjectURL = origCreateObjectUrl;
     HTMLAnchorElement.prototype.click = origAnchorClick;
   }
@@ -5302,11 +5303,13 @@ async function runHeadlessSlidesCapture(): Promise<
 
   const stripUnusedFontFaces = (css: string): string =>
     css.replace(/@font-face\s*\{[^}]*\}/g, (block) => {
-      const ur = /unicode-range\s*:([^;]+)/i.exec(block);
+      const unicodeRangeMatch = /unicode-range\s*:([^;]+)/i.exec(block);
 
-      if (!ur) return block;
+      if (!unicodeRangeMatch) return block;
 
-      return /U\+0000|U\+0020|U\+00-FF|U\+00A0/i.test(ur[1]) ? block : "";
+      return /U\+0000|U\+0020|U\+00-FF|U\+00A0/i.test(unicodeRangeMatch[1])
+        ? block
+        : "";
     });
 
   const collectCssUrlTokens = (
@@ -5346,33 +5349,37 @@ async function runHeadlessSlidesCapture(): Promise<
       ),
     );
 
-    const out = { css: filtered };
+    const rewrittenState = { css: filtered };
 
     for (const [tokens, dataUrl] of entries) {
       if (!dataUrl) continue;
 
       for (const token of tokens) {
-        out.css = out.css.split(token).join(`url("${dataUrl}")`);
+        rewrittenState.css = rewrittenState.css
+          .split(token)
+          .join(`url("${dataUrl}")`);
       }
     }
 
-    return out.css;
+    return rewrittenState.css;
   };
 
-  const fetchStyleElementCss = async (el: Element): Promise<string> => {
-    if (el.tagName === "STYLE") {
-      return inlineCssUrls(el.textContent || "", location.href);
+  const fetchStyleElementCss = async (
+    styleElement: Element,
+  ): Promise<string> => {
+    if (styleElement.tagName === "STYLE") {
+      return inlineCssUrls(styleElement.textContent || "", location.href);
     }
 
-    const href = el.getAttribute("href");
+    const href = styleElement.getAttribute("href");
 
     if (!href) return "";
 
     try {
-      const abs = new URL(href, location.href).href;
-      const resp = await fetch(abs);
+      const absoluteUrl = new URL(href, location.href).href;
+      const resp = await fetch(absoluteUrl);
 
-      return resp.ok ? await inlineCssUrls(await resp.text(), abs) : "";
+      return resp.ok ? await inlineCssUrls(await resp.text(), absoluteUrl) : "";
     } catch {
       return "";
     }
@@ -5403,7 +5410,7 @@ async function runHeadlessSlidesCapture(): Promise<
     const urls = Array.from(
       new Set(
         imgs
-          .map((img) => img.currentSrc || img.src)
+          .map((imageElement) => imageElement.currentSrc || imageElement.src)
           .filter((src) => Boolean(src) && !src.startsWith("data:")),
       ),
     );
@@ -5438,8 +5445,8 @@ async function runHeadlessSlidesCapture(): Promise<
     await new Promise((resolve) => setTimeout(resolve, 30));
 
     if (!slideEls[0].classList.contains("active")) {
-      Array.from(slideEls).forEach((slide, idx) =>
-        slide.classList.toggle("active", idx === 0),
+      Array.from(slideEls).forEach((slide, slideIndex) =>
+        slide.classList.toggle("active", slideIndex === 0),
       );
     }
 
@@ -5518,8 +5525,8 @@ async function runHeadlessSlidesCapture(): Promise<
     );
 
     if (activeIndex !== targetIndex) {
-      slides.forEach((slide, idx) =>
-        slide.classList.toggle("active", idx === targetIndex),
+      slides.forEach((slide, slideIndex) =>
+        slide.classList.toggle("active", slideIndex === targetIndex),
       );
     }
 
@@ -5530,16 +5537,16 @@ async function runHeadlessSlidesCapture(): Promise<
     clone: Element,
     imgCache: Map<string, string | null>,
   ): void => {
-    for (const img of clone.querySelectorAll("img")) {
-      const rawSrc = img.getAttribute("src") || "";
+    for (const clonedImage of clone.querySelectorAll("img")) {
+      const rawSrc = clonedImage.getAttribute("src") || "";
 
       if (!rawSrc || rawSrc.startsWith("data:")) continue;
 
       try {
-        const abs = new URL(rawSrc, location.href).href;
-        const dataUrl = imgCache.get(abs);
+        const absoluteUrl = new URL(rawSrc, location.href).href;
+        const dataUrl = imgCache.get(absoluteUrl);
 
-        if (dataUrl) img.setAttribute("src", dataUrl);
+        if (dataUrl) clonedImage.setAttribute("src", dataUrl);
       } catch {
         continue;
       }
@@ -5570,11 +5577,14 @@ async function runHeadlessSlidesCapture(): Promise<
     const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
+      const imageElement = new Image();
 
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("Could not rasterize slide SVG."));
-      img.src = svgUrl;
+      imageElement.onload = () => resolve(imageElement);
+
+      imageElement.onerror = () =>
+        reject(new Error("Could not rasterize slide SVG."));
+
+      imageElement.src = svgUrl;
     });
 
     const canvas = document.createElement("canvas");
@@ -6293,8 +6303,9 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
 
           const existing = Array.isArray(current.completedItemIndices)
             ? current.completedItemIndices.filter(
-                (idx): idx is number =>
-                  typeof idx === "number" && Number.isInteger(idx),
+                (completedIndex): completedIndex is number =>
+                  typeof completedIndex === "number" &&
+                  Number.isInteger(completedIndex),
               )
             : [];
 

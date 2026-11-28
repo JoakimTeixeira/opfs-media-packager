@@ -74,19 +74,19 @@ test("should recover eager page transcript VTTs while ignoring blob tracks and m
     await page.addScriptTag({ content: contentScript });
 
     const inspection = await page.evaluate(() => {
-      const win = window as unknown as {
+      const mockWindow = window as unknown as {
         readonly __runtimeListeners: ((
-          msg: Record<string, unknown>,
+          runtimeMessage: Record<string, unknown>,
           sender: Record<string, unknown>,
           sendResponse: (value: unknown) => void,
         ) => unknown)[];
       };
 
-      const dispatch = (msg: Record<string, unknown>): unknown => {
+      const dispatch = (runtimeMessage: Record<string, unknown>): unknown => {
         const result = { value: null as unknown };
 
-        for (const listener of win.__runtimeListeners) {
-          listener(msg, {}, (response) => {
+        for (const listener of mockWindow.__runtimeListeners) {
+          listener(runtimeMessage, {}, (response) => {
             result.value = response;
           });
         }

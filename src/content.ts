@@ -873,8 +873,11 @@ function isOutsideItemBody(
 
 function findItemCommentsBoundary(root: Element): Element | null {
   return (
-    [...root.querySelectorAll("[role=tab], h2, h3, h4, section")].find((el) =>
-      /^(?:coment[áa]rios|comments)\b/i.test(cleanText(el.textContent || "")),
+    [...root.querySelectorAll("[role=tab], h2, h3, h4, section")].find(
+      (element) =>
+        /^(?:coment[áa]rios|comments)\b/i.test(
+          cleanText(element.textContent || ""),
+        ),
     ) || null
   );
 }
@@ -946,30 +949,34 @@ function collectDomItemImages(
 ): DomItemImageInput[] {
   const images: DomItemImageInput[] = [];
 
-  for (const img of root.querySelectorAll("img")) {
+  for (const imageElement of root.querySelectorAll("img")) {
     if (
-      img.classList.contains("ProseMirror-separator") ||
-      img.closest(
+      imageElement.classList.contains("ProseMirror-separator") ||
+      imageElement.closest(
         '[data-testid="editor-content-blocks-file-card"], .node-embed, [data-testid*="embed" i], [class*="oembed" i], [data-component="VideoPlayer"], action-text-attachment[content-type*="video"], media-theme, media-controller, hls-video, mux-video, video',
       ) ||
-      isOutsideItemBody(img, commentsBoundary)
+      isOutsideItemBody(imageElement, commentsBoundary)
     ) {
       continue;
     }
 
     const url = resolveDomElementUrl(
-      img.getAttribute("src") || img.getAttribute("data-src") || "",
+      imageElement.getAttribute("src") ||
+        imageElement.getAttribute("data-src") ||
+        "",
     );
 
     if (!url) continue;
 
-    const alt = (img.getAttribute("alt") || "").trim();
+    const alt = (imageElement.getAttribute("alt") || "").trim();
 
     const filename =
       (
-        img.getAttribute("data-filename") ||
-        img.getAttribute("title") ||
-        img.closest("action-text-attachment")?.getAttribute("filename") ||
+        imageElement.getAttribute("data-filename") ||
+        imageElement.getAttribute("title") ||
+        imageElement
+          .closest("action-text-attachment")
+          ?.getAttribute("filename") ||
         ""
       ).trim() || filenameFromUrlPath(url);
 

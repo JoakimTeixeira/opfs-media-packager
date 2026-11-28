@@ -67,7 +67,7 @@ test("extracts deep subtitles via BFS and resolves linked video post with its ow
     "https://training.example/api/sections/10/lessons/101",
   );
 
-  await new Promise<void>((r) => setTimeout(r, 30));
+  await new Promise<void>((resolve) => setTimeout(resolve, 30));
 
   const result = await sandbox.runBatchProbe([
     {

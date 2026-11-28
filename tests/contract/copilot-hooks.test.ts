@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
+import nodeFs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -72,7 +72,7 @@ describe("Copilot hook policy", () => {
   });
 
   it("should format an edited file inside the workspace", () => {
-    fs.writeFileSync(fixturePath, "#   Hook test\n");
+    nodeFs.writeFileSync(fixturePath, "#   Hook test\n");
 
     try {
       expect(
@@ -84,9 +84,9 @@ describe("Copilot hook policy", () => {
         }),
       ).toEqual({});
 
-      expect(fs.readFileSync(fixturePath, "utf8")).toBe("# Hook test\n");
+      expect(nodeFs.readFileSync(fixturePath, "utf8")).toBe("# Hook test\n");
     } finally {
-      fs.rmSync(fixturePath, { force: true });
+      nodeFs.rmSync(fixturePath, { force: true });
     }
   });
 

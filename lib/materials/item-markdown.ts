@@ -59,7 +59,7 @@ function cleanInlineBlockText(raw: string): string {
     .trim();
 }
 
-function renderHeading(node: TiptapNode, ctx: RenderContext): string {
+function renderHeading(node: TiptapNode, context: RenderContext): string {
   const attrs = externalRecord(node.attrs);
 
   const rawLevel =
@@ -69,13 +69,15 @@ function renderHeading(node: TiptapNode, ctx: RenderContext): string {
 
   const level = Math.min(6, Math.max(1, rawLevel));
 
-  const text = cleanInlineBlockText(renderInlineNodes(node.content, ctx));
+  const text = cleanInlineBlockText(renderInlineNodes(node.content, context));
 
   return text ? `${"#".repeat(level)} ${text}` : "";
 }
 
-function renderParagraph(node: TiptapNode, ctx: RenderContext): string {
-  const cleaned = cleanInlineBlockText(renderInlineNodes(node.content, ctx));
+function renderParagraph(node: TiptapNode, context: RenderContext): string {
+  const cleaned = cleanInlineBlockText(
+    renderInlineNodes(node.content, context),
+  );
 
   return normalizePastedBulletLines(cleaned).text;
 }
@@ -107,14 +109,14 @@ function formatFirstListItemBlock(
 
 function buildListItemBlocks(
   node: TiptapNode,
-  ctx: RenderContext,
+  context: RenderContext,
 ): { readonly isList: boolean; readonly text: string }[] {
   return (node.content ?? []).flatMap((child) => {
     const isList = child.type === "bulletList" || child.type === "orderedList";
 
     const text = renderBlockNode(child, {
-      ...ctx,
-      depth: isList ? ctx.depth + 1 : 0,
+      ...context,
+      depth: isList ? context.depth + 1 : 0,
     });
 
     return text ? [{ isList, text }] : [];
@@ -127,12 +129,12 @@ function formatListItemBlocks(
     readonly text: string;
   }[],
   marker: string,
-  ctx: RenderContext,
+  context: RenderContext,
 ): string {
   if (renderedBlocks.length === 0) return "";
 
-  const baseIndent = "  ".repeat(ctx.depth);
-  const childIndent = "  ".repeat(ctx.depth + 1);
+  const baseIndent = "  ".repeat(context.depth);
+  const childIndent = "  ".repeat(context.depth + 1);
 
   const head = formatFirstListItemBlock(
     renderedBlocks[0],
@@ -156,20 +158,20 @@ function formatListItemBlocks(
 function renderListItem(
   node: TiptapNode,
   marker: string,
-  ctx: RenderContext,
+  state: RenderContext,
 ): string {
-  return formatListItemBlocks(buildListItemBlocks(node, ctx), marker, ctx);
+  return formatListItemBlocks(buildListItemBlocks(node, state), marker, state);
 }
 
-function renderBulletList(node: TiptapNode, ctx: RenderContext): string {
+function renderBulletList(node: TiptapNode, context: RenderContext): string {
   const items = (node.content ?? [])
-    .map((child) => renderListItem(child, "- ", ctx))
+    .map((child) => renderListItem(child, "- ", context))
     .filter(Boolean);
 
   return items.join("\n");
 }
 
-function renderOrderedList(node: TiptapNode, ctx: RenderContext): string {
+function renderOrderedList(node: TiptapNode, context: RenderContext): string {
   const attrs = externalRecord(node.attrs);
 
   const start =
@@ -180,18 +182,18 @@ function renderOrderedList(node: TiptapNode, ctx: RenderContext): string {
       : 1;
 
   const items = (node.content ?? [])
-    .map((child) => buildListItemBlocks(child, ctx))
+    .map((child) => buildListItemBlocks(child, context))
     .filter((blocks) => blocks.length > 0);
 
   return items
     .map((blocks, index) =>
-      formatListItemBlocks(blocks, `${start + index}. `, ctx),
+      formatListItemBlocks(blocks, `${start + index}. `, context),
     )
     .join("\n");
 }
 
-function renderBlockquote(node: TiptapNode, ctx: RenderContext): string {
-  const inner = renderBlocks(node.content, { ...ctx, depth: 0 });
+function renderBlockquote(node: TiptapNode, context: RenderContext): string {
+  const inner = renderBlocks(node.content, { ...context, depth: 0 });
 
   if (inner.length === 0) return "";
 
@@ -231,7 +233,10 @@ function renderCodeBlock(node: TiptapNode): string {
   return `${fence}${lang}\n${code}\n${fence}`;
 }
 
-function renderContainerFallback(node: TiptapNode, ctx: RenderContext): string {
+function renderContainerFallback(
+  node: TiptapNode,
+  state: RenderContext,
+): string {
   const children = node.content ?? [];
 
   const hasBlockChild = children.some(
@@ -239,45 +244,45 @@ function renderContainerFallback(node: TiptapNode, ctx: RenderContext): string {
       typeof child.type === "string" && BLOCK_TIPTAP_TYPES.has(child.type),
   );
 
-  if (hasBlockChild) return renderBlocks(children, ctx).join("\n\n");
+  if (hasBlockChild) return renderBlocks(children, state).join("\n\n");
 
-  return cleanInlineBlockText(renderInlineNodes([node], ctx));
+  return cleanInlineBlockText(renderInlineNodes([node], state));
 }
 
-function renderBlockNode(node: TiptapNode, ctx: RenderContext): string {
+type BlockRenderer = (blockNode: TiptapNode, state: RenderContext) => string;
+
+function renderBlockNode(node: TiptapNode, state: RenderContext): string {
   const type = typeof node.type === "string" ? node.type : "";
 
-  const renderers: Readonly<
-    Record<string, (n: TiptapNode, c: RenderContext) => string>
-  > = {
+  const renderers: Readonly<Record<string, BlockRenderer>> = {
     heading: renderHeading,
     paragraph: renderParagraph,
     bulletList: renderBulletList,
     orderedList: renderOrderedList,
-    listItem: (n, c) => renderListItem(n, "- ", c),
+    listItem: (block, inner) => renderListItem(block, "- ", inner),
     blockquote: renderBlockquote,
-    codeBlock: (n) => renderCodeBlock(n),
+    codeBlock: (block) => renderCodeBlock(block),
     horizontalRule: () => "---",
   };
 
   const handler = renderers[type];
 
-  if (handler) return handler(node, ctx);
+  if (handler) return handler(node, state);
 
   if (SKIP_TIPTAP_MEDIA_TYPES.has(type)) {
-    return extractMediaCaptionLink(node, ctx);
+    return extractMediaCaptionLink(node, state);
   }
 
-  return renderContainerFallback(node, ctx);
+  return renderContainerFallback(node, state);
 }
 
 function renderBlocks(
   nodes: readonly TiptapNode[] | undefined,
-  ctx: RenderContext,
+  state: RenderContext,
 ): string[] {
   if (!nodes) return [];
 
-  return nodes.map((node) => renderBlockNode(node, ctx)).filter(Boolean);
+  return nodes.map((node) => renderBlockNode(node, state)).filter(Boolean);
 }
 
 function extractTopLevelNodes(doc: unknown): readonly TiptapNode[] {
@@ -299,29 +304,29 @@ function extractTopLevelNodes(doc: unknown): readonly TiptapNode[] {
 
 function isConvertedBulletParagraph(
   node: TiptapNode,
-  ctx: RenderContext,
+  state: RenderContext,
 ): boolean {
   if (node.type !== "paragraph") return false;
 
-  const cleaned = cleanInlineBlockText(renderInlineNodes(node.content, ctx));
+  const cleaned = cleanInlineBlockText(renderInlineNodes(node.content, state));
 
   return Boolean(cleaned) && normalizePastedBulletLines(cleaned).isBulletOnly;
 }
 
 function renderBlocksWithTightBullets(
   nodes: readonly TiptapNode[],
-  ctx: RenderContext,
+  state: RenderContext,
 ): string[] {
   const items: { readonly text: string; readonly tight: boolean }[] = [];
 
   for (const node of nodes) {
-    const text = renderBlockNode(node, ctx);
+    const text = renderBlockNode(node, state);
 
     if (!text) continue;
 
     items.push({
       text,
-      tight: isConvertedBulletParagraph(node, ctx) && !text.includes("\n"),
+      tight: isConvertedBulletParagraph(node, state) && !text.includes("\n"),
     });
   }
 

@@ -1,6 +1,6 @@
 import { test, assert } from "vitest";
 import { readFile } from "node:fs/promises";
-import ts from "typescript";
+import tsCompiler from "typescript";
 
 const pureRuleFiles = [
   "lib/playlist/playlist-queue-policy.ts",
@@ -14,11 +14,15 @@ const pureRuleFiles = [
 
 /** Returns the literal name used to access a global property. */
 function globalMemberName(
-  node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
+  node:
+    tsCompiler.PropertyAccessExpression | tsCompiler.ElementAccessExpression,
 ): string {
-  if (ts.isPropertyAccessExpression(node)) return node.name.text;
+  if (tsCompiler.isPropertyAccessExpression(node)) return node.name.text;
 
-  if (node.argumentExpression && ts.isStringLiteral(node.argumentExpression)) {
+  if (
+    node.argumentExpression &&
+    tsCompiler.isStringLiteral(node.argumentExpression)
+  ) {
     return node.argumentExpression.text;
   }
 
@@ -27,30 +31,30 @@ function globalMemberName(
 
 /** Finds direct browser-global access in a TypeScript source file. */
 function browserGlobalAccess(source: string): readonly string[] {
-  const sourceFile = ts.createSourceFile(
+  const sourceFile = tsCompiler.createSourceFile(
     "rules.ts",
     source,
-    ts.ScriptTarget.Latest,
+    tsCompiler.ScriptTarget.Latest,
     true,
   );
 
   const violations: string[] = [];
 
-  const visit = (node: ts.Node): void => {
+  const visit = (node: tsCompiler.Node): void => {
     if (
-      ts.isPropertyAccessExpression(node) ||
-      ts.isElementAccessExpression(node)
+      tsCompiler.isPropertyAccessExpression(node) ||
+      tsCompiler.isElementAccessExpression(node)
     ) {
       const receiver = node.expression;
 
       if (
-        ts.isIdentifier(receiver) &&
+        tsCompiler.isIdentifier(receiver) &&
         ["chrome", "window", "document"].includes(receiver.text)
       ) {
         violations.push(receiver.text);
       }
 
-      if (ts.isIdentifier(receiver) && receiver.text === "globalThis") {
+      if (tsCompiler.isIdentifier(receiver) && receiver.text === "globalThis") {
         const member = globalMemberName(node);
 
         if (["chrome", "window", "document"].includes(member)) {
@@ -59,7 +63,7 @@ function browserGlobalAccess(source: string): readonly string[] {
       }
     }
 
-    ts.forEachChild(node, visit);
+    tsCompiler.forEachChild(node, visit);
   };
 
   visit(sourceFile);
@@ -75,7 +79,10 @@ test("should detect browser-global access without matching comments or strings",
     ["chrome", "window", "document"],
   );
 
-  assert.deepStrictEqual(browserGlobalAccess('const note = "chrome.tabs";'), []);
+  assert.deepStrictEqual(
+    browserGlobalAccess('const note = "chrome.tabs";'),
+    [],
+  );
 
   assert.deepStrictEqual(
     browserGlobalAccess(
@@ -152,34 +159,35 @@ test("should keep reusable modules independent of extension entry points", async
       "utf8",
     );
 
-    const file = ts.createSourceFile(
+    const file = tsCompiler.createSourceFile(
       name,
       source,
-      ts.ScriptTarget.Latest,
+      tsCompiler.ScriptTarget.Latest,
       true,
     );
 
     const imports: string[] = [];
 
-    const visit = (node: ts.Node): void => {
+    const visit = (node: tsCompiler.Node): void => {
       if (
-        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        (tsCompiler.isImportDeclaration(node) ||
+          tsCompiler.isExportDeclaration(node)) &&
         node.moduleSpecifier &&
-        ts.isStringLiteral(node.moduleSpecifier)
+        tsCompiler.isStringLiteral(node.moduleSpecifier)
       ) {
         imports.push(node.moduleSpecifier.text);
       }
 
       if (
-        ts.isCallExpression(node) &&
-        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+        tsCompiler.isCallExpression(node) &&
+        node.expression.kind === tsCompiler.SyntaxKind.ImportKeyword &&
         node.arguments[0] &&
-        ts.isStringLiteral(node.arguments[0])
+        tsCompiler.isStringLiteral(node.arguments[0])
       ) {
         imports.push(node.arguments[0].text);
       }
 
-      ts.forEachChild(node, visit);
+      tsCompiler.forEachChild(node, visit);
     };
 
     visit(file);

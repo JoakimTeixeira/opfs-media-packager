@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
+import nodeFs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -77,8 +77,8 @@ function workspaceFile(filePath, root) {
   if (!formatExtensions.has(path.extname(filePath).toLowerCase())) return null;
 
   try {
-    const realRoot = fs.realpathSync(root);
-    const realFile = fs.realpathSync(path.resolve(root, filePath));
+    const realRoot = nodeFs.realpathSync(root);
+    const realFile = nodeFs.realpathSync(path.resolve(root, filePath));
     const relativePath = path.relative(realRoot, realFile);
     const pathParts = relativePath.split(path.sep);
 
@@ -105,7 +105,7 @@ function workspaceFile(filePath, root) {
       return null;
     }
 
-    return fs.statSync(realFile).isFile() ? realFile : null;
+    return nodeFs.statSync(realFile).isFile() ? realFile : null;
   } catch {
     return null;
   }
@@ -130,7 +130,7 @@ function formatFiles(files, root) {
     "prettier.cjs",
   );
 
-  if (!fs.existsSync(prettierCli)) return files;
+  if (!nodeFs.existsSync(prettierCli)) return files;
 
   return files.filter((file) => {
     try {
@@ -195,7 +195,7 @@ function handleEvent(event, format = formatFiles) {
 
 function readEvent() {
   try {
-    return JSON.parse(fs.readFileSync(0, "utf8"));
+    return JSON.parse(nodeFs.readFileSync(0, "utf8"));
   } catch {
     return null;
   }

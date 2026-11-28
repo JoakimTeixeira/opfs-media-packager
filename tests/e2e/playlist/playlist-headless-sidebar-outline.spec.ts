@@ -13,8 +13,10 @@ test("should extract all 21 sidebar-button lessons with true section folders and
   try {
     const sentMessages: RecordedCourseMessage[] = [];
 
-    await page.exposeFunction("__recordMessage", (msg: RecordedCourseMessage) =>
-      sentMessages.push(msg),
+    await page.exposeFunction(
+      "__recordMessage",
+      (recordedMessage: RecordedCourseMessage) =>
+        sentMessages.push(recordedMessage),
     );
 
     await page.route("https://training.example/**", (route) => {
@@ -28,12 +30,12 @@ test("should extract all 21 sidebar-button lessons with true section folders and
     await page.goto("https://training.example/c/eng/sections/10/lessons/100");
 
     await page.evaluate((src: string) => {
-      const win = window as unknown as MockChromeWindow;
+      const mockWindow = window as unknown as MockChromeWindow;
 
-      win.chrome = {
+      mockWindow.chrome = {
         runtime: {
-          sendMessage(msg: unknown) {
-            win.__recordMessage?.(msg);
+          sendMessage(sentMessage: unknown) {
+            mockWindow.__recordMessage?.(sentMessage);
 
             return Promise.resolve({ ok: true });
           },
@@ -58,15 +60,15 @@ test("should extract all 21 sidebar-button lessons with true section folders and
           <div class="section-card">
             <div class="card-header"><span>Fundamentos</span><span class="sr-only">Aula bloqueada</span></div>
             <div class="active-lesson"><span>Boas-vindas</span><span>05:00</span><span>Concluído</span></div>
-            ${Array.from({ length: 6 }, (_item, i) => makeBtn(`Fundamento ${i + 2}`, i < 2 ? "Concluído" : "Aula")).join("")}
+            ${Array.from({ length: 6 }, (_item, itemOffset) => makeBtn(`Fundamento ${itemOffset + 2}`, itemOffset < 2 ? "Concluído" : "Aula")).join("")}
           </div>
           <div class="section-card">
             <div class="card-header"><span>Arquitetura</span></div>
-            ${Array.from({ length: 7 }, (_item, i) => makeBtn(`Arquitetura ${i + 1}`)).join("")}
+            ${Array.from({ length: 7 }, (_item, itemOffset) => makeBtn(`Arquitetura ${itemOffset + 1}`)).join("")}
           </div>
           <div class="section-card">
             <div class="card-header"><span>Prática</span></div>
-            ${Array.from({ length: 7 }, (_item, i) => makeBtn(`Prática ${i + 1}`)).join("")}
+            ${Array.from({ length: 7 }, (_item, itemOffset) => makeBtn(`Prática ${itemOffset + 1}`)).join("")}
           </div>
         </aside>
       `;
@@ -77,15 +79,15 @@ test("should extract all 21 sidebar-button lessons with true section folders and
         () =>
           [...sentMessages]
             .reverse()
-            .find((msg) => msg?.type === "playlist-outline")?.outline?.items
-            ?.length ?? 0,
+            .find((recorded) => recorded?.type === "playlist-outline")?.outline
+            ?.items?.length ?? 0,
         { timeout: 3000 },
       )
       .toBe(21);
 
     const outlineMsg = [...sentMessages]
       .reverse()
-      .find((msg) => msg?.type === "playlist-outline");
+      .find((recorded) => recorded?.type === "playlist-outline");
 
     const outline = outlineMsg?.outline;
 

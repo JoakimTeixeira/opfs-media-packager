@@ -13,8 +13,10 @@ test("should extract all 10 workshop session items with Sessão badges, 5 sessõ
   try {
     const sentMessages: RecordedCourseMessage[] = [];
 
-    await page.exposeFunction("__recordMessage", (msg: RecordedCourseMessage) =>
-      sentMessages.push(msg),
+    await page.exposeFunction(
+      "__recordMessage",
+      (recordedMessage: RecordedCourseMessage) =>
+        sentMessages.push(recordedMessage),
     );
 
     await page.route("https://training.example/**", (route) => {
@@ -33,12 +35,12 @@ test("should extract all 10 workshop session items with Sessão badges, 5 sessõ
     );
 
     await page.evaluate((src: string) => {
-      const win = window as unknown as MockChromeWindow;
+      const mockWindow = window as unknown as MockChromeWindow;
 
-      win.chrome = {
+      mockWindow.chrome = {
         runtime: {
-          sendMessage(msg: unknown) {
-            win.__recordMessage?.(msg);
+          sendMessage(sentMessage: unknown) {
+            mockWindow.__recordMessage?.(sentMessage);
 
             return Promise.resolve({ ok: true });
           },
@@ -86,15 +88,15 @@ test("should extract all 10 workshop session items with Sessão badges, 5 sessõ
         () =>
           [...sentMessages]
             .reverse()
-            .find((msg) => msg?.type === "playlist-outline")?.outline?.items
-            ?.length ?? 0,
+            .find((recorded) => recorded?.type === "playlist-outline")?.outline
+            ?.items?.length ?? 0,
         { timeout: 3000 },
       )
       .toBe(10);
 
     const outline = [...sentMessages]
       .reverse()
-      .find((msg) => msg?.type === "playlist-outline")?.outline;
+      .find((recorded) => recorded?.type === "playlist-outline")?.outline;
 
     expect(outline).toBeTruthy();
     if (!outline) throw new Error("Expected workshop course-outline");

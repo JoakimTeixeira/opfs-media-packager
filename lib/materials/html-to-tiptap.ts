@@ -49,15 +49,15 @@ function extractPreText(children: readonly HtmlChild[]): string {
     .join("");
 }
 
-function extractCodeLanguage(el: HtmlElementNode): string {
+function extractCodeLanguage(element: HtmlElementNode): string {
   const direct =
-    el.attrs["data-language"] ||
-    /(?:language-|lang-)([a-z0-9_+-]+)/i.exec(el.attrs.class ?? "")?.[1] ||
+    element.attrs["data-language"] ||
+    /(?:language-|lang-)([a-z0-9_+-]+)/i.exec(element.attrs.class ?? "")?.[1] ||
     "";
 
   if (direct) return direct;
 
-  const firstElement = el.children.find(
+  const firstElement = element.children.find(
     (child): child is HtmlElementNode => child.kind === "element",
   );
 
@@ -73,7 +73,7 @@ function extractCodeLanguage(el: HtmlElementNode): string {
 }
 
 function marksForInlineTag(
-  el: HtmlElementNode,
+  element: HtmlElementNode,
   currentMarks: readonly TiptapMark[],
   pageUrl?: string,
 ): readonly TiptapMark[] {
@@ -88,12 +88,12 @@ function marksForInlineTag(
     strike: "strike",
   };
 
-  const simpleType = simpleMarkMap[el.tag];
+  const simpleType = simpleMarkMap[element.tag];
 
   if (simpleType) return [...currentMarks, { type: simpleType }];
 
-  if (el.tag === "a") {
-    const href = safeMarkdownHref(el.attrs.href, pageUrl);
+  if (element.tag === "a") {
+    const href = safeMarkdownHref(element.attrs.href, pageUrl);
 
     return href
       ? [...currentMarks, { type: "link", attrs: { href } }]
@@ -122,13 +122,13 @@ function htmlChildrenToInlineTiptap(
 }
 
 function buildListTiptapNode(
-  el: HtmlElementNode,
+  element: HtmlElementNode,
   pageUrl?: string,
 ): TiptapNode {
   const items: { readonly type: "listItem"; readonly content: TiptapNode[] }[] =
     [];
 
-  for (const child of el.children) {
+  for (const child of element.children) {
     if (child.kind !== "element") continue;
 
     if (child.tag === "li") {
@@ -148,8 +148,8 @@ function buildListTiptapNode(
     }
   }
 
-  if (el.tag === "ol") {
-    const startNum = Number.parseInt(el.attrs.start ?? "", 10);
+  if (element.tag === "ol") {
+    const startNum = Number.parseInt(element.attrs.start ?? "", 10);
 
     const attrs =
       Number.isSafeInteger(startNum) && startNum >= 0
@@ -163,44 +163,44 @@ function buildListTiptapNode(
 }
 
 function htmlElementToBlockTiptap(
-  el: HtmlElementNode,
+  element: HtmlElementNode,
   pageUrl?: string,
 ): readonly TiptapNode[] {
-  if (/^h([1-6])$/.test(el.tag)) {
+  if (/^h([1-6])$/.test(element.tag)) {
     return [
       {
         type: "heading",
-        attrs: { level: Number(el.tag.slice(1)) },
-        content: htmlChildrenToInlineTiptap(el.children, [], pageUrl),
+        attrs: { level: Number(element.tag.slice(1)) },
+        content: htmlChildrenToInlineTiptap(element.children, [], pageUrl),
       },
     ];
   }
 
-  if (el.tag === "p") {
+  if (element.tag === "p") {
     return [
       {
         type: "paragraph",
-        content: htmlChildrenToInlineTiptap(el.children, [], pageUrl),
+        content: htmlChildrenToInlineTiptap(element.children, [], pageUrl),
       },
     ];
   }
 
-  if (el.tag === "ul" || el.tag === "ol") {
-    return [buildListTiptapNode(el, pageUrl)];
+  if (element.tag === "ul" || element.tag === "ol") {
+    return [buildListTiptapNode(element, pageUrl)];
   }
 
-  if (el.tag === "blockquote") {
+  if (element.tag === "blockquote") {
     return [
       {
         type: "blockquote",
-        content: htmlChildrenToBlockTiptap(el.children, pageUrl),
+        content: htmlChildrenToBlockTiptap(element.children, pageUrl),
       },
     ];
   }
 
-  if (el.tag === "pre") {
-    const language = extractCodeLanguage(el);
-    const text = extractPreText(el.children).replace(/^\r?\n/, "");
+  if (element.tag === "pre") {
+    const language = extractCodeLanguage(element);
+    const text = extractPreText(element.children).replace(/^\r?\n/, "");
 
     return [
       {
@@ -211,9 +211,9 @@ function htmlElementToBlockTiptap(
     ];
   }
 
-  if (el.tag === "hr") return [{ type: "horizontalRule" }];
+  if (element.tag === "hr") return [{ type: "horizontalRule" }];
 
-  return htmlChildrenToBlockTiptap(el.children, pageUrl);
+  return htmlChildrenToBlockTiptap(element.children, pageUrl);
 }
 
 export function htmlChildrenToBlockTiptap(
