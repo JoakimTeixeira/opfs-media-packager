@@ -14,11 +14,14 @@ test("should select the API course adapter from a secure course route", () => {
   assert.equal(isTrackPage(page), true);
 });
 
-test("should select the sidebar course adapter from a lesson or space overview route", () => {
+test("should select the sidebar course adapter from a lesson, overview, or post route", () => {
   for (const page of [
     "https://training.example/c/program/sections/one/lessons/two",
     "https://training.example/c/program",
     "https://training.example/c/program/",
+    "https://training.example/c/events/live-session",
+    "https://training.example/c/events/live-session/",
+    "https://training.example/c/events/sections-overview",
   ]) {
     assert.equal(trackAdapterId(page), "sidebar-track");
     assert.equal(isApiTrackPage(page), false);
@@ -29,9 +32,13 @@ test("should select the sidebar course adapter from a lesson or space overview r
 test("should reject insecure or unrelated routes from course adapters", () => {
   for (const page of [
     "http://training.example/courses/program",
+    "http://training.example/c/events/live-session",
     "https://training.example/c/",
     "https://training.example/prefix/c/program",
-    "https://training.example/c/program/extra",
+    "https://training.example/prefix/c/events/live-session",
+    "https://training.example/c/program/sections",
+    "https://training.example/c/program/sections/",
+    "https://training.example/c/events/live-session/extra",
     "https://training.example/c/program/sections/one",
     "https://training.example/prefix/c/program/sections/one/lessons/two",
     "https://training.example/c/program/sections/one/lessons/two/extra",

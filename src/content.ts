@@ -217,7 +217,38 @@ function closeHiddenProbeFrame(probeId: string): void {
   frame.remove();
 }
 
+function activeTopicDialogRoot(): Element | null {
+  const dialogs = [
+    ...document.querySelectorAll('dialog[open], [role="dialog"]'),
+  ].filter((dialog) =>
+    Boolean(
+      dialog.querySelector(
+        '[data-testid="tip-tap-editor-content"], [data-circle="rich-text-content"], [data-circle="event-body"], [data-testid="post-body"], media-theme, hls-video, video, h1, h2',
+      ),
+    ),
+  );
+
+  return dialogs.at(-1) || null;
+}
+
+function activeTopicRoot(): Element | null {
+  return (
+    activeTopicDialogRoot() ||
+    document.querySelector("main, [role=main]") ||
+    document.body
+  );
+}
+
 function currentPageHeading(): string {
+  const dialogRoot = activeTopicDialogRoot();
+
+  const dialogHeading = cleanText(
+    dialogRoot?.querySelector('[data-circle="event-title"], h1, h2')
+      ?.textContent || "",
+  );
+
+  if (dialogHeading) return dialogHeading;
+
   return (
     cleanText(
       document.querySelector(
@@ -973,6 +1004,33 @@ interface DomTopicLinkInput {
   readonly text?: string;
 }
 
+function isDomFilePreviewImage(imageElement: Element): boolean {
+  const alt = cleanText(imageElement.getAttribute("alt") || "");
+
+  if (/^(?:pr[eé]-?visualiza[cç][aã]o do arquivo|file preview)$/i.test(alt)) {
+    return true;
+  }
+
+  const rawSrc = resolveDomElementUrl(
+    imageElement.getAttribute("src") ||
+      imageElement.getAttribute("data-src") ||
+      "",
+  );
+
+  const blobUrl = rawSrc ? activeStorageBlobUrl(rawSrc) || rawSrc : "";
+
+  if (blobUrl && /\.pdf(?:$|[?#])/i.test(blobUrl)) return true;
+
+  const parent = imageElement.parentElement;
+  const container = parent?.parentElement || parent;
+
+  return Boolean(
+    container?.querySelector(
+      'button[aria-label="Visualizar prévia"], button[aria-label="Preview file"], svg[data-name="file-pdf"]',
+    ),
+  );
+}
+
 function collectDomTopicImages(
   root: Element,
   commentsBoundary: Element | null,
@@ -982,6 +1040,7 @@ function collectDomTopicImages(
   for (const imageElement of root.querySelectorAll("img")) {
     if (
       imageElement.classList.contains("ProseMirror-separator") ||
+      isDomFilePreviewImage(imageElement) ||
       imageElement.closest(
         '[data-testid="editor-content-blocks-file-card"], .node-embed, [data-testid*="embed" i], [class*="oembed" i], [data-component="VideoPlayer"], action-text-attachment[content-type*="video"], media-theme, media-controller, hls-video, mux-video, video',
       ) ||
@@ -1046,36 +1105,90 @@ function collectDomActionTextAttachments(
   }
 }
 
+function recordDomFileCardPreview(
+  card: Element,
+  preview: Element | null,
+  seenUrls: Set<string>,
+  images: DomTopicImageInput[],
+  links: DomTopicLinkInput[],
+): void {
+  const imgSrc = resolveDomElementUrl(preview?.getAttribute("src") || "");
+
+  if (!imgSrc) return;
+
+  const resolvedUrl = activeStorageBlobUrl(imgSrc) || imgSrc;
+
+  if (seenUrls.has(resolvedUrl)) return;
+  seenUrls.add(resolvedUrl);
+
+  const cardFilename = fileCardName(card, resolvedUrl);
+
+  if (/\.pdf(?:$|[?#])/i.test(resolvedUrl) || /\.pdf\b/i.test(cardFilename)) {
+    links.push({ url: resolvedUrl, text: cardFilename });
+
+    return;
+  }
+
+  if (/\.(?:png|jpe?g|webp|gif|bmp|avif)(?:$|[?#])/i.test(resolvedUrl)) {
+    images.push({
+      url: resolvedUrl,
+      ...(cardFilename ? { filename: cardFilename } : {}),
+    });
+  }
+}
+
+function enclosingPreviewCard(preview: Element): Element {
+  const wrapper = preview.parentElement?.parentElement;
+
+  if (
+    wrapper &&
+    (wrapper.querySelector('svg[data-name="file-pdf"]') ||
+      /\.pdf\b/i.test(wrapper.textContent || ""))
+  ) {
+    return wrapper;
+  }
+
+  return preview.parentElement || preview;
+}
+
 function collectDomTopicFileCards(
   root: Element,
   commentsBoundary: Element | null,
   images: DomTopicImageInput[],
   links: DomTopicLinkInput[],
 ): void {
+  const seenUrls = new Set<string>();
+
   for (const card of root.querySelectorAll(
     '[data-testid="editor-content-blocks-file-card"]',
   )) {
     if (isOutsideTopicBody(card, commentsBoundary)) continue;
 
-    const preview = card.querySelector("img");
-    const imgSrc = resolveDomElementUrl(preview?.getAttribute("src") || "");
+    recordDomFileCardPreview(
+      card,
+      card.querySelector("img"),
+      seenUrls,
+      images,
+      links,
+    );
+  }
 
-    if (!imgSrc) continue;
-
-    const resolvedUrl = activeStorageBlobUrl(imgSrc) || imgSrc;
-    const cardFilename = fileCardName(card, resolvedUrl);
-
-    if (/\.pdf(?:$|[?#])/i.test(resolvedUrl) || /\.pdf\b/i.test(cardFilename)) {
-      links.push({ url: resolvedUrl, text: cardFilename });
+  for (const preview of root.querySelectorAll("img")) {
+    if (
+      preview.closest('[data-testid="editor-content-blocks-file-card"]') ||
+      !isDomFilePreviewImage(preview) ||
+      isOutsideTopicBody(preview, commentsBoundary)
+    ) {
       continue;
     }
 
-    if (/\.(?:png|jpe?g|webp|gif|bmp|avif)(?:$|[?#])/i.test(resolvedUrl)) {
-      images.push({
-        url: resolvedUrl,
-        ...(cardFilename ? { filename: cardFilename } : {}),
-      });
-    }
+    recordDomFileCardPreview(
+      enclosingPreviewCard(preview),
+      preview,
+      seenUrls,
+      images,
+      links,
+    );
   }
 }
 
@@ -1193,43 +1306,77 @@ function collectDomDownloadAttachments(
   return files;
 }
 
-function extractTopicCompanionDocumentsFromDom(): TopicCompanionDocuments | null {
-  const editorRoot = document.querySelector(
-    '[data-testid="tip-tap-editor-content"] [data-circle="rich-text-content"], [data-testid="tip-tap-editor-content"], [data-circle="event-body"], [data-testid="post-body"], article .ProseMirror, main .ProseMirror, main .trix-content, article .trix-content',
+function findTopicEditorRoot(
+  dialogRoot: Element | null,
+  containerRoot: Element | null,
+  commentsBoundary: Element | null,
+): Element | null {
+  const scope = containerRoot || document;
+
+  const matched = scope.querySelector(
+    '[data-testid="tip-tap-editor-content"] [data-circle="rich-text-content"], [data-testid="tip-tap-editor-content"], [data-circle="event-body"], [data-testid="post-body"], article .ProseMirror, main .ProseMirror, dialog .ProseMirror, [role="dialog"] .ProseMirror, .trix-content',
   );
 
-  const mainRoot = document.querySelector("main, [role=main]");
-  const primaryRoot = editorRoot || mainRoot;
+  if (matched) return matched;
+  if (!dialogRoot) return null;
+
+  return (
+    [...dialogRoot.querySelectorAll('[role="textbox"]')].find(
+      (box) =>
+        box.getAttribute("contenteditable") !== "true" &&
+        !isOutsideTopicBody(box, commentsBoundary),
+    ) || null
+  );
+}
+
+function extractTopicCompanionDocumentsFromDom(): TopicCompanionDocuments | null {
+  const dialogRoot = activeTopicDialogRoot();
+
+  const containerRoot =
+    dialogRoot || document.querySelector("main, [role=main]");
+
+  const commentsBoundary = containerRoot
+    ? findTopicCommentsBoundary(containerRoot)
+    : null;
+
+  const editorRoot = findTopicEditorRoot(
+    dialogRoot,
+    containerRoot,
+    commentsBoundary,
+  );
+
+  const primaryRoot = editorRoot || containerRoot;
 
   if (!primaryRoot || isOutsideTopicBody(primaryRoot, null)) return null;
 
-  const commentsBoundary = findTopicCommentsBoundary(mainRoot || primaryRoot);
+  const resolvedBoundary =
+    commentsBoundary || findTopicCommentsBoundary(primaryRoot);
 
   const images = editorRoot
-    ? collectDomTopicImages(editorRoot, commentsBoundary)
+    ? collectDomTopicImages(editorRoot, resolvedBoundary)
     : [];
 
   const files = collectDomDownloadAttachments(
-    mainRoot || primaryRoot,
-    commentsBoundary,
+    containerRoot || primaryRoot,
+    resolvedBoundary,
   );
 
   const links: DomTopicLinkInput[] = [];
 
   if (editorRoot) {
-    collectDomTopicFileCards(editorRoot, commentsBoundary, images, links);
-    collectDomTopicAnchors(editorRoot, commentsBoundary, links);
-    collectDomActionTextAttachments(editorRoot, commentsBoundary, links);
+    collectDomTopicFileCards(editorRoot, resolvedBoundary, images, links);
+    collectDomTopicAnchors(editorRoot, resolvedBoundary, links);
+    collectDomActionTextAttachments(editorRoot, resolvedBoundary, links);
   }
 
   const iframeScopes = [
     ...(editorRoot ? [editorRoot] : []),
-    ...(mainRoot && mainRoot !== editorRoot ? [mainRoot] : []),
+    ...(containerRoot && containerRoot !== editorRoot ? [containerRoot] : []),
   ];
 
   const embeddedVideo = collectDomTopicIframes(
     iframeScopes,
-    commentsBoundary,
+    resolvedBoundary,
     links,
   );
 
@@ -1251,7 +1398,7 @@ function extractTopicCompanionDocumentsFromDom(): TopicCompanionDocuments | null
 }
 
 function collectDomDirectVideoUrl(): string {
-  const root = document.querySelector("main, [role=main]") || document.body;
+  const root = activeTopicRoot();
 
   if (!root) return "";
   const commentsBoundary = findTopicCommentsBoundary(root);
@@ -1276,12 +1423,12 @@ function collectDomDirectVideoUrl(): string {
 }
 
 /**
- * Inspects the active item body (<main>) for a link, embed iframe, or
- * clickable internal post card pointing to another video when the item
- * itself has no native HLS player.
+ * Inspects the active item body (<main> or open modal dialog) for a link,
+ * embed iframe, or clickable internal post card pointing to another video
+ * when the item itself has no native HLS player.
  */
 function findLinkedVideoInPage(): LinkedVideoResult {
-  const root = document.querySelector("main, [role=main]") || document.body;
+  const root = activeTopicRoot();
 
   if (!root) return { ok: false };
 
@@ -1958,12 +2105,98 @@ function buildCourseOverviewTrackOutline(): TrackOutline | null {
   return assembleTrackOutline(overviewTrackTitle(), [...byTopic.values()]);
 }
 
+function spacePostItemTitle(anchor: Element): string {
+  const headingText = cleanText(
+    anchor.querySelector("h1, h2, h3")?.textContent || "",
+  );
+
+  const rawText =
+    headingText || cleanText(elementTextLines(anchor).join(" ")) || "";
+
+  const stripped = rawText.replace(/^\d{1,2}:\d{2}\s+/, "").trim();
+
+  return stripped || rawText;
+}
+
+function buildSpacePostsDomOutline(): TrackOutline | null {
+  const spaceMatch = /^\/c\/([^/]+)\/?$/i.exec(location.pathname);
+
+  if (!spaceMatch) return null;
+
+  const current = new URL(location.href);
+  const currentSlug = spaceMatch[1].toLowerCase();
+  const root = document.querySelector("main, [role=main]") || document.body;
+
+  if (!root) return null;
+
+  const postLinkPattern = /^\/c\/([^/]+)\/(?!sections\/?$)([^/?#]+)\/?$/i;
+
+  const isPastEventsView =
+    new URLSearchParams(location.search).get("pastEvents") === "true" ||
+    Boolean(root.querySelector('a[href*="pastEvents="]'));
+
+  const slugCounts = new Map<string, number>();
+
+  const bestAnchors = new Map<
+    string,
+    { readonly id: string; readonly url: string; title: string }
+  >();
+
+  for (const anchor of root.querySelectorAll("a[href]")) {
+    if (anchor.closest("header, nav, aside, footer, [role=complementary]")) {
+      continue;
+    }
+
+    const url = tryParseUrl(anchor.getAttribute("href") || "", current);
+
+    if (!url || url.origin !== current.origin) continue;
+
+    const match = postLinkPattern.exec(url.pathname);
+
+    if (!match || match[1].toLowerCase() !== currentSlug) continue;
+
+    const slugKey = decodeURIComponent(match[2]).toLowerCase();
+
+    slugCounts.set(slugKey, (slugCounts.get(slugKey) || 0) + 1);
+    const title = spacePostItemTitle(anchor);
+    const existing = bestAnchors.get(slugKey);
+
+    if (!existing || title.length > existing.title.length) {
+      bestAnchors.set(slugKey, {
+        id: match[2],
+        url: new URL(url.pathname, current.origin).href,
+        title,
+      });
+    }
+  }
+
+  const isCardLayout = [...slugCounts.values()].some((count) => count >= 2);
+
+  if ((!isPastEventsView && !isCardLayout) || bestAnchors.size < 1) {
+    return null;
+  }
+
+  const title = overviewTrackTitle();
+  const rootFolder = trackRootFolderName(title, location.href);
+
+  const items: TrackOutlineTopic[] = [...bestAnchors.values()].map(
+    (entry, index) => ({
+      id: entry.id,
+      url: entry.url,
+      fileTitle: `${index + 1}. ${entry.title || cleanText(entry.id.replace(/-/g, " "))}`,
+      folderPath: [rootFolder],
+    }),
+  );
+
+  return { title, items };
+}
+
 function isTrackOutlinePayload(value: unknown): value is TrackOutline {
   return (
     isObjectRecord(value) &&
     typeof value.title === "string" &&
     Array.isArray(value.items) &&
-    value.items.length >= 2
+    value.items.length >= 1
   );
 }
 
@@ -2119,7 +2352,18 @@ function reportTrackOutline(force = false): Promise<unknown> | undefined {
   }
 
   if (/^\/c\/[^/]+\/?$/i.test(location.pathname)) {
-    const overviewOutline = buildCourseOverviewTrackOutline();
+    if (force) {
+      window.postMessage(
+        {
+          source: "opfs-media-packager",
+          type: "collect-space-posts-outline",
+        },
+        location.origin,
+      );
+    }
+
+    const overviewOutline =
+      buildCourseOverviewTrackOutline() || buildSpacePostsDomOutline();
 
     return overviewOutline
       ? publishTrackOutline(overviewOutline, force)
@@ -2391,7 +2635,7 @@ if (currentHiddenSlidesToken) {
 function reportEmbedPlayerIframes(force = false): void {
   if (currentHiddenOutlineId || window !== window.top) return;
 
-  const root = document.querySelector("main, [role=main]") || document.body;
+  const root = activeTopicRoot();
 
   if (!root) return;
 

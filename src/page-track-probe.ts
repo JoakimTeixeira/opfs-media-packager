@@ -88,6 +88,36 @@ interface ObservedState {
   defaultApiEndpointFailed: boolean;
 }
 
+interface SpaceMetadata {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly postType: string;
+  readonly displayView: string;
+}
+
+interface SpacePostOutlineItem {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly url: string;
+}
+
+interface SpacePostsState {
+  spaceKey: string;
+  spaceId: string;
+  spaceSlug: string;
+  trackTitle: string;
+  listUrlTemplate: string;
+  headers: Readonly<Record<string, string>>;
+  withCredentials: boolean;
+  nextPage: number;
+  hasNextPage: boolean;
+  loadingRemaining: boolean;
+  eligible: boolean;
+  readonly recordsByKey: Map<string, SpacePostOutlineItem>;
+}
+
 interface ExtractedMedia {
   readonly mediaUrl: string;
   readonly subtitles: readonly ProbeSubtitleTrack[];
@@ -185,6 +215,8 @@ interface PageMediaResponse {
 
   const spaceOverviewPath = /^\/c\/([^/]+)\/?$/i;
 
+  const spacePostRoutePath = /^\/c\/([^/]+)\/(?!sections\/?$)([^/]+)\/?$/i;
+
   const m3u8Pattern = /https?:\/\/[^\s"'<>\\]+?\.m3u8?(?:\?[^\s"'<>\\]*)?/gi;
 
   const subtitlePattern =
@@ -254,6 +286,25 @@ interface PageMediaResponse {
     scannedDomProps: false,
     scannedPerformanceResources: false,
     defaultApiEndpointFailed: false,
+  };
+
+  const observedSpaceMetadata: { current: SpaceMetadata | null } = {
+    current: null,
+  };
+
+  const spacePostsState: SpacePostsState = {
+    spaceKey: "",
+    spaceId: "",
+    spaceSlug: "",
+    trackTitle: "",
+    listUrlTemplate: "",
+    headers: Object.freeze({}),
+    withCredentials: true,
+    nextPage: 1,
+    hasNextPage: false,
+    loadingRemaining: false,
+    eligible: false,
+    recordsByKey: new Map<string, SpacePostOutlineItem>(),
   };
 
   const cachedStreamsById = new Map<string, ProbedStream>();
@@ -1585,39 +1636,145 @@ interface PageMediaResponse {
     return Object.freeze(items);
   }
 
-  function maybePublishSpaceOutline(parsed: unknown): void {
-    if (!isObjectRecord(parsed)) return;
-
-    const route =
-      sidebarRoutePath.exec(location.pathname) ||
-      spaceOverviewPath.exec(location.pathname);
-
-    const spaceSlug = firstStringField(parsed, ["slug"]);
-
-    if (
-      !route ||
-      !spaceSlug ||
-      spaceSlug.toLowerCase() !== route[1].toLowerCase()
-    ) {
-      return;
+  function storeCachedStreamKeys(
+    cacheKeys: readonly string[],
+    stream: ProbedStream,
+  ): void {
+    for (const cacheKey of cacheKeys) {
+      if (cacheKey) cachedStreamsById.set(cacheKey, stream);
     }
+  }
 
-    const spaceId = validIdentifierString(parsed.id);
+  function resolveSpacePostPayload(
+    cacheKeys: readonly string[],
+    payload: unknown,
+    topicTitle: string,
+    fallbackPageUrl: string,
+    includeEmptyResult: boolean,
+  ): HeadlessProbeResult | null {
+    const media = extractMediaFromJson(payload);
 
-    if (spaceId) observedState.spaceId = spaceId;
-
-    if (!Array.isArray(parsed.course_sections)) return;
-
-    const trackTitle = firstStringField(parsed, ["name", "title"]) || spaceSlug;
-
-    const rootFolder = trackRootFolderName(trackTitle, location.href);
-
-    const items = buildSpaceSectionOutlineTopics(
-      route[1],
-      rootFolder,
-      parsed.course_sections,
+    const documents = extractDocumentsFromPayload(
+      payload,
+      topicTitle,
+      fallbackPageUrl,
     );
 
+    if (media.mediaUrl) {
+      const stream = Object.freeze({
+        url: "",
+        mediaUrl: media.mediaUrl,
+        subtitles: media.subtitles,
+        sourceUrl: fallbackPageUrl,
+        ...(documents ? { documents } : {}),
+      });
+
+      storeCachedStreamKeys(cacheKeys, stream);
+
+      return Object.freeze({ checked: true, stream, linkedUrl: "" });
+    }
+
+    const embedResult = resolveEmbedTopicProbeResult(
+      cacheKeys[0] || "",
+      payload,
+      media,
+      documents,
+      fallbackPageUrl,
+    );
+
+    if (embedResult?.stream) {
+      storeCachedStreamKeys(cacheKeys, embedResult.stream);
+
+      return embedResult;
+    }
+
+    if (documents) {
+      const stream = documentsOnlyStream(fallbackPageUrl, documents);
+
+      storeCachedStreamKeys(cacheKeys, stream);
+
+      return Object.freeze({ checked: true, stream, linkedUrl: "" });
+    }
+
+    if (!includeEmptyResult) return null;
+
+    return Object.freeze({ checked: true, stream: null, linkedUrl: "" });
+  }
+
+  function resetSpacePostsStateIfNeeded(spaceKey: string): void {
+    if (spacePostsState.spaceKey === spaceKey) return;
+
+    spacePostsState.spaceKey = spaceKey;
+    spacePostsState.spaceId = "";
+    spacePostsState.spaceSlug = "";
+    spacePostsState.trackTitle = "";
+    spacePostsState.listUrlTemplate = "";
+    spacePostsState.headers = Object.freeze({});
+    spacePostsState.withCredentials = true;
+    spacePostsState.nextPage = 1;
+    spacePostsState.hasNextPage = false;
+    spacePostsState.loadingRemaining = false;
+    spacePostsState.eligible = false;
+    spacePostsState.recordsByKey.clear();
+  }
+
+  function ingestSpacePostRecords(
+    records: readonly unknown[],
+    spaceSlug: string,
+  ): void {
+    for (const rawRecord of records) {
+      if (!isObjectRecord(rawRecord)) continue;
+
+      const postSlug = firstStringField(rawRecord, ["slug"]);
+
+      if (!postSlug) continue;
+
+      const postId = validIdentifierString(rawRecord.id);
+
+      const postTitle =
+        firstStringField(rawRecord, ["name", "display_title", "title"]) ||
+        postSlug;
+
+      const postUrl = new URL(
+        `/c/${encodeURIComponent(spaceSlug)}/${encodeURIComponent(postSlug)}`,
+        location.origin,
+      ).href;
+
+      const slugKey = postSlug.toLowerCase();
+
+      if (!spacePostsState.recordsByKey.has(slugKey)) {
+        spacePostsState.recordsByKey.set(
+          slugKey,
+          Object.freeze({
+            id: postId,
+            slug: postSlug,
+            title: postTitle,
+            url: postUrl,
+          }),
+        );
+      }
+
+      const inlineHasMedia = Boolean(
+        extractMediaFromJson(rawRecord).mediaUrl ||
+        extractFeaturedMediaEmbed(rawRecord, postUrl),
+      );
+
+      if (inlineHasMedia) {
+        resolveSpacePostPayload(
+          [postId, `post:${slugKey}`],
+          rawRecord,
+          postTitle,
+          postUrl,
+          false,
+        );
+      }
+    }
+  }
+
+  function publishTrackOutlineIfChanged(
+    trackTitle: string,
+    items: readonly unknown[],
+  ): void {
     if (!items.length) return;
 
     const outline = Object.freeze({ title: trackTitle, items });
@@ -1637,14 +1794,394 @@ interface PageMediaResponse {
     );
   }
 
+  function publishSpacePostsOutline(): void {
+    if (!spacePostsState.recordsByKey.size) return;
+
+    const trackTitle =
+      spacePostsState.trackTitle || spacePostsState.spaceSlug || "Track";
+
+    const rootFolder = trackRootFolderName(trackTitle, location.href);
+
+    const items = [...spacePostsState.recordsByKey.values()].map(
+      (entry, index) =>
+        Object.freeze({
+          id: entry.id || entry.slug,
+          url: entry.url,
+          fileTitle: `${index + 1}. ${entry.title}`,
+          folderPath: Object.freeze([rootFolder]),
+        }),
+    );
+
+    publishTrackOutlineIfChanged(trackTitle, items);
+  }
+
+  function isEligibleSpacePostsPayload(
+    resolved: URL,
+    records: readonly unknown[],
+  ): boolean {
+    if (spacePostsState.eligible) return true;
+
+    const currentQuery = new URLSearchParams(location.search);
+
+    const isEventSpace =
+      observedSpaceMetadata.current?.postType === "event" ||
+      resolved.searchParams.get("past_events") === "true" ||
+      currentQuery.get("pastEvents") === "true" ||
+      records.some(
+        (entry) =>
+          isObjectRecord(entry) &&
+          firstStringField(entry, ["type"]).toLowerCase() === "posts::event",
+      );
+
+    if (isEventSpace) return true;
+
+    const isCardSpace =
+      observedSpaceMetadata.current?.displayView === "cards" ||
+      resolved.searchParams.get("used_on")?.toLowerCase() === "cards";
+
+    if (isCardSpace) return true;
+
+    return records.some(
+      (entry) =>
+        isObjectRecord(entry) &&
+        Boolean(
+          extractMediaFromJson(entry).mediaUrl ||
+          extractFeaturedMediaEmbed(entry, location.href),
+        ),
+    );
+  }
+
+  function observeSpacePostsList(
+    resolved: URL,
+    parsed: unknown,
+    headers: Readonly<Record<string, string>>,
+    withCredentials: boolean,
+  ): void {
+    const postsListMatch = /^\/internal_api\/spaces\/(\d+)\/posts\/?$/i.exec(
+      resolved.pathname,
+    );
+
+    if (
+      !postsListMatch ||
+      !isObjectRecord(parsed) ||
+      !Array.isArray(parsed.records)
+    ) {
+      return;
+    }
+
+    if (
+      resolved.searchParams.get("only_pinned") === "true" ||
+      resolved.searchParams.get("used_on") === "pinned_post_sidebar"
+    ) {
+      return;
+    }
+
+    const overviewRoute = spaceOverviewPath.exec(location.pathname);
+
+    if (!overviewRoute) return;
+
+    const listSpaceId = postsListMatch[1];
+
+    if (
+      observedSpaceMetadata.current &&
+      observedSpaceMetadata.current.slug.toLowerCase() ===
+        overviewRoute[1].toLowerCase() &&
+      observedSpaceMetadata.current.id !== listSpaceId
+    ) {
+      return;
+    }
+
+    observedState.spaceId = listSpaceId;
+    resetSpacePostsStateIfNeeded(`${location.pathname}${location.search}`);
+
+    if (!isEligibleSpacePostsPayload(resolved, parsed.records)) return;
+
+    spacePostsState.eligible = true;
+    spacePostsState.spaceId = listSpaceId;
+    spacePostsState.spaceSlug = overviewRoute[1];
+
+    spacePostsState.trackTitle =
+      observedSpaceMetadata.current?.title ||
+      spacePostsState.trackTitle ||
+      overviewRoute[1];
+
+    spacePostsState.listUrlTemplate = resolved.href;
+    spacePostsState.headers = Object.freeze({ ...headers });
+    spacePostsState.withCredentials = withCredentials;
+
+    ingestSpacePostRecords(parsed.records, overviewRoute[1]);
+
+    const currentPage = Number(parsed.page) || 1;
+
+    spacePostsState.hasNextPage = parsed.has_next_page === true;
+
+    spacePostsState.nextPage = Math.max(
+      spacePostsState.nextPage,
+      currentPage + 1,
+    );
+
+    publishSpacePostsOutline();
+  }
+
+  function synthesizedSpacePostsPageUrl(
+    metadata: SpaceMetadata,
+  ): string | null {
+    const currentQuery = new URLSearchParams(location.search);
+
+    if (metadata.postType === "event") {
+      const target = new URL(
+        `/internal_api/spaces/${encodeURIComponent(metadata.id)}/posts`,
+        location.origin,
+      );
+
+      if (currentQuery.get("pastEvents") === "true") {
+        target.searchParams.set("past_events", "true");
+      }
+
+      const sortParam = currentQuery.get("sort");
+
+      if (sortParam) target.searchParams.set("sort", sortParam);
+
+      const topicsParam = currentQuery.get("topics");
+
+      if (topicsParam) target.searchParams.set("topics", topicsParam);
+
+      target.searchParams.set("used_on", "posts");
+      target.searchParams.set("include_top_pinned_post", "true");
+      target.searchParams.set("page", "1");
+
+      return target.href;
+    }
+
+    if (metadata.displayView === "cards") {
+      const target = new URL(
+        `/internal_api/spaces/${encodeURIComponent(metadata.id)}/posts`,
+        location.origin,
+      );
+
+      const topicsParam = currentQuery.get("topics");
+
+      if (topicsParam) target.searchParams.set("topics", topicsParam);
+
+      target.searchParams.set("include_top_pinned_post", "true");
+      target.searchParams.set("used_on", "cards");
+      target.searchParams.set("per_page", "15");
+      target.searchParams.set("page", "1");
+
+      return target.href;
+    }
+
+    return null;
+  }
+
+  async function loadRemainingSpacePostsPages(): Promise<void> {
+    if (spacePostsState.loadingRemaining) return;
+
+    const overviewRoute = spaceOverviewPath.exec(location.pathname);
+
+    if (!overviewRoute) return;
+
+    resetSpacePostsStateIfNeeded(`${location.pathname}${location.search}`);
+
+    const metadata = observedSpaceMetadata.current;
+
+    if (
+      !spacePostsState.listUrlTemplate &&
+      metadata &&
+      metadata.slug.toLowerCase() === overviewRoute[1].toLowerCase()
+    ) {
+      const synthesizedUrl = synthesizedSpacePostsPageUrl(metadata);
+
+      if (synthesizedUrl) {
+        spacePostsState.eligible = true;
+        spacePostsState.spaceId = metadata.id;
+        spacePostsState.spaceSlug = overviewRoute[1];
+        spacePostsState.trackTitle = metadata.title || overviewRoute[1];
+        spacePostsState.listUrlTemplate = synthesizedUrl;
+        spacePostsState.hasNextPage = true;
+        spacePostsState.nextPage = 1;
+      }
+    }
+
+    if (
+      !spacePostsState.eligible ||
+      !spacePostsState.hasNextPage ||
+      !spacePostsState.listUrlTemplate
+    ) {
+      return;
+    }
+
+    spacePostsState.loadingRemaining = true;
+
+    try {
+      const pageState = { fetched: 0 };
+
+      while (
+        pageState.fetched < 25 &&
+        spacePostsState.hasNextPage &&
+        spacePostsState.recordsByKey.size < 500 &&
+        !originRateLimiter.tripped
+      ) {
+        const nextUrl = new URL(spacePostsState.listUrlTemplate);
+
+        nextUrl.searchParams.set("page", String(spacePostsState.nextPage));
+
+        const outcome = await fetchOriginResponseWithBackoff(nextUrl.href, {
+          cache: "no-store",
+          credentials: spacePostsState.withCredentials ? "include" : "omit",
+          headers: spacePostsState.headers,
+        });
+
+        if (outcome.rateLimited || !outcome.response) break;
+
+        const parsed = tryParseJson(
+          await outcome.response.text().catch(() => ""),
+        );
+
+        if (
+          !isObjectRecord(parsed) ||
+          !Array.isArray(parsed.records) ||
+          !parsed.records.length
+        ) {
+          spacePostsState.hasNextPage = false;
+          break;
+        }
+
+        ingestSpacePostRecords(parsed.records, overviewRoute[1]);
+        spacePostsState.hasNextPage = parsed.has_next_page === true;
+        spacePostsState.nextPage += 1;
+        pageState.fetched += 1;
+        publishSpacePostsOutline();
+      }
+    } finally {
+      spacePostsState.loadingRemaining = false;
+    }
+  }
+
+  function observeCurrentSpacePostDetail(resolved: URL, parsed: unknown): void {
+    const postDetailMatch =
+      /^\/internal_api\/spaces\/(\d+)\/posts\/([^/]+)\/?$/i.exec(
+        resolved.pathname,
+      );
+
+    if (!postDetailMatch || !isObjectRecord(parsed)) return;
+
+    observedState.spaceId = postDetailMatch[1];
+
+    const currentPostRoute = spacePostRoutePath.exec(location.pathname);
+    const detailSlug = decodeURIComponent(postDetailMatch[2]);
+
+    if (
+      !currentPostRoute ||
+      decodeURIComponent(currentPostRoute[2]).toLowerCase() !==
+        detailSlug.toLowerCase()
+    ) {
+      return;
+    }
+
+    const media = extractMediaFromJson(parsed);
+
+    const postTitle = firstStringField(parsed, [
+      "name",
+      "display_title",
+      "title",
+    ]);
+
+    const postId = validIdentifierString(parsed.id);
+
+    const documents = extractDocumentsFromPayload(
+      parsed,
+      postTitle,
+      location.href,
+    );
+
+    if (documents) emitPageTopicDocuments(documents);
+
+    const resolvedOutcome = resolveSpacePostPayload(
+      [postId, `post:${detailSlug.toLowerCase()}`],
+      parsed,
+      postTitle,
+      location.href,
+      false,
+    );
+
+    if (media.mediaUrl) {
+      emitCurrentTrackStream({
+        url: "",
+        mediaUrl: media.mediaUrl,
+      });
+
+      return;
+    }
+
+    if (resolvedOutcome?.stream?.embedUrl) {
+      emitCurrentTrackStream({
+        url: "",
+        mediaUrl: "",
+        embedUrl: resolvedOutcome.stream.embedUrl,
+      });
+    }
+  }
+
+  function maybePublishSpaceOutline(parsed: unknown): void {
+    if (!isObjectRecord(parsed)) return;
+
+    const route =
+      sidebarRoutePath.exec(location.pathname) ||
+      spaceOverviewPath.exec(location.pathname) ||
+      spacePostRoutePath.exec(location.pathname);
+
+    const spaceSlug = firstStringField(parsed, ["slug"]);
+
+    if (
+      !route ||
+      !spaceSlug ||
+      spaceSlug.toLowerCase() !== route[1].toLowerCase()
+    ) {
+      return;
+    }
+
+    const spaceId = validIdentifierString(parsed.id);
+
+    if (spaceId) {
+      observedState.spaceId = spaceId;
+
+      observedSpaceMetadata.current = Object.freeze({
+        id: spaceId,
+        slug: spaceSlug,
+        title: firstStringField(parsed, ["name", "title"]) || spaceSlug,
+        postType: firstStringField(parsed, ["post_type"]).toLowerCase(),
+        displayView: firstStringField(parsed, ["display_view"]).toLowerCase(),
+      });
+    }
+
+    if (!Array.isArray(parsed.course_sections)) return;
+
+    const trackTitle = firstStringField(parsed, ["name", "title"]) || spaceSlug;
+
+    const rootFolder = trackRootFolderName(trackTitle, location.href);
+
+    const items = buildSpaceSectionOutlineTopics(
+      route[1],
+      rootFolder,
+      parsed.course_sections,
+    );
+
+    publishTrackOutlineIfChanged(trackTitle, items);
+  }
+
   function observeSpaceAndFilesMetadata(
     resolved: URL | null,
     parsed: unknown,
     currentTopicId: string,
+    headers: Readonly<Record<string, string>>,
+    withCredentials: boolean,
   ): void {
     maybePublishSpaceOutline(parsed);
 
     if (!resolved) return;
+
+    observeSpacePostsList(resolved, parsed, headers, withCredentials);
 
     const courseSpaceMatch = /\/internal_api\/courses\/(\d+)\//i.exec(
       resolved.pathname,
@@ -1762,7 +2299,13 @@ interface PageMediaResponse {
     const currentSectionId = route?.[2] || "";
     const currentTopicId = route?.[3] || queryTopicId || "";
 
-    observeSpaceAndFilesMetadata(resolved, parsed, currentTopicId);
+    observeSpaceAndFilesMetadata(
+      resolved,
+      parsed,
+      currentTopicId,
+      headers,
+      withCredentials,
+    );
 
     if (
       resolved &&
@@ -1772,6 +2315,8 @@ interface PageMediaResponse {
     ) {
       emitObservedMediaTracks(extractMediaFromJson(parsed));
     }
+
+    if (resolved) observeCurrentSpacePostDetail(resolved, parsed);
 
     if (
       !currentTopicId ||
@@ -2717,6 +3262,93 @@ interface PageMediaResponse {
     });
   }
 
+  async function probeViaSpacePostApi(
+    spaceSlug: string,
+    rawPostSlug: string,
+    topicId: string,
+    fallbackPageUrl: string,
+    topicTitle = "",
+  ): Promise<HeadlessProbeResult | null> {
+    const spaceId = observedState.spaceId || spacePostsState.spaceId;
+
+    if (
+      !spaceId ||
+      (spacePostsState.spaceSlug &&
+        spacePostsState.spaceSlug.toLowerCase() !== spaceSlug.toLowerCase())
+    ) {
+      return null;
+    }
+
+    const postUrl = new URL(
+      `/internal_api/spaces/${encodeURIComponent(spaceId)}/posts/${encodeURIComponent(rawPostSlug)}`,
+      location.origin,
+    ).href;
+
+    const outcome = await fetchOriginResponseWithBackoff(postUrl, {
+      cache: "no-store",
+      credentials: spacePostsState.withCredentials ? "include" : "omit",
+      headers: spacePostsState.headers,
+    });
+
+    if (outcome.rateLimited) return RATE_LIMITED_PROBE_RESULT;
+    if (!outcome.response) return null;
+
+    const parsed = tryParseJson(await outcome.response.text().catch(() => ""));
+
+    if (!parsed) return null;
+
+    const postId =
+      topicId ||
+      (isObjectRecord(parsed) ? validIdentifierString(parsed.id) : "");
+
+    const slugKey = `post:${decodeURIComponent(rawPostSlug).toLowerCase()}`;
+
+    return resolveSpacePostPayload(
+      [postId, slugKey],
+      parsed,
+      topicTitle,
+      fallbackPageUrl,
+      true,
+    );
+  }
+
+  function findCachedTopicStream(
+    topicId: string,
+    itemPostRoute: RegExpExecArray | null,
+  ): ProbedStream | undefined {
+    if (topicId && cachedStreamsById.has(topicId)) {
+      return cachedStreamsById.get(topicId);
+    }
+
+    if (!itemPostRoute?.[2]) return undefined;
+
+    return cachedStreamsById.get(
+      `post:${decodeURIComponent(itemPostRoute[2]).toLowerCase()}`,
+    );
+  }
+
+  async function probeViaApiRouteIfEligible(
+    isApiTrack: boolean,
+    topicId: string,
+  ): Promise<HeadlessProbeResult | null> {
+    if (!isApiTrack || !/^\d+$/.test(topicId)) return null;
+
+    const apiResult = await probeViaApiTrackEndpoint(topicId);
+
+    if (apiResult.rateLimited) return RATE_LIMITED_PROBE_RESULT;
+
+    if (apiResult.ok) {
+      return Object.freeze({
+        checked: true,
+        stream: apiResult.stream,
+        linkedUrl: "",
+        rateLimited: false,
+      });
+    }
+
+    return null;
+  }
+
   /**
    * Resolves one item's stream headlessly using cached data, observed playlist
    * API templates, or same-origin HTML fetch.
@@ -2732,6 +3364,10 @@ interface PageMediaResponse {
       ? sidebarRoutePath.exec(itemParsedUrl.pathname)
       : null;
 
+    const itemPostRoute = itemParsedUrl
+      ? spacePostRoutePath.exec(itemParsedUrl.pathname)
+      : null;
+
     const topicId = resolveTopicId(item, route?.[3] || "");
 
     const knownByTitle = lookupKnownTopic(item.title, item.sectionTitle);
@@ -2745,7 +3381,7 @@ interface PageMediaResponse {
       itemRoute?.[2] ||
       "";
 
-    const cached = topicId ? cachedStreamsById.get(topicId) : undefined;
+    const cached = findCachedTopicStream(topicId, itemPostRoute);
 
     if (cached) return cachedProbeResult(cached);
 
@@ -2753,25 +3389,26 @@ interface PageMediaResponse {
 
     const isApiTrack = /\/courses\//i.test(location.pathname);
 
-    if (isApiTrack && /^\d+$/.test(topicId)) {
-      const apiResult = await probeViaApiTrackEndpoint(topicId);
+    const viaApiRoute = await probeViaApiRouteIfEligible(isApiTrack, topicId);
 
-      if (apiResult.rateLimited) return RATE_LIMITED_PROBE_RESULT;
-
-      if (apiResult.ok) {
-        return Object.freeze({
-          checked: true,
-          stream: apiResult.stream,
-          linkedUrl: "",
-          rateLimited: false,
-        });
-      }
-    }
+    if (viaApiRoute) return viaApiRoute;
 
     const fallbackPageUrl =
       resolveCandidatePageUrl(item, route, topicId, sectionId) ||
       item.url ||
       location.href;
+
+    if (itemPostRoute) {
+      const viaSpacePost = await probeViaSpacePostApi(
+        itemPostRoute[1],
+        itemPostRoute[2],
+        topicId,
+        fallbackPageUrl,
+        item.title,
+      );
+
+      if (viaSpacePost) return viaSpacePost;
+    }
 
     const viaGeneric = await probeViaGenericTopicApi(
       topicId,
@@ -3018,6 +3655,12 @@ interface PageMediaResponse {
           location.origin,
         );
       });
+
+      return;
+    }
+
+    if (request.type === "collect-space-posts-outline") {
+      loadRemainingSpacePostsPages().catch(() => {});
 
       return;
     }
