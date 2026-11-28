@@ -20,6 +20,10 @@ function isSpaceTrackPath(page: URL): boolean {
   return /^\/c\/[^/]+\/?$/i.test(page.pathname);
 }
 
+function isSpacePostPath(page: URL): boolean {
+  return /^\/c\/[^/]+\/(?!sections\/?$)[^/]+\/?$/i.test(page.pathname);
+}
+
 /**
  * Identifies the playlist page structure from its stable route. A page reader
  * is a small module for one structure, so a site's host name never chooses
@@ -31,7 +35,9 @@ export function trackAdapterId(value: ExternalValue): TrackAdapterId | null {
   if (!page || page.protocol !== "https:") return null;
   if (isApiTrackPath(page)) return "api-track";
 
-  return isSidebarTrackPath(page) || isSpaceTrackPath(page)
+  return isSidebarTrackPath(page) ||
+    isSpaceTrackPath(page) ||
+    isSpacePostPath(page)
     ? "sidebar-track"
     : null;
 }
