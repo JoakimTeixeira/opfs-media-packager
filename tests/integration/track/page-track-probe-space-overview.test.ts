@@ -110,3 +110,212 @@ test("should publish outline from course overview /c/<slug> pages, synthesize le
   // Downloadable video embeds without rich-text body must not emit video-only .md notes.
   assert.strictEqual(probed?.documents, undefined);
 });
+
+test("should capture spaceId without course_sections, read serialized_rich_text_body, filter chapter VTTs, and avoid cross-space lesson API calls", async () => {
+  const spaceOverviewUrl = "https://training.example/c/enterprise-track/";
+  const requestedUrls: string[] = [];
+
+  const sandbox = createProbeSandbox({
+    pageUrl: spaceOverviewUrl,
+    fetchImpl: async (url) => {
+      const target = String(url);
+
+      requestedUrls.push(target);
+
+      if (target.includes("/internal_api/spaces/9602")) {
+        return new Response(
+          JSON.stringify({
+            id: 9602,
+            name: "Enterprise Track",
+            slug: "enterprise-track",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (
+        target.includes("/internal_api/courses/9602/sections/850/lessons/3501")
+      ) {
+        return new Response(
+          JSON.stringify({
+            id: 3501,
+            name: "Architecture Overview",
+            featured_media: {
+              hls_url: "https://cdn.example/video-3501/hls/playlist.m3u8",
+              tracks: [
+                {
+                  url: "https://cdn.example/video-3501/mosaic.vtt",
+                  label: "Thumbnails",
+                },
+                {
+                  url: "https://training.example/media_chapters/token-9602.vtt",
+                  label: "Chapters",
+                },
+                {
+                  url: "https://training.example/media_transcripts/9602.vtt",
+                  language: "en",
+                },
+              ],
+            },
+            rich_text_body: {},
+            serialized_rich_text_body: {
+              body: {
+                type: "doc",
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [
+                      { type: "text", text: "Read the notes and watch " },
+                      {
+                        type: "text",
+                        text: "reference video",
+                        marks: [
+                          {
+                            type: "link",
+                            attrs: {
+                              href: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                            },
+                          },
+                        ],
+                      },
+                      { type: "text", text: " plus " },
+                      { type: "entity", attrs: { sgid: "sgid-note-01" } },
+                    ],
+                  },
+                ],
+              },
+              sgids_to_object_map: {
+                "sgid-note-01": {
+                  name: "Companion Guide",
+                  url: "https://docs.example/companion-guide",
+                },
+              },
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (
+        target.includes("/internal_api/courses/9602/sections/850/lessons/3502")
+      ) {
+        return new Response(
+          JSON.stringify({
+            id: 3502,
+            name: "Linked Other Course Lesson",
+            rich_text_body: {},
+            serialized_rich_text_body: {
+              body: {
+                type: "doc",
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [
+                      {
+                        type: "text",
+                        text: "Watch target lesson",
+                        marks: [
+                          {
+                            type: "link",
+                            attrs: {
+                              href: "https://training.example/c/other-course/sections/700/lessons/7001",
+                            },
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (target.includes("/lessons/") && target.includes("/files")) {
+        return new Response(JSON.stringify({ page: 1, records: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      if (
+        target ===
+        "https://training.example/c/other-course/sections/700/lessons/7001"
+      ) {
+        return new Response(
+          "<html><head><title>Target Lesson</title></head><body><script>window.__STREAM__='https://cdn.example/video-7001/hls/playlist.m3u8';</script></body></html>",
+          { status: 200, headers: { "content-type": "text/html" } },
+        );
+      }
+
+      return new Response("Not found", { status: 404 });
+    },
+  });
+
+  await sandbox.windowObj.fetch(
+    "https://training.example/internal_api/spaces/9602",
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const batch = await sandbox.runBatchProbe([
+    {
+      topicIndex: 0,
+      id: "3501",
+      title: "1.1 Architecture Overview",
+      sectionTitle: "Core",
+      url: "https://training.example/c/enterprise-track/sections/850/lessons/3501",
+    },
+    {
+      topicIndex: 1,
+      id: "3502",
+      title: "1.2 Linked Other Course Lesson",
+      sectionTitle: "Core",
+      url: "https://training.example/c/enterprise-track/sections/850/lessons/3502",
+    },
+  ]);
+
+  assert.strictEqual(batch.unresolvedIndices.length, 0);
+
+  const primaryStream = fromVmRealm(batch.discovered.get(0)) as {
+    readonly mediaUrl?: string;
+    readonly subtitles?: readonly { readonly url: string }[];
+    readonly documents?: { readonly markdown?: string };
+  };
+
+  assert.strictEqual(
+    primaryStream.mediaUrl,
+    "https://cdn.example/video-3501/hls/playlist.m3u8",
+  );
+
+  assert.deepStrictEqual(
+    primaryStream.subtitles?.map((track) => track.url),
+    ["https://training.example/media_transcripts/9602.vtt"],
+  );
+
+  assert.ok(primaryStream.documents?.markdown?.includes("Companion Guide"));
+
+  assert.ok(
+    primaryStream.documents?.markdown?.includes(
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    ),
+  );
+
+  const crossSpaceStream = fromVmRealm(batch.discovered.get(1)) as {
+    readonly mediaUrl?: string;
+  };
+
+  assert.strictEqual(
+    crossSpaceStream.mediaUrl,
+    "https://cdn.example/video-7001/hls/playlist.m3u8",
+  );
+
+  assert.strictEqual(
+    requestedUrls.some((url) =>
+      url.includes("/internal_api/courses/9602/sections/700/lessons/7001"),
+    ),
+    false,
+  );
+});

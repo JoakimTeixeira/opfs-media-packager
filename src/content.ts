@@ -650,7 +650,11 @@ function topicTitle(item: Element): string {
 
   // A duration can share a line with the title when the page uses inline text.
   return (
-    cleanText(title.replace(/\s*\d{1,2}:\d{2}(?::\d{2})?$/, "")) || "Topic"
+    cleanText(
+      title
+        .replace(/^\d{1,2}:\d{2}(?::\d{2})?\s+/, "")
+        .replace(/\s*\d{1,2}:\d{2}(?::\d{2})?$/, ""),
+    ) || "Topic"
   );
 }
 
@@ -1949,7 +1953,7 @@ function buildCourseOverviewTrackOutline(): TrackOutline | null {
     );
   }
 
-  if (byTopic.size < 2) return null;
+  if (byTopic.size < 1) return null;
 
   return assembleTrackOutline(overviewTrackTitle(), [...byTopic.values()]);
 }

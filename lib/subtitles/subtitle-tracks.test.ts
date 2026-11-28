@@ -169,6 +169,59 @@ test("should reject thumbnail and storyboard VTT URLs while accepting spoken tra
   );
 
   assert.equal(
+    isStoryboardSubtitleUrl(
+      "https://site.example/media_chapters/chapter-token-01.vtt",
+    ),
+    true,
+  );
+
+  assert.equal(
+    isSubtitleResourceUrl(
+      "https://site.example/media_chapters/chapter-token-01.vtt",
+    ),
+    false,
+  );
+
+  assert.equal(
+    isStoryboardSubtitleUrl(
+      "https://site.example/internal_api/media_chapters/chapter-token-01.vtt",
+    ),
+    true,
+  );
+
+  assert.equal(
+    isSubtitleResourceUrl(
+      "https://site.example/internal_api/media_chapters/chapter-token-01.vtt",
+    ),
+    false,
+  );
+
+  assert.equal(
+    isStoryboardSubtitleUrl("https://cdn.example/asset/chapters.vtt"),
+    true,
+  );
+
+  assert.equal(
+    isSubtitleResourceUrl("https://cdn.example/asset/chapters.vtt"),
+    false,
+  );
+
+  assert.equal(
+    isStoryboardSubtitleUrl("https://cdn.example/asset/video-chapter.vtt"),
+    true,
+  );
+
+  assert.equal(
+    isStoryboardSubtitleUrl("https://cdn.example/chapters/01/en.vtt"),
+    false,
+  );
+
+  assert.equal(
+    isSubtitleResourceUrl("https://cdn.example/chapters/01/en.vtt"),
+    true,
+  );
+
+  assert.equal(
     isSubtitleResourceUrl("https://cdn.example/asset/video.m3u8"),
     false,
   );

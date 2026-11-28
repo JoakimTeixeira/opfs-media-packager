@@ -301,3 +301,90 @@ test("should extract course overview /c/<slug> links, normalize Iframely embed i
     await page.close();
   }
 });
+
+test("should strip leading duration prefixes and emit single-lesson course overview outlines", async ({
+  sharedBrowser,
+}) => {
+  const page = await sharedBrowser.newPage();
+
+  try {
+    const sentMessages: RecordedCourseMessage[] = [];
+
+    await page.exposeFunction(
+      "__recordMessage",
+      (message: RecordedCourseMessage) => sentMessages.push(message),
+    );
+
+    await page.route("https://training.example/**", (route) => {
+      route.fulfill({
+        status: 200,
+        contentType: "text/html; charset=utf-8",
+        body: "<!doctype html><html><head><title>Workshop Recording</title></head><body><div id='root'></div></body></html>",
+      });
+    });
+
+    await page.goto("https://training.example/c/workshop-recording");
+
+    await page.evaluate(
+      ({ scriptSource }: { readonly scriptSource: string }) => {
+        const mockWindow = window as unknown as MockChromeWindow;
+
+        mockWindow.chrome = {
+          runtime: {
+            sendMessage(message: unknown) {
+              mockWindow.__recordMessage?.(message);
+
+              return Promise.resolve({ ok: true });
+            },
+            onMessage: { addListener() {} },
+          },
+        };
+
+        const root = document.getElementById("root");
+
+        if (root) {
+          root.innerHTML = `
+          <main>
+            <h1>Workshop Recording</h1>
+            <div class="section">
+              <button type="button"><h3><span>Day One</span><span>1 aula</span></h3></button>
+              <div>
+                <a href="/c/workshop-recording/sections/910/lessons/5001"><span>01:46:39 Practical Workshop Session</span></a>
+              </div>
+            </div>
+          </main>
+        `;
+        }
+
+        (0, eval)(scriptSource);
+      },
+      { scriptSource: contentScript },
+    );
+
+    await expect
+      .poll(
+        () =>
+          [...sentMessages]
+            .reverse()
+            .find((message) => message?.type === "track-outline")?.outline
+            ?.items?.length ?? 0,
+      )
+      .toBe(1);
+
+    const outline = [...sentMessages]
+      .reverse()
+      .find((message) => message?.type === "track-outline")?.outline;
+
+    expect(outline?.title).toBe("Workshop Recording");
+
+    expect(outline?.items.map((item) => item.fileTitle)).toEqual([
+      "1.1 Practical Workshop Session",
+    ]);
+
+    expect(outline?.items.map((item) => item.folderPath)).toEqual([
+      ["(Workshop) Workshop Recording", "1. Day One"],
+    ]);
+  } finally {
+    await page.close();
+  }
+});
