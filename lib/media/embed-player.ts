@@ -9,6 +9,15 @@ import {
   type RawSubtitleTrack,
   type VideoQualityOption,
 } from "./hls-master.ts";
+import { normalizeEmbedPlayerUrl } from "./embed-player-url.ts";
+
+export {
+  extractNestedEmbedPlayerUrl,
+  isDirectEmbedPlayerUrl,
+  isEmbeddedVideoPlayerUrl,
+  normalizeEmbedPlayerUrl,
+  unwrapEmbedWrapperFallbackUrl,
+} from "./embed-player-url.ts";
 
 export interface EmbedAuthorizationRule {
   readonly id: number;
@@ -34,10 +43,6 @@ interface ParsedEmbedPlayerConfig {
   readonly title: string;
 }
 
-const VIMEO_PLAYER_HOST = /^player\.vimeo\.com$/i;
-const VIMEO_PUBLIC_HOST = /^(?:www\.)?vimeo\.com$/i;
-const VIMEO_VIDEO_ID = /^\/(?:video\/)?(\d+)(?:\/([a-f0-9]+))?/i;
-
 function parseSafeHttpsUrl(value: ExternalValue): URL | null {
   const safe = safeMediaUrl(value);
 
@@ -45,37 +50,6 @@ function parseSafeHttpsUrl(value: ExternalValue): URL | null {
   const parsed = new URL(safe);
 
   return parsed.protocol === "https:" ? parsed : null;
-}
-
-/** Normalizes a supported embedded iframe video player URL into canonical HTTPS. */
-export function normalizeEmbedPlayerUrl(value: ExternalValue): string | null {
-  const parsed = parseSafeHttpsUrl(value);
-
-  if (!parsed) return null;
-
-  if (
-    !VIMEO_PLAYER_HOST.test(parsed.hostname) &&
-    !VIMEO_PUBLIC_HOST.test(parsed.hostname)
-  ) {
-    return null;
-  }
-
-  const match = VIMEO_VIDEO_ID.exec(parsed.pathname);
-
-  if (!match) return null;
-
-  const target = new URL(`https://player.vimeo.com/video/${match[1]}`);
-  const hashParam = parsed.searchParams.get("h") || match[2] || "";
-  const appId = parsed.searchParams.get("app_id") || "";
-
-  if (hashParam) target.searchParams.set("h", hashParam);
-  if (appId) target.searchParams.set("app_id", appId);
-
-  return target.href;
-}
-
-export function isEmbeddedVideoPlayerUrl(value: ExternalValue): boolean {
-  return normalizeEmbedPlayerUrl(value) !== null;
 }
 
 /** Builds a scoped Referer/Origin rule for an embedded player request. */
