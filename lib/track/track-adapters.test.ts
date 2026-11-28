@@ -14,21 +14,28 @@ test("should select the API course adapter from a secure course route", () => {
   assert.equal(isTrackPage(page), true);
 });
 
-test("should select the sidebar course adapter from a lesson route", () => {
-  const page = "https://training.example/c/program/sections/one/lessons/two";
-
-  assert.equal(trackAdapterId(page), "sidebar-track");
-  assert.equal(isApiTrackPage(page), false);
-  assert.equal(isTrackPage(page), true);
+test("should select the sidebar course adapter from a lesson or space overview route", () => {
+  for (const page of [
+    "https://training.example/c/program/sections/one/lessons/two",
+    "https://training.example/c/program",
+    "https://training.example/c/program/",
+  ]) {
+    assert.equal(trackAdapterId(page), "sidebar-track");
+    assert.equal(isApiTrackPage(page), false);
+    assert.equal(isTrackPage(page), true);
+  }
 });
 
 test("should reject insecure or unrelated routes from course adapters", () => {
   for (const page of [
     "http://training.example/courses/program",
-    "https://training.example/c/program",
+    "https://training.example/c/",
+    "https://training.example/prefix/c/program",
+    "https://training.example/c/program/extra",
     "https://training.example/c/program/sections/one",
     "https://training.example/prefix/c/program/sections/one/lessons/two",
     "https://training.example/c/program/sections/one/lessons/two/extra",
+    "https://training.example/other",
     "https://[invalid",
     "not a URL",
     new URL("https://training.example/courses/program"),
