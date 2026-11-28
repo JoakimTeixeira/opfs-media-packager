@@ -149,7 +149,15 @@ test("should restrict API and top-level course senders to frameId 0 and trusted 
       {
         id: "extension",
         frameId: 0,
-        url: "https://training.example/c/course/extra",
+        url: "https://training.example/c/events/live-session",
+      },
+      true,
+    ],
+    [
+      {
+        id: "extension",
+        frameId: 0,
+        url: "https://training.example/c/course/sections/one",
       },
       false,
     ],
