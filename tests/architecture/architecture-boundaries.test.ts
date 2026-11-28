@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import tsCompiler from "typescript";
 
 const pureRuleFiles = [
-  "lib/playlist/playlist-queue-policy.ts",
+  "lib/track/track-queue-policy.ts",
   "lib/shared/filename.ts",
   "lib/media/hls-master.ts",
   "lib/downloads/large-file-remux.ts",
@@ -142,9 +142,9 @@ test("should keep reusable modules independent of extension entry points", async
     "app",
     "background",
     "content",
-    "playlist",
+    "track",
     "popup",
-    "page-playlist-probe",
+    "page-track-probe",
   ]);
 
   const productionFiles = (await readdir(root, { recursive: true })).filter(
