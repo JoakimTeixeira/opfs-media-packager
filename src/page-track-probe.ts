@@ -21,7 +21,10 @@ import {
   isSupplementaryLinkedPostUrl,
   scoreLinkedVideoUrl as scoreSharedLinkedVideoUrl,
 } from "../lib/materials/linked-video.ts";
-import { normalizeEmbedPlayerUrl } from "../lib/media/embed-player.ts";
+import {
+  isEmbeddedVideoPlayerUrl,
+  normalizeEmbedPlayerUrl,
+} from "../lib/media/embed-player.ts";
 import { isDirectVideoUrl } from "../lib/media/stream-identity.ts";
 import { isStoryboardSubtitleUrl } from "../lib/subtitles/subtitle-tracks.ts";
 
@@ -179,6 +182,8 @@ interface PageMediaResponse {
 
   const sidebarRoutePath =
     /^\/c\/([^/]+)\/sections\/([^/]+)\/lessons\/([^/]+)/i;
+
+  const spaceOverviewPath = /^\/c\/([^/]+)\/?$/i;
 
   const m3u8Pattern = /https?:\/\/[^\s"'<>\\]+?\.m3u8?(?:\?[^\s"'<>\\]*)?/gi;
 
@@ -694,6 +699,12 @@ interface PageMediaResponse {
     const post = isObjectRecord(payload.post) ? payload.post : null;
     const resolvedTitle = title.trim() || extractPropsTitle(payload);
     const embeddedVideo = extractFeaturedMediaEmbed(payload, pageUrl);
+
+    const markdownEmbeddedVideo =
+      embeddedVideo && !isEmbeddedVideoPlayerUrl(embeddedVideo.url)
+        ? embeddedVideo
+        : null;
+
     const richTextBody = extractRichTextField(payload);
 
     if (richTextBody) {
@@ -702,7 +713,7 @@ interface PageMediaResponse {
         {
           title: resolvedTitle,
           pageUrl,
-          embeddedVideo,
+          embeddedVideo: markdownEmbeddedVideo,
         },
       );
 
@@ -721,17 +732,17 @@ interface PageMediaResponse {
         title: resolvedTitle,
         pageUrl,
         html: bodyHtml,
-        embeddedVideo,
+        embeddedVideo: markdownEmbeddedVideo,
       });
 
       if (countTopicCompanionDocuments(htmlDocuments) > 0) return htmlDocuments;
     }
 
-    if (!embeddedVideo) return null;
+    if (!markdownEmbeddedVideo) return null;
 
     const videoOnlyDocuments = withEmbeddedVideoMarkdown(
       emptyTopicCompanionDocuments(),
-      embeddedVideo,
+      markdownEmbeddedVideo,
       resolvedTitle,
     );
 
@@ -1549,7 +1560,10 @@ interface PageMediaResponse {
       return;
     }
 
-    const route = sidebarRoutePath.exec(location.pathname);
+    const route =
+      sidebarRoutePath.exec(location.pathname) ||
+      spaceOverviewPath.exec(location.pathname);
+
     const spaceSlug = firstStringField(parsed, ["slug"]);
 
     if (
@@ -2447,13 +2461,41 @@ interface PageMediaResponse {
     return null;
   }
 
+  function effectiveGenericTopicTemplate(
+    topicId: string,
+    sectionId: string,
+  ): GenericTopicTemplate | null {
+    if (observedState.genericTopicTemplate) {
+      return observedState.genericTopicTemplate;
+    }
+
+    if (
+      !observedState.spaceId ||
+      !/^\d+$/.test(sectionId) ||
+      !/^\d+$/.test(topicId)
+    ) {
+      return null;
+    }
+
+    return Object.freeze({
+      url: new URL(
+        `/internal_api/courses/${encodeURIComponent(observedState.spaceId)}/sections/${encodeURIComponent(sectionId)}/lessons/${encodeURIComponent(topicId)}`,
+        location.origin,
+      ).href,
+      topicId,
+      sectionId,
+      headers: Object.freeze({}),
+      withCredentials: true,
+    });
+  }
+
   async function probeViaGenericTopicApi(
     topicId: string,
     sectionId: string,
     fallbackPageUrl: string,
     topicTitle = "",
   ): Promise<HeadlessProbeResult | null> {
-    const template = observedState.genericTopicTemplate;
+    const template = effectiveGenericTopicTemplate(topicId, sectionId);
 
     if (!template || !topicId) return null;
 
@@ -2654,6 +2696,12 @@ interface PageMediaResponse {
   ): Promise<HeadlessProbeResult> {
     scanDomPropsOnce();
     const route = sidebarRoutePath.exec(location.pathname);
+    const itemParsedUrl = tryParseUrl(item.url);
+
+    const itemRoute = itemParsedUrl
+      ? sidebarRoutePath.exec(itemParsedUrl.pathname)
+      : null;
+
     const topicId = resolveTopicId(item, route?.[3] || "");
 
     const knownByTitle = lookupKnownTopic(item.title, item.sectionTitle);
@@ -2661,7 +2709,11 @@ interface PageMediaResponse {
     const knownById = topicId ? knownTopicsById.get(topicId) : null;
 
     const sectionId =
-      knownById?.sectionId || knownByTitle?.sectionId || route?.[2] || "";
+      knownById?.sectionId ||
+      knownByTitle?.sectionId ||
+      route?.[2] ||
+      itemRoute?.[2] ||
+      "";
 
     const cached = topicId ? cachedStreamsById.get(topicId) : undefined;
 

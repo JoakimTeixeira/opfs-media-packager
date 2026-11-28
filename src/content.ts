@@ -1797,18 +1797,10 @@ function resolvedSidebarTopics(current: URL): SidebarTopicEntry[] {
   return buttons.length > links.length ? buttons : links;
 }
 
-function buildSidebarTrackOutline(): TrackOutline | null {
-  if (
-    !/^\/c\/[^/]+\/sections\/[^/]+\/lessons\/[^/]+/i.test(location.pathname)
-  ) {
-    return null;
-  }
-
-  const current = new URL(location.href);
-  const trackTitle = sidebarTrackTitle();
-  const found = resolvedSidebarTopics(current);
-
-  if (found.length < 2) return null;
+function assembleTrackOutline(
+  trackTitle: string,
+  found: readonly SidebarTopicEntry[],
+): TrackOutline {
   const sections = new Map<string, SidebarSectionAccumulator>();
 
   for (const item of found) {
@@ -1853,6 +1845,113 @@ function buildSidebarTrackOutline(): TrackOutline | null {
   });
 
   return { title: trackTitle, items };
+}
+
+function buildSidebarTrackOutline(): TrackOutline | null {
+  if (
+    !/^\/c\/[^/]+\/sections\/[^/]+\/lessons\/[^/]+/i.test(location.pathname)
+  ) {
+    return null;
+  }
+
+  const current = new URL(location.href);
+  const trackTitle = sidebarTrackTitle();
+  const found = resolvedSidebarTopics(current);
+
+  if (found.length < 2) return null;
+
+  return assembleTrackOutline(trackTitle, found);
+}
+
+function overviewSectionTitle(
+  anchor: Element,
+  overviewRoot: Element | null,
+): string {
+  for (const ancestor of ancestorChainWithin(anchor, overviewRoot)) {
+    const header = ancestor.querySelector(
+      ":scope > h3, :scope > button, :scope > [role=button], :scope > [class*=header]",
+    );
+
+    const candidate = header || ancestor.previousElementSibling;
+
+    if (!candidate) continue;
+
+    const headingLine = elementTextLines(candidate).find(
+      (line) =>
+        isSectionHeadingText(line) &&
+        !/^\d+$/.test(line) &&
+        !TOPIC_BADGE_PATTERN.test(line) &&
+        !TOPIC_BADGE_SUFFIX_PATTERN.test(line),
+    );
+
+    if (headingLine) return headingLine;
+  }
+
+  return sidebarSectionTitle(anchor);
+}
+
+function overviewTrackTitle(): string {
+  const heading = document.querySelector(
+    "main h1, [role=main] h1, h1",
+  )?.textContent;
+
+  const cleaned = cleanText(heading || "");
+
+  if (cleaned && isSectionHeadingText(cleaned)) return cleaned;
+
+  return sidebarTrackTitle();
+}
+
+function buildCourseOverviewTrackOutline(): TrackOutline | null {
+  const spaceMatch = /^\/c\/([^/]+)\/?$/i.exec(location.pathname);
+
+  if (!spaceMatch) return null;
+
+  const current = new URL(location.href);
+  const currentSlug = spaceMatch[1].toLowerCase();
+  const overviewRoot = document.querySelector("main, [role=main]") || document;
+  const byTopic = new Map<string, SidebarTopicEntry>();
+
+  const lessonLinkPattern =
+    /^\/c\/([^/]+)\/sections\/([^/?#]+)\/lessons\/([^/?#]+)/i;
+
+  for (const anchor of overviewRoot.querySelectorAll("a[href]")) {
+    const url = tryParseUrl(anchor.getAttribute("href") || "", current);
+
+    if (!url) continue;
+
+    const match = lessonLinkPattern.exec(url.pathname);
+
+    if (
+      !match ||
+      match[1].toLowerCase() !== currentSlug ||
+      byTopic.has(match[3])
+    ) {
+      continue;
+    }
+
+    const title = topicTitle(anchor);
+
+    const heading = overviewSectionTitle(
+      anchor,
+      overviewRoot instanceof Element ? overviewRoot : null,
+    );
+
+    byTopic.set(
+      match[3],
+      Object.freeze({
+        id: match[3],
+        url: url.href,
+        title,
+        sectionKey: match[2],
+        sectionTitle: heading && heading !== title ? heading : "",
+      }),
+    );
+  }
+
+  if (byTopic.size < 2) return null;
+
+  return assembleTrackOutline(overviewTrackTitle(), [...byTopic.values()]);
 }
 
 function isTrackOutlinePayload(value: unknown): value is TrackOutline {
@@ -2013,6 +2112,14 @@ function reportTrackOutline(force = false): Promise<unknown> | undefined {
 
   if (/^\/c\/[^/]+\/sections\/[^/]+\/lessons\/[^/]+/i.test(location.pathname)) {
     return reportSidebarTrackOutline(force);
+  }
+
+  if (/^\/c\/[^/]+\/?$/i.test(location.pathname)) {
+    const overviewOutline = buildCourseOverviewTrackOutline();
+
+    return overviewOutline
+      ? publishTrackOutline(overviewOutline, force)
+      : undefined;
   }
 
   if (!/\/courses\//i.test(location.pathname)) return;

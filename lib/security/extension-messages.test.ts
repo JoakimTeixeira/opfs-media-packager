@@ -116,49 +116,46 @@ test("should restrict API and top-level course senders to frameId 0 and trusted 
 
   assert.equal(isTrustedApiTrackSender(null, "extension"), false);
 
-  assert.equal(
-    isTrustedTrackSender(
+  for (const [candidate, expected] of [
+    [
       {
         id: "extension",
         frameId: 0,
         url: "https://training.example/c/course/sections/one/lessons/two",
       },
-      "extension",
-    ),
-    true,
-  );
-
-  assert.equal(
-    isTrustedTrackSender(
+      true,
+    ],
+    [
       {
         id: "extension",
         frameId: 1,
         url: "https://training.example/c/course/sections/one/lessons/two",
       },
-      "extension",
-    ),
-    false,
-  );
-
-  assert.equal(
-    isTrustedTrackSender(
+      false,
+    ],
+    [
       {
         id: "extension",
         frameId: 0,
         url: "https://training.example/courses/a",
       },
-      "extension",
-    ),
-    true,
-  );
-
-  assert.equal(
-    isTrustedTrackSender(
+      true,
+    ],
+    [
       { id: "extension", frameId: 0, url: "https://training.example/c/course" },
-      "extension",
-    ),
-    false,
-  );
+      true,
+    ],
+    [
+      {
+        id: "extension",
+        frameId: 0,
+        url: "https://training.example/c/course/extra",
+      },
+      false,
+    ],
+  ] as const) {
+    assert.equal(isTrustedTrackSender(candidate, "extension"), expected);
+  }
 
   assert.equal(
     isTrustedTrackSender(

@@ -50,6 +50,54 @@ export function normalizeEmbeddedVideoUrl(
   return resolved;
 }
 
+function isIframelyEmbedUrl(url: string): boolean {
+  const parsed = new URL(url);
+
+  return (
+    /^(?:www\.)?iframely\.net$/i.test(parsed.hostname) &&
+    /^\/api\/iframe\/?$/i.test(parsed.pathname)
+  );
+}
+
+function isVimeoShareUrl(url: string): boolean {
+  const parsed = new URL(url);
+
+  return (
+    /^(?:www\.)?vimeo\.com$/i.test(parsed.hostname) &&
+    /^\/share\/[a-f0-9-]+\/?$/i.test(parsed.pathname)
+  );
+}
+
+function isVimeoPlayerWithHash(url: string): boolean {
+  const parsed = new URL(url);
+
+  return (
+    /^player\.vimeo\.com$/i.test(parsed.hostname) &&
+    Boolean(parsed.searchParams.get("h"))
+  );
+}
+
+function selectPreferredEmbedUrl(
+  contentUrl: string | null,
+  iframeUrl: string | null,
+): string | null {
+  if (!contentUrl) return iframeUrl;
+  if (!iframeUrl) return contentUrl;
+
+  if (isIframelyEmbedUrl(iframeUrl) && isVimeoShareUrl(contentUrl)) {
+    return iframeUrl;
+  }
+
+  if (
+    isVimeoPlayerWithHash(iframeUrl) &&
+    !new URL(contentUrl).searchParams.get("h")
+  ) {
+    return iframeUrl;
+  }
+
+  return contentUrl;
+}
+
 /**
  * Extracts an external embedded video URL and title from `featured_media_embed`
  * on a item or post payload, normalizing iframe/embed URLs when needed.
@@ -78,10 +126,16 @@ export function extractFeaturedMediaEmbed(
     ? (/<iframe[^>]+src=["']([^"']+)["']/i.exec(htmlText)?.[1] ?? "")
     : "";
 
-  const url = normalizeEmbeddedVideoUrl(
-    stringField(embed.content) || iframeSrc,
+  const contentUrl = normalizeEmbeddedVideoUrl(
+    stringField(embed.content),
     pageUrl,
   );
+
+  const iframeUrl = iframeSrc
+    ? normalizeEmbeddedVideoUrl(iframeSrc, pageUrl)
+    : null;
+
+  const url = selectPreferredEmbedUrl(contentUrl, iframeUrl);
 
   if (!url) return null;
 

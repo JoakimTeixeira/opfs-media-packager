@@ -111,6 +111,13 @@ test("should build a scoped authorization rule for an embedded video player", ()
   );
 
   assert.equal(
+    isEmbeddedVideoPlayerUrl(
+      "https://iframely.net/api/iframe?url=https%3A%2F%2Fvimeo.com%2Fshare%2F7e6826d4-4fc6-4d46-9f46-8ce56403e5ba&key=sample-key",
+    ),
+    true,
+  );
+
+  assert.equal(
     embedPlayerAuthorizationRule(
       "https://player.vimeo.com/video/42",
       "https://training.example/page",
@@ -119,6 +126,15 @@ test("should build a scoped authorization rule for an embedded video player", ()
     ),
     null,
   );
+
+  const iframelyRule = embedPlayerAuthorizationRule(
+    "https://iframely.net/api/iframe?url=https%3A%2F%2Fvimeo.com%2Fshare%2F7e6826d4-4fc6-4d46-9f46-8ce56403e5ba&key=sample-key",
+    "https://training.example/c/topic/sections/10/lessons/20",
+    EXTENSION_ID,
+    910056,
+  );
+
+  assert.equal(iframelyRule?.condition.urlFilter, "||iframely.net/api/iframe*");
 });
 
 test("should extract HLS manifest, progressive MP4s, and subtitles from playerConfig HTML", () => {
