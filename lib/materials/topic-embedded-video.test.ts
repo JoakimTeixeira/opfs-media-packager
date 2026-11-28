@@ -50,6 +50,64 @@ test("should normalize embedded video URLs and include videos in lesson Markdown
   assert.deepEqual(
     extractFeaturedMediaEmbed(
       {
+        lesson: {
+          featured_media_embed: {
+            title: "Wrapper Talk",
+            content:
+              "https://vimeo.com/share/7e6826d4-4fc6-4d46-9f46-8ce56403e5ba?share=copy",
+            html: '<iframe src="https://iframely.net/api/iframe?url=https%3A%2F%2Fvimeo.com%2Fshare%2F7e6826d4-4fc6-4d46-9f46-8ce56403e5ba&key=sample-key"></iframe>',
+          },
+        },
+      },
+      pageUrl,
+    ),
+    {
+      url: "https://iframely.net/api/iframe?url=https%3A%2F%2Fvimeo.com%2Fshare%2F7e6826d4-4fc6-4d46-9f46-8ce56403e5ba&key=sample-key",
+      title: "Wrapper Talk",
+    },
+  );
+
+  assert.deepEqual(
+    extractFeaturedMediaEmbed(
+      {
+        lesson: {
+          featured_media_embed: {
+            title: "Private Hash Embed",
+            content: "https://vimeo.com/900001001",
+            html: '<iframe src="https://player.vimeo.com/video/900001001?h=cafe1234"></iframe>',
+          },
+        },
+      },
+      pageUrl,
+    ),
+    {
+      url: "https://player.vimeo.com/video/900001001?h=cafe1234",
+      title: "Private Hash Embed",
+    },
+  );
+
+  assert.deepEqual(
+    extractFeaturedMediaEmbed(
+      {
+        lesson: {
+          featured_media_embed: {
+            title: "Public With Iframe",
+            content: "https://vimeo.com/900001001?h=abc123",
+            html: '<iframe src="https://player.vimeo.com/video/900001001?app_id=990001"></iframe>',
+          },
+        },
+      },
+      pageUrl,
+    ),
+    {
+      url: "https://vimeo.com/900001001?h=abc123",
+      title: "Public With Iframe",
+    },
+  );
+
+  assert.deepEqual(
+    extractFeaturedMediaEmbed(
+      {
         post: {
           featured_media_embed: {
             content: "https://youtu.be/vid22222222",

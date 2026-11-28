@@ -188,3 +188,116 @@ test("should extract localized topic and test sidebar cards, banner playlist tit
     await page.close();
   }
 });
+
+test("should extract course overview /c/<slug> links, normalize Iframely embed iframes, and ignore non-course /c/ spaces", async ({
+  sharedBrowser,
+}) => {
+  const page = await sharedBrowser.newPage();
+
+  try {
+    const sentMessages: RecordedCourseMessage[] = [];
+
+    await page.exposeFunction(
+      "__recordMessage",
+      (message: RecordedCourseMessage) => sentMessages.push(message),
+    );
+
+    await page.route("https://training.example/**", (route) => {
+      route.fulfill({
+        status: 200,
+        contentType: "text/html; charset=utf-8",
+        body: "<!doctype html><html><head><title>Overview Course</title></head><body><div id='root'></div></body></html>",
+      });
+    });
+
+    const iframelySrc =
+      "https://iframely.net/api/iframe?url=https%3A%2F%2Fvimeo.com%2Fshare%2F7e6826d4-4fc6-4d46-9f46-8ce56403e5ba&key=sample-key";
+
+    await page.goto("https://training.example/c/overview-course");
+
+    await page.evaluate(
+      ({
+        scriptSource,
+        wrapperSrc,
+      }: {
+        readonly scriptSource: string;
+        readonly wrapperSrc: string;
+      }) => {
+        const mockWindow = window as unknown as MockChromeWindow;
+
+        mockWindow.chrome = {
+          runtime: {
+            sendMessage(message: unknown) {
+              mockWindow.__recordMessage?.(message);
+
+              return Promise.resolve({ ok: true });
+            },
+            onMessage: { addListener() {} },
+          },
+        };
+
+        const root = document.getElementById("root");
+
+        if (root) {
+          root.innerHTML = `
+          <main>
+            <h1>Overview Course</h1>
+            <div class="section">
+              <button type="button"><h3><span>Basics</span><span>2 tópicos</span></h3></button>
+              <div>
+                <a href="/c/overview-course/sections/810/lessons/4001"><span>Intro Lesson</span></a>
+                <a href="/c/overview-course/sections/810/lessons/4002"><span>Second Lesson</span></a>
+              </div>
+            </div>
+            <iframe src="${wrapperSrc}"></iframe>
+          </main>
+        `;
+        }
+
+        (0, eval)(scriptSource);
+      },
+      { scriptSource: contentScript, wrapperSrc: iframelySrc },
+    );
+
+    await expect
+      .poll(
+        () =>
+          [...sentMessages]
+            .reverse()
+            .find((message) => message?.type === "track-outline")?.outline
+            ?.items?.length ?? 0,
+      )
+      .toBe(2);
+
+    const outline = [...sentMessages]
+      .reverse()
+      .find((message) => message?.type === "track-outline")?.outline;
+
+    expect(outline?.title).toBe("Overview Course");
+
+    expect(outline?.items.map((item) => item.fileTitle)).toEqual([
+      "1.1 Intro Lesson",
+      "1.2 Second Lesson",
+    ]);
+
+    expect(outline?.items.map((item) => item.folderPath)).toEqual([
+      ["(Track) Overview Course", "1. Basics"],
+      ["(Track) Overview Course", "1. Basics"],
+    ]);
+
+    const embedMessages = sentMessages as readonly {
+      readonly type?: string;
+      readonly stream?: { readonly embedUrl?: string };
+    }[];
+
+    expect(
+      embedMessages.some(
+        (message) =>
+          message.type === "page-track-stream" &&
+          message.stream?.embedUrl === iframelySrc,
+      ),
+    ).toBe(true);
+  } finally {
+    await page.close();
+  }
+});
