@@ -8,10 +8,12 @@ import {
   activeStorageBlobUrl,
   countTopicCompanionDocuments,
   extractTopicCompanionDocumentsFromLinksAndHtml,
+  formatQuizMarkdown,
   isExcalidrawUrl,
   isSlidesDeckUrl,
   normalizeEmbeddedVideoUrl,
   type EmbeddedVideoLink,
+  type QuizQuestionInput,
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
 import { scoreLinkedVideoUrl } from "../lib/materials/linked-video.ts";
@@ -1329,6 +1331,80 @@ function findTopicEditorRoot(
   );
 }
 
+function quizGroupStatement(group: Element): string {
+  const ariaLabel = cleanText(group.getAttribute("aria-label") || "");
+
+  if (ariaLabel) return ariaLabel;
+
+  const labelledById = cleanText(group.getAttribute("aria-labelledby") || "");
+
+  if (labelledById) {
+    const labelElement = document.getElementById(labelledById);
+    const labelText = cleanText(labelElement?.textContent || "");
+
+    if (labelText) return labelText;
+  }
+
+  const innerPrompt = cleanText(
+    group.querySelector("legend, h3, h4, p")?.textContent || "",
+  );
+
+  if (innerPrompt) return innerPrompt;
+
+  return cleanText(group.previousElementSibling?.textContent || "");
+}
+
+function combinedDocumentMarkdown(
+  baseMarkdown: string,
+  quizMarkdown: string,
+): string {
+  if (!quizMarkdown) return baseMarkdown;
+
+  return baseMarkdown.trim()
+    ? `${baseMarkdown.trimEnd()}\n\n${quizMarkdown}`
+    : quizMarkdown;
+}
+
+function extractDomQuizMarkdown(
+  root: Element,
+  commentsBoundary: Element | null,
+  title: string,
+): string {
+  const questions: QuizQuestionInput[] = [];
+
+  for (const group of root.querySelectorAll('[role="radiogroup"]')) {
+    if (isOutsideTopicBody(group, commentsBoundary)) continue;
+
+    const statement = quizGroupStatement(group);
+
+    if (!statement) continue;
+
+    const options: string[] = [];
+    const seenOptions = new Set<string>();
+
+    for (const optionNode of group.querySelectorAll('[role="radio"], label')) {
+      const optionText = cleanText(optionNode.textContent || "");
+
+      if (
+        !optionText ||
+        optionText === statement ||
+        seenOptions.has(optionText)
+      ) {
+        continue;
+      }
+
+      seenOptions.add(optionText);
+      options.push(optionText);
+    }
+
+    questions.push(
+      Object.freeze({ statement, options: Object.freeze(options) }),
+    );
+  }
+
+  return formatQuizMarkdown({ title, questions });
+}
+
 function extractTopicCompanionDocumentsFromDom(): TopicCompanionDocuments | null {
   const dialogRoot = activeTopicDialogRoot();
 
@@ -1380,12 +1456,26 @@ function extractTopicCompanionDocumentsFromDom(): TopicCompanionDocuments | null
     links,
   );
 
-  if (!editorRoot && !embeddedVideo && !links.length && !files.length) {
+  const pageTitle = currentPageHeading();
+
+  const quizMarkdown = extractDomQuizMarkdown(
+    containerRoot || primaryRoot,
+    resolvedBoundary,
+    pageTitle,
+  );
+
+  if (
+    !editorRoot &&
+    !embeddedVideo &&
+    !links.length &&
+    !files.length &&
+    !quizMarkdown
+  ) {
     return null;
   }
 
   const documents = extractTopicCompanionDocumentsFromLinksAndHtml({
-    title: currentPageHeading(),
+    title: pageTitle,
     pageUrl: location.href,
     html: editorRoot ? editorRoot.innerHTML : "",
     images,
@@ -1394,7 +1484,19 @@ function extractTopicCompanionDocumentsFromDom(): TopicCompanionDocuments | null
     embeddedVideo,
   });
 
-  return countTopicCompanionDocuments(documents) ? documents : null;
+  const combinedMarkdown = combinedDocumentMarkdown(
+    documents.markdown,
+    quizMarkdown,
+  );
+
+  const enrichedDocuments =
+    combinedMarkdown !== documents.markdown
+      ? Object.freeze({ ...documents, markdown: combinedMarkdown })
+      : documents;
+
+  return countTopicCompanionDocuments(enrichedDocuments)
+    ? enrichedDocuments
+    : null;
 }
 
 function collectDomDirectVideoUrl(): string {
