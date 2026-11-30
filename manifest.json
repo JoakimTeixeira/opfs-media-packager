@@ -34,7 +34,7 @@
       "run_at": "document_start"
     },
     {
-      "matches": ["https://*/courses/*", "https://*/c/*"],
+      "matches": ["https://*/courses/*", "https://*/c/*", "https://*/feed*"],
       "js": ["dist/page-track-probe.js"],
       "all_frames": true,
       "run_at": "document_start",
