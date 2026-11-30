@@ -12,6 +12,7 @@ test("should extract lesson number prefix and format Windows-safe prefixed mater
   );
 
   assert.equal(topicNumberPrefix("1.1 Intro"), "1.1 ");
+  assert.equal(topicNumberPrefix("1. Intro"), "1. ");
   assert.equal(topicNumberPrefix("  10.2.3 Deep"), "10.2.3 ");
   assert.equal(topicNumberPrefix("Introduction"), "");
   assert.equal(topicNumberPrefix("2.4"), "");
@@ -23,6 +24,16 @@ test("should extract lesson number prefix and format Windows-safe prefixed mater
       "svg",
     ),
     "2.4 Diagramas mostrados na aula.svg",
+  );
+
+  assert.equal(
+    prefixedDocumentFilename("1. Intro", "Diagramas mostrados na aula", "svg"),
+    "1. Diagramas mostrados na aula.svg",
+  );
+
+  assert.equal(
+    prefixedDocumentFilename("1.1 Intro", "Diagramas mostrados na aula", "svg"),
+    "1.1 Diagramas mostrados na aula.svg",
   );
 
   assert.equal(
