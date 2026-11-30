@@ -241,23 +241,50 @@ function activeTopicRoot(): Element | null {
   );
 }
 
+function firstNonEmptyHeading(
+  root: ParentNode,
+  selectors: readonly string[],
+): string {
+  for (const selector of selectors) {
+    for (const element of root.querySelectorAll(selector)) {
+      const heading = cleanText(element.textContent || "");
+
+      if (heading) return heading;
+    }
+  }
+
+  return "";
+}
+
 function currentPageHeading(): string {
   const dialogRoot = activeTopicDialogRoot();
 
-  const dialogHeading = cleanText(
-    dialogRoot?.querySelector('[data-circle="event-title"], h1, h2')
-      ?.textContent || "",
-  );
+  const dialogHeading = dialogRoot
+    ? firstNonEmptyHeading(dialogRoot, [
+        '[data-circle="event-title"]',
+        "h1",
+        "h2",
+      ])
+    : "";
 
   if (dialogHeading) return dialogHeading;
 
-  return (
-    cleanText(
-      document.querySelector(
-        '[data-circle="event-title"], main h1, [role=main] h1, main h2, [role=main] h2',
-      )?.textContent || "",
-    ) || cleanText(document.title.replace(/\s+[|·]\s+[^|·]{2,60}$/, ""))
-  );
+  const mainHeading = firstNonEmptyHeading(document, [
+    '[data-circle="event-title"]',
+    "main h1, [role=main] h1",
+    "main h2, [role=main] h2",
+  ]);
+
+  if (mainHeading) return mainHeading;
+
+  for (const element of document.querySelectorAll("h1, h2")) {
+    if (element.closest("aside, nav, header, [role=complementary]")) continue;
+    const heading = cleanText(element.textContent || "");
+
+    if (heading) return heading;
+  }
+
+  return cleanText(document.title.replace(/\s+[|·]\s+[^|·]{2,60}$/, ""));
 }
 
 function handleProbeTrackTopicsMessage(
