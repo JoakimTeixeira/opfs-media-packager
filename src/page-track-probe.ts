@@ -324,6 +324,13 @@ interface PageMediaResponse {
   const knownTopicsBySectionAndTitle = new Map<string, KnownTopicEntry>();
   const knownTopicsById = new Map<string, KnownTopicEntry>();
 
+  const cachedSpaceOutlinesBySlug = new Map<
+    string,
+    { readonly title: string; readonly items: readonly unknown[] }
+  >();
+
+  const navigationState = { lastHref: location.href };
+
   function isObjectRecord(value: unknown): value is Record<string, unknown> {
     return Boolean(value && typeof value === "object");
   }
@@ -1807,11 +1814,29 @@ interface PageMediaResponse {
     }
   }
 
+  function currentSpaceSlugFromLocation(): string {
+    const match =
+      spaceOverviewPath.exec(location.pathname) ||
+      sidebarRoutePath.exec(location.pathname) ||
+      spacePostRoutePath.exec(location.pathname);
+
+    return match?.[1]?.toLowerCase() || "";
+  }
+
   function publishTrackOutlineIfChanged(
     trackTitle: string,
     items: readonly unknown[],
   ): void {
     if (!items.length) return;
+
+    const slugKey = currentSpaceSlugFromLocation();
+
+    if (slugKey) {
+      cachedSpaceOutlinesBySlug.set(
+        slugKey,
+        Object.freeze({ title: trackTitle, items: Object.freeze([...items]) }),
+      );
+    }
 
     const outline = Object.freeze({ title: trackTitle, items });
     const fingerprint = JSON.stringify(outline);
@@ -3696,6 +3721,15 @@ interface PageMediaResponse {
     }
 
     if (request.type === "collect-space-posts-outline") {
+      observedState.publishedSpaceOutlineFingerprint = "";
+
+      const slugKey = currentSpaceSlugFromLocation();
+      const cached = slugKey ? cachedSpaceOutlinesBySlug.get(slugKey) : null;
+
+      if (cached) {
+        publishTrackOutlineIfChanged(cached.title, cached.items);
+      }
+
       loadRemainingSpacePostsPages().catch(() => {});
 
       return;
@@ -3881,5 +3915,41 @@ interface PageMediaResponse {
 
       return pending;
     };
+  }
+
+  function handleSpaNavigation(): void {
+    if (navigationState.lastHref === location.href) return;
+
+    navigationState.lastHref = location.href;
+    observedState.publishedSpaceOutlineFingerprint = "";
+    const slugKey = currentSpaceSlugFromLocation();
+    const cached = slugKey ? cachedSpaceOutlinesBySlug.get(slugKey) : null;
+
+    if (cached) {
+      publishTrackOutlineIfChanged(cached.title, cached.items);
+    }
+  }
+
+  function wrapHistoryMethod(methodName: "pushState" | "replaceState"): void {
+    if (typeof history === "undefined") return;
+
+    const original = history[methodName];
+
+    if (typeof original !== "function") return;
+
+    history[methodName] = function (
+      this: History,
+      ...args: Parameters<History["pushState"]>
+    ): void {
+      Reflect.apply(original, this, args);
+      handleSpaNavigation();
+    };
+  }
+
+  wrapHistoryMethod("pushState");
+  wrapHistoryMethod("replaceState");
+
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("popstate", handleSpaNavigation);
   }
 })();

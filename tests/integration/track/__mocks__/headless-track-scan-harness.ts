@@ -4,6 +4,8 @@ import {
   type RuntimeMessageListener,
   type WebRequestListener,
   type TabRemovedListener,
+  type TabUpdatedListener,
+  type RecordedBadgeText,
   type CreatedTabRecord,
   type CreatedWindowRecord,
   type ExecuteScriptDetails,
@@ -28,6 +30,7 @@ export function createHarness() {
   const messageListeners: RuntimeMessageListener[] = [];
   const webRequestListeners: WebRequestListener[] = [];
   const tabRemovedListeners: TabRemovedListener[] = [];
+  const tabUpdatedListeners: TabUpdatedListener[] = [];
 
   const calls = {
     tabsCreated: [] as CreatedTabRecord[],
@@ -37,6 +40,7 @@ export function createHarness() {
     dnrRemoved: [] as number[],
     dnrAdded: [] as Record<string, unknown>[],
     fetchCalls: [] as RecordedFetchCall[],
+    badgeTexts: [] as RecordedBadgeText[],
   };
 
   const harnessState: {
@@ -151,7 +155,9 @@ export function createHarness() {
         return harnessState.tabMessageHandler(tabId, message, options);
       },
       onUpdated: {
-        addListener(): void {},
+        addListener(listener: TabUpdatedListener): void {
+          tabUpdatedListeners.push(listener);
+        },
       },
       onRemoved: {
         addListener(listener: TabRemovedListener): void {
@@ -238,7 +244,12 @@ export function createHarness() {
       },
     },
     action: {
-      async setBadgeText(): Promise<void> {},
+      async setBadgeText(details: {
+        readonly tabId: number;
+        readonly text: string;
+      }): Promise<void> {
+        calls.badgeTexts.push(details);
+      },
       async setBadgeBackgroundColor(): Promise<void> {},
     },
     downloads: {
@@ -274,6 +285,21 @@ export function createHarness() {
     for (const listener of webRequestListeners) listener(details);
   }
 
+  async function emitTabUpdated(
+    tabId: number,
+    changeInfo: { readonly url?: string; readonly status?: string },
+  ): Promise<void> {
+    if (changeInfo.url) {
+      const existing = tabs.get(tabId) ?? { id: tabId, url: "", title: "" };
+
+      tabs.set(tabId, { ...existing, url: changeInfo.url });
+    }
+
+    for (const listener of tabUpdatedListeners) {
+      await listener(tabId, changeInfo);
+    }
+  }
+
   function reset(): void {
     sessionStore.clear();
     tabs.clear();
@@ -285,6 +311,7 @@ export function createHarness() {
     calls.dnrRemoved.length = 0;
     calls.dnrAdded.length = 0;
     calls.fetchCalls.length = 0;
+    calls.badgeTexts.length = 0;
     harnessState.tabMessageHandler = async () => ({ ok: true });
   }
 
@@ -295,6 +322,7 @@ export function createHarness() {
     calls,
     sendRuntimeMessage,
     emitWebRequest,
+    emitTabUpdated,
     reset,
     setTabMessageHandler(handler: TabMessageHandler): void {
       harnessState.tabMessageHandler = handler;
