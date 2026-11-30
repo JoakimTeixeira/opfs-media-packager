@@ -1,14 +1,14 @@
 # Track scan pacing
 
-**Scenario:** A media host responds with HTTP 429, meaning it is asking the extension to slow its requests. The following sequence shows the page-request retry path. A second consecutive rate-limit response stops the scan and keeps items already found.
+**Scenario:** A media host responds with HTTP 429, meaning it is asking the extension to slow its requests. The following sequence shows the page-request retry path. A second consecutive rate-limit response stops the scan and keeps topics already found.
 
 ```mermaid
 sequenceDiagram
   actor Person as Person using Chrome
   participant Scanner as Track scanner
   participant Host as Media host
-  Person->>Scanner: Start scanning the playlist
-  Scanner->>Host: Request item information
+  Person->>Scanner: Start scanning the track
+  Scanner->>Host: Request topic information
   Host-->>Scanner: Return HTTP 429 and optional Retry-After
   Note over Scanner: Wait within the configured delay bounds
   Scanner->>Host: Retry the request once

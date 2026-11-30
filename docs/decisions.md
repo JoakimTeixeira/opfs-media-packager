@@ -16,9 +16,9 @@ Each entry states the problem, the chosen approach, and the observable result. T
 
 **Concrete example:** The page reads a requested parallel count and calls a shared rule to limit it. See the [reusable rule comparison](decision-examples/reusable-rules.md).
 
-## Scan a playlist without disturbing the user
+## Scan a track without disturbing the user
 
-**Problem:** Opening a visible tab per item interrupted the user and sent too many requests to some media hosts.
+**Problem:** Opening a visible tab per topic interrupted the user and sent too many requests to some media hosts.
 
 **Decision:** Scan from the signed-in page first. Use a hidden same-site frame when a page needs browser rendering. The page request path spaces requests by at least 550 milliseconds and makes one retry after HTTP 429 or 503. It uses a bounded `Retry-After` delay and stops that scan after a second consecutive response.
 
@@ -32,47 +32,47 @@ Each entry states the problem, the chosen approach, and the observable result. T
 
 **Concrete example:** Two consecutive HTTP 429 responses stop the current scan. The [track scan sequence](decision-examples/track-scan-pacing.md) shows both requests and responses.
 
-## Separate item results from failure categories
+## Separate topic results from failure categories
 
-**Problem:** A broad `catch` block handled cancellation and failures together. It could mark a cancelled item as completed or continue through every item after the user's access had expired.
+**Problem:** A broad `catch` block handled cancellation and failures together. It could mark a cancelled topic as completed or continue through every topic after the user's access had expired.
 
-**Decision:** An item reports one outcome: `completed`, `cancelled`, or `failed`. A failed item has a category: `item`, `unauthorized`, `rate-limited`, or `engine`.
+**Decision:** A topic reports one outcome: `completed`, `cancelled`, or `failed`. A failed topic has a category: `topic`, `unauthorized`, `rate-limited`, or `engine`.
 
-The download coordinator decides whether the track queue continues. The track scanner has a separate retry policy while finding items. An item failure affects one item, so the queue records it and continues. A classified rate-limit or engine failure pauses the queue. Two access failures in a row pause the queue because HTTP 401 and 403 indicate that the media request was refused.
+The download coordinator decides whether the track queue continues. The track scanner has a separate retry policy while finding topics. A topic failure affects one topic, so the queue records it and continues. A classified rate-limit or engine failure pauses the queue. Two access failures in a row pause the queue because HTTP 401 and 403 indicate that the media request was refused.
 
-**Result:** Cancelling keeps the exact unfinished item and resume state. One broken item does not block unrelated items. Session-wide access and rate-limit failures stop further requests before they repeat across the playlist.
+**Result:** Cancelling keeps the exact unfinished topic and resume state. One broken topic does not block unrelated topics. Session-wide access and rate-limit failures stop further requests before they repeat across the track.
 
-**Architecture technique:** A discriminated union models valid item outcomes. A central policy function maps a typed failure category to one queue action. This is a finite-state model, not a broad exception handler that decides several unrelated behaviours.
+**Architecture technique:** A discriminated union models valid topic outcomes. A central policy function maps a typed failure category to one queue action. This is a finite-state model, not a broad exception handler that decides several unrelated behaviours.
 
-**Trade-off and evidence:** Continuing after one refused request can attempt another item before the queue stops. Stopping at the first refusal would make an isolated media failure block the entire playlist. The queue policy in [`lib/`](../lib/) defines these decisions. The rule tests in [`tests/`](../tests/) and browser flows in [`tests/e2e/`](../tests/e2e/) cover failure decisions, cancellation, resume, rate limiting, and repeated access denial.
+**Trade-off and evidence:** Continuing after one refused request can attempt another topic before the queue stops. Stopping at the first refusal would make an isolated media failure block the entire track. The queue policy in [`lib/`](../lib/) defines these decisions. The rule tests in [`tests/`](../tests/) and browser flows in [`tests/e2e/`](../tests/e2e/) cover failure decisions, cancellation, resume, rate limiting, and repeated access denial.
 
 | Input                                    | Decision                       | Reason                                                                              |
 | ---------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------- |
-| `completed`                              | Mark the item complete.        | Its output has been scheduled or verified.                                          |
-| `cancelled`                              | Keep the item unfinished.      | A user cancellation must preserve the resume position.                              |
-| `failed: item`                           | Record the error and continue. | The evidence applies to one item.                                                   |
+| `completed`                              | Mark the topic complete.       | Its output has been scheduled or verified.                                          |
+| `cancelled`                              | Keep the topic unfinished.     | A user cancellation must preserve the resume position.                              |
+| `failed: topic`                          | Record the error and continue. | The evidence applies to one topic.                                                  |
 | `failed: unauthorized` twice in sequence | Pause the queue.               | Two HTTP 401 or 403 responses indicate the current session cannot access the media. |
 | `failed: rate-limited`                   | Pause the queue.               | More requests would violate the host's requested pacing.                            |
 | `failed: engine`                         | Pause the queue.               | A local media engine issue needs user-visible remediation.                          |
 
-**Example: preserve a cancelled item.** These short TypeScript examples illustrate the queue decision. They omit storage and error details.
+**Example: preserve a cancelled topic.** These short TypeScript examples illustrate the queue decision. They omit storage and error details.
 
-Incorrect example. The catch block marks every interrupted item complete, including a user cancellation.
+Incorrect example. The catch block marks every interrupted topic complete, including a user cancellation.
 
 ```ts
 try {
-  await downloadItem(item);
+  await downloadTopic(topic);
 } catch {
-  markCompleted(item);
+  markCompleted(topic);
 }
 ```
 
-Safer example. A typed item outcome lets the coordinator preserve the resume position when the person cancels.
+Safer example. A typed topic outcome lets the coordinator preserve the resume position when the person cancels.
 
 ```ts
-const attempt = await runItem(item);
+const attempt = await runTopic(topic);
 if (attempt.status === "cancelled") return "stop";
-if (attempt.status === "completed") markCompleted(item);
+if (attempt.status === "completed") markCompleted(topic);
 ```
 
 The second example is illustrative and omits failure classification. See the [queue outcome example](decision-examples/track-queue-outcomes.md). The real queue policy also pauses after repeated access denial. The [download flow diagram](download-and-resume.md) shows how interrupted work relates to saved video parts.
@@ -95,17 +95,17 @@ The second example is illustrative and omits failure classification. See the [qu
 
 ## Keep preferences consistent for a track download
 
-**Problem:** A retry could use older quality, format, or concurrency choices. Cancelling a playlist could lose the remaining items.
+**Problem:** A retry could use older quality, format, or concurrency choices. Cancelling a track could lose the remaining topics.
 
-**Decision:** Save quality, output format, and parallel segment preferences in the active playlist plan and Chrome session storage. Store queue progress as items complete, cancel, or fail.
+**Decision:** Save quality, output format, and parallel segment preferences in the active track plan and Chrome session storage. Store queue progress as topics complete, cancel, or fail.
 
-**Result:** A resumed playlist uses the current settings for unfinished items and skips files that Chrome still confirms as downloaded.
+**Result:** A resumed track uses the current settings for unfinished topics and skips files that Chrome still confirms as downloaded.
 
-**Architecture technique:** Explicit application state. Playlist-plan preferences and queue progress are persisted independently from transient user interface controls. A page refresh can rebuild the view from the saved state.
+**Architecture technique:** Explicit application state. Track-plan preferences and queue progress are persisted independently from transient user interface controls. A page refresh can rebuild the view from the saved state.
 
-**Trade-off and evidence:** Chrome session storage is available to extension contexts for the browser session. It is not a permanent backup across all browser restarts or storage clearing. The browser tests in [`tests/e2e/`](../tests/e2e/) cover updated preferences and playlist resume. Revisit persistence requirements if users need recovery after a full browser restart.
+**Trade-off and evidence:** Chrome session storage is available to extension contexts for the browser session. It is not a permanent backup across all browser restarts or storage clearing. The browser tests in [`tests/e2e/`](../tests/e2e/) cover updated preferences and track resume. Revisit persistence requirements if users need recovery after a full browser restart.
 
-**Concrete example:** Retrying a playlist reads the saved output format. See the [preference comparison](decision-examples/track-download-preferences.md).
+**Concrete example:** Retrying a track reads the saved output format. See the [preference comparison](decision-examples/track-download-preferences.md).
 
 ## Select adapters from page structure
 
@@ -113,11 +113,11 @@ The second example is illustrative and omits failure classification. See the [qu
 
 **Decision:** Match stable route and page structures through the page adapters in [`lib/`](../lib/). Keep provider names out of source, tests, and documentation.
 
-**Result:** Playlist detection works across equivalent page structures while the code stays independent of provider branding.
+**Result:** Track detection works across equivalent page structures while the code stays independent of provider branding.
 
 **Architecture technique:** Adapter pattern. The adapter selector routes a page to the smallest compatible reader. A new supported structure belongs in a new adapter and its tests, leaving existing adapters unchanged.
 
-**Alternative and limitation:** A fixed list of site hostnames is simple to recognize but does not cover custom domains. Route matching supports those domains, yet a matching route alone does not prove that the page has a supported playlist structure. Review page parsing and tests when a supported site changes its layout.
+**Alternative and limitation:** A fixed list of site hostnames is simple to recognize but does not cover custom domains. Route matching supports those domains, yet a matching route alone does not prove that the page has a supported track structure. Review page parsing and tests when a supported site changes its layout.
 
 **Evidence:** Page adapters in [`lib/`](../lib/) and detection tests in [`tests/`](../tests/) and [`tests/integration/`](../tests/integration/).
 
@@ -134,7 +134,7 @@ trackAdapterId("https://media.example/about");
 // null
 ```
 
-Route selection only chooses the reader. The page still needs compatible content for playlist detection to succeed. See the [host-based comparison](decision-examples/track-page-adapters.md).
+Route selection only chooses the reader. The page still needs compatible content for track detection to succeed. See the [host-based comparison](decision-examples/track-page-adapters.md).
 
 ## Keep credentials inside Chrome
 
@@ -160,7 +160,7 @@ Route selection only chooses the reader. The page still needs compatible content
 | Add page-supplied data             | Add a named type and validate it at the content or background message boundary.              | Invalid input tests plus a trusted-input flow test.                                           |
 | Add a queue failure class          | Extend the typed failure union, central policy, user message, and resume behaviour together. | Tests for the failure classification, queue action, cancellation, and retry state.            |
 | Add persisted download state       | Define the immutable stored shape and a validator before reusing it.                         | Corrupt, stale, complete, and interrupted-state tests.                                        |
-| Add a user preference              | Define one default in the preference module and read it through the shared preference API.   | Default, migration, popup, playlist, and downloader tests when each screen exposes it.        |
+| Add a user preference              | Define one default in the preference module and read it through the shared preference API.   | Default, migration, popup, track, and downloader tests when each screen exposes it.           |
 
 These rules prevent a behaviour change from requiring scattered edits. They make the module that owns the domain concept the single place that defines its value and policy.
 

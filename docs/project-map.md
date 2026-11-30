@@ -11,4 +11,4 @@
 | `vendor/ffmpeg/`                               | Bundled FFmpeg code used to package downloaded media.                          |
 | `tests/`                                       | Integration, browser, contract, and architecture tests, grouped by layer.      |
 
-Related docs: [README](../README.md), [Decisions](decisions.md), [Testing and quality](testing-and-quality.md), and [Security](../SECURITY.md).
+Related docs: [README](../README.md), [Ubiquitous language](ubiquitous-language.md), [Decisions](decisions.md), [Testing and quality](testing-and-quality.md), and [Security](../SECURITY.md).
