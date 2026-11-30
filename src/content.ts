@@ -357,6 +357,8 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
       return false;
     },
     "collect-track-outline"(_message, sendResponse) {
+      reportPageLocation();
+
       if (expandSidebarSections()) {
         setTimeout(() => reportTrackOutline(true), 500);
       }
@@ -826,7 +828,9 @@ function reportPageLocation(): void {
   if (isHiddenHelperFrame) return;
   if (contentState.lastReportedPageUrl === location.href) return;
 
-  if (contentState.lastReportedPageUrl) {
+  const navigated = Boolean(contentState.lastReportedPageUrl);
+
+  if (navigated) {
     resetSubtitleTrackingForNavigation();
   }
 
@@ -841,6 +845,12 @@ function reportPageLocation(): void {
       url: contentState.lastReportedPageUrl,
     })
     .catch(() => {});
+
+  if (navigated && window.top === window) {
+    setTimeout(() => {
+      reportTrackOutline(true);
+    }, 250);
+  }
 }
 
 function isThumbnailTopicRow(
@@ -2772,20 +2782,24 @@ if (
   !currentHiddenDiagramToken &&
   !currentHiddenSlidesToken
 ) {
-  reportPageLocation();
-  reportTracks();
-  reportEmbedPlayerIframes();
-  reportTrackOutline();
-
-  new MutationObserver(() => {
+  const syncPageDetections = (): void => {
     reportPageLocation();
     reportTracks();
     reportEmbedPlayerIframes();
     reportTrackOutline();
-  }).observe(document.documentElement || document, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["src", "srclang", "lang", "label"],
-  });
+  };
+
+  syncPageDetections();
+  window.addEventListener("popstate", syncPageDetections);
+  window.addEventListener("hashchange", syncPageDetections);
+
+  new MutationObserver(syncPageDetections).observe(
+    document.documentElement || document,
+    {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["src", "srclang", "lang", "label"],
+    },
+  );
 }

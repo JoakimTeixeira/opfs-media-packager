@@ -407,10 +407,15 @@ if (tabId) {
 }
 
 if (tabId && chrome.storage.onChanged?.addListener) {
-  const expectedOutlineKey = `outline:${tabId}`;
+  const expectedOutlineKey = `track-outline:${tabId}`;
+  const expectedStateKey = `detections:${tabId}`;
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === "session" && Object.hasOwn(changes, expectedOutlineKey)) {
+    if (
+      areaName === "session" &&
+      (Object.hasOwn(changes, expectedOutlineKey) ||
+        Object.hasOwn(changes, expectedStateKey))
+    ) {
       refreshPopup().catch(() => {});
     }
   });

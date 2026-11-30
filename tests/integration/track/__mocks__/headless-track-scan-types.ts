@@ -159,6 +159,16 @@ export type WebRequestListener = (details: WebRequestDetails) => void;
 
 export type TabRemovedListener = (tabId: number) => void | Promise<void>;
 
+export type TabUpdatedListener = (
+  tabId: number,
+  changeInfo: { readonly url?: string; readonly status?: string },
+) => void | Promise<void>;
+
+export interface RecordedBadgeText {
+  readonly tabId: number;
+  readonly text: string;
+}
+
 export type TabMessageHandler = (
   tabId: number,
   message: Record<string, unknown>,
