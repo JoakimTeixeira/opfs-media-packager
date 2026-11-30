@@ -2,11 +2,11 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import { downloadControlState } from "./download-control-state.ts";
 
-test("should enable choices while a known playlist is merely refreshing", () => {
+test("should enable choices while a known manifest is merely refreshing", () => {
   assert.deepEqual(
     downloadControlState({
       busy: true,
-      hasPlaylist: true,
+      hasManifest: true,
       downloadActive: false,
     }),
     {
@@ -27,7 +27,7 @@ test("should lock every output choice and reveal cancel only for a running downl
   assert.deepEqual(
     downloadControlState({
       busy: true,
-      hasPlaylist: true,
+      hasManifest: true,
       downloadActive: true,
     }),
     {
@@ -44,11 +44,11 @@ test("should lock every output choice and reveal cancel only for a running downl
   );
 });
 
-test("should prevent download and quality selection before a playlist exists", () => {
+test("should prevent download and quality selection before a manifest exists", () => {
   assert.deepEqual(
     downloadControlState({
       busy: false,
-      hasPlaylist: false,
+      hasManifest: false,
       downloadActive: false,
     }),
     {
@@ -65,11 +65,11 @@ test("should prevent download and quality selection before a playlist exists", (
   );
 });
 
-test("should enable download when an idle playlist is ready", () => {
+test("should enable download when an idle manifest or track resume is ready", () => {
   assert.equal(
     downloadControlState({
       busy: false,
-      hasPlaylist: true,
+      hasManifest: true,
       downloadActive: false,
     }).downloadDisabled,
     false,
@@ -78,7 +78,7 @@ test("should enable download when an idle playlist is ready", () => {
   assert.equal(
     downloadControlState({
       busy: false,
-      hasPlaylist: false,
+      hasManifest: false,
       downloadActive: false,
       canResumeTrack: true,
     }).downloadDisabled,

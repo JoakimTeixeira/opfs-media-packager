@@ -7,7 +7,7 @@ test("keeps probing 1-hop supplementary event links on lessons that already have
 
   const live2Url = "https://training.example/c/community-events/session-beta";
 
-  const lessonPayload = {
+  const topicPayload = {
     id: 5002,
     name: "O que vai ser construido",
     featured_media: {
@@ -123,7 +123,7 @@ test("keeps probing 1-hop supplementary event links on lessons that already have
       }
 
       if (target.endsWith("/api/sections/301/lessons/5002")) {
-        return new Response(JSON.stringify(lessonPayload), {
+        return new Response(JSON.stringify(topicPayload), {
           status: 200,
           headers: { "content-type": "application/json" },
         });
@@ -155,7 +155,7 @@ test("keeps probing 1-hop supplementary event links on lessons that already have
     live2Url,
   ]);
 
-  const partial = result.partialLessons.get(0);
+  const partial = result.partialTopics.get(0);
 
   assert.ok(partial);
 

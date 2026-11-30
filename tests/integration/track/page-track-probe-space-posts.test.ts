@@ -211,7 +211,7 @@ test("should paginate past events, probe inline and full event posts, filter cha
         fromVmRealm(entry.data) as {
           readonly type?: string;
           readonly outline?: {
-            readonly items: readonly {
+            readonly topics: readonly {
               readonly fileTitle: string;
               readonly url: string;
               readonly folderPath: readonly string[];
@@ -223,20 +223,20 @@ test("should paginate past events, probe inline and full event posts, filter cha
 
   const finalOutline = outlines.at(-1)?.outline;
 
-  assert.strictEqual(finalOutline?.items.length, 3);
+  assert.strictEqual(finalOutline?.topics.length, 3);
 
   assert.deepStrictEqual(
-    finalOutline?.items.map((item) => item.fileTitle),
+    finalOutline?.topics.map((item) => item.fileTitle),
     ["1. Inline Recorded Event", "2. Recorded Workshop", "3. In-Person Meetup"],
   );
 
   assert.strictEqual(
-    finalOutline?.items[0]?.folderPath[0],
+    finalOutline?.topics[0]?.folderPath[0],
     "(Live) Live Events",
   );
 
   const batch = await sandbox.runBatchProbe(
-    (finalOutline?.items || []).map((item, topicIndex) => ({
+    (finalOutline?.topics || []).map((item, topicIndex) => ({
       topicIndex,
       id: String(6811 + topicIndex),
       title: item.fileTitle,

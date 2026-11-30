@@ -3,17 +3,20 @@ import {
   base64FromBytes,
   bytesFromBase64,
   directQualityOption,
+  hlsManifestKind,
+  hlsManifestMetadata,
   languageInUrl,
   languageLabel,
-  playlistKind,
-  playlistMetadata,
   subtitleKind,
   transcriptMetadataFields,
 } from "./background-media.ts";
 
-test("should classify safe playlist and subtitle resources", () => {
-  expect(playlistKind("https://media.example/video.m3u8?token=1")).toBe(true);
-  expect(playlistKind("javascript:alert(1)")).toBe(false);
+test("should classify safe HLS manifest and subtitle resources", () => {
+  expect(hlsManifestKind("https://media.example/video.m3u8?token=1")).toBe(
+    true,
+  );
+
+  expect(hlsManifestKind("javascript:alert(1)")).toBe(false);
   expect(subtitleKind("https://media.example/en.vtt")).toBe(true);
   expect(subtitleKind("file:///private.vtt")).toBe(false);
 });
@@ -48,7 +51,7 @@ test("should round-trip binary bytes and identify a direct quality", () => {
   });
 
   expect(
-    playlistMetadata(
+    hlsManifestMetadata(
       "#EXTM3U\n#EXT-X-ENDLIST\n",
       "https://media.example/playlist.m3u8",
     ).subtitles,

@@ -31,7 +31,7 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
             currentTopicIndex: null,
             sourceTabId: null,
             startedAt: Date.now(),
-            items: [
+            topics: [
               {
                 id: "901",
                 url: "https://training.example/c/sample-course/sections/1/lessons/901",
@@ -167,27 +167,27 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
       { diagramUrl: excalidrawUrl, id: scanId, origin: baseUrl },
     );
 
-    const coursePage = await context.newPage();
+    const trackPage = await context.newPage();
     const cdp = await context.newCDPSession(setupPage);
 
     await cdp.send("Browser.setDownloadBehavior", { behavior: "default" });
 
     try {
-      await coursePage.goto(
+      await trackPage.goto(
         `chrome-extension://${extensionId}/src/track.html?scan=${scanId}`,
       );
 
-      await expect(coursePage.locator("#selection-count")).toHaveText(
+      await expect(trackPage.locator("#selection-count")).toHaveText(
         "2 of 2 topics selected",
       );
 
-      await expect(coursePage.locator(".topic-meta").nth(1)).toContainText(
+      await expect(trackPage.locator(".topic-meta").nth(1)).toContainText(
         "2 videos · Portuguese · MD · 1 image · 1 diagram",
       );
 
       const queuePagePromise = context.waitForEvent("page");
 
-      await coursePage.click("#download-all");
+      await trackPage.click("#download-all");
       const queuePage = await queuePagePromise;
 
       try {
@@ -196,14 +196,14 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
           { timeout: 30000 },
         );
 
-        const lessonFolder = join(
+        const topicFolder = join(
           downloadsDir,
           "HLS Videos",
           "(Track) Sample Track",
           "1. Secao",
         );
 
-        const files = await readdir(lessonFolder);
+        const files = await readdir(topicFolder);
 
         expect(files).toContain("1.1 Streaming Notes.md");
         expect(files).toContain("1.2 Reading Group Patterns.mp4");
@@ -217,7 +217,7 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
         expect(files).toContain("1.2 Workflow Patterns.md");
 
         const ytMd = await readFile(
-          join(lessonFolder, "1.1 Streaming Notes.md"),
+          join(topicFolder, "1.1 Streaming Notes.md"),
           "utf8",
         );
 
@@ -226,7 +226,7 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
         );
 
         const aulaMd = await readFile(
-          join(lessonFolder, "1.2 Sample Lesson Video.md"),
+          join(topicFolder, "1.2 Sample Lesson Video.md"),
           "utf8",
         );
 
@@ -235,7 +235,7 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
         );
 
         const parentMd = await readFile(
-          join(lessonFolder, "1.2 Workflow Patterns.md"),
+          join(topicFolder, "1.2 Workflow Patterns.md"),
           "utf8",
         );
 
@@ -258,7 +258,7 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
         await queuePage.close().catch(() => {});
       }
     } finally {
-      await coursePage.close().catch(() => {});
+      await trackPage.close().catch(() => {});
     }
   } finally {
     await setupPage.close().catch(() => {});

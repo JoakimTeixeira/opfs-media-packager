@@ -694,7 +694,7 @@ function topicTitle(item: Element): string {
 }
 
 /**
- * Creates one playlist item from a page item when it has a usable item id
+ * Creates one track topic from a page element when it has a usable topic id
  * and destination URL.
  */
 function outlineTopic(
@@ -750,8 +750,8 @@ function sectionHeadingFromCardHeader(sibling: Element): string {
 function sidebarSectionTitle(item: Element): string {
   const sidebar = item.closest("aside, [role=complementary]");
 
-  // Card-based sidebars group items inside a generic card whose header
-  // sibling shows the section name and a "N aulas" count.
+  // Card-based sidebars group topics inside a generic card whose header
+  // sibling shows the section name and a topic count.
   const cardHeading = ancestorChainWithin(item, sidebar)
     .flatMap((parent) =>
       [...parent.children].filter((sibling) => !sibling.contains(item)),
@@ -903,7 +903,7 @@ function isSidebarTopicElement(element: Element): boolean {
   );
 }
 
-/** Returns the item controls rendered by a sidebar-only playlist player. */
+/** Returns the topic controls rendered by a sidebar-only track player. */
 function sidebarTopicButtons(): Element[] {
   return [
     ...document.querySelectorAll("aside button, [role=complementary] button"),
@@ -1594,8 +1594,8 @@ function findLinkedVideoInPage(): LinkedVideoResult {
 
   if (bestLink) return { ok: true, url: bestLink.url, title: bestLink.title };
 
-  // 3. Clickable internal post/item button inside the item body when the
-  //    playlist player renders internal post references as buttons without href.
+  // 3. Clickable internal post/topic button inside the topic body when the
+  //    track player renders internal post references as buttons without href.
   for (const button of root.querySelectorAll("button")) {
     if (
       isOutsideTopicBody(button, commentsBoundary) ||
@@ -1682,8 +1682,8 @@ function matchingSidebarButton(
 }
 
 /**
- * Waits briefly for a sidebar-only playlist player to finish rendering, expands
- * any collapsed sections, then clicks the requested sidebar item button
+ * Waits briefly for a sidebar-only track player to finish rendering, expands
+ * any collapsed sections, then clicks the requested sidebar topic button
  * (preferring an exact title + section match so reused worker frames stay
  * accurate even when the active row moves, duplicate titles exist across
  * sections, or sections hydrate asynchronously).
@@ -1824,8 +1824,8 @@ function findActiveSidebarTopic(
 
   if (byBadge) return byBadge;
 
-  // Fallback for custom playlist nouns (e.g., "Mentoria", "Desafio") when the
-  // active row is a non-button thumbnail card rendered beside item buttons.
+  // Fallback for custom track nouns (e.g., "Mentoria", "Desafio") when the
+  // active row is a non-button thumbnail card rendered beside topic buttons.
   const buttonParents = new Set(
     buttons
       .map((button) => button.parentElement)
@@ -1847,9 +1847,9 @@ function findActiveSidebarTopic(
 }
 
 /**
- * Converts sidebar controls into a navigable item list in exact sidebar DOM
- * order. The player changes items through button clicks and does not expose
- * a distinct item URL.
+ * Converts sidebar controls into a navigable topic list in exact sidebar DOM
+ * order. The player changes topics through button clicks and does not expose
+ * a distinct topic URL.
  */
 function buttonSidebarTopics(current: URL): ButtonSidebarTopic[] {
   const buttons = sidebarTopicButtons();
@@ -1907,7 +1907,7 @@ function buttonSidebarTopics(current: URL): ButtonSidebarTopic[] {
   ];
 }
 
-/** Reports item links from a rendered sidebar without navigating the tab. */
+/** Reports topic links from a rendered sidebar without navigating the tab. */
 const topicPath = /\/sections\/([^/?#]+)\/lessons\/([^/?#]+)/i;
 
 function isSectionHeadingText(value: string): boolean {
@@ -1925,7 +1925,7 @@ function isSectionHeadingText(value: string): boolean {
 }
 
 /**
- * Reads the playlist name from the page header without the header's action
+ * Reads the track name from the page header without the header's action
  * buttons, such as "Concluir aula", which would otherwise become part of it.
  */
 function sidebarTrackTitle(): string {
@@ -1957,9 +1957,9 @@ function sidebarTrackTitle(): string {
 }
 
 /**
- * Finds the item links of a sidebar-only playlist player. Items are found
+ * Finds the topic links of a sidebar-only track player. Topics are found
  * from their links, grouped by the section id in each link, and listed once in
- * page order. Sidebar links are preferred so that "next item" links elsewhere
+ * page order. Sidebar links are preferred so that "next topic" links elsewhere
  * on the page cannot change the order.
  */
 function sidebarTopicLinks(
@@ -2014,7 +2014,7 @@ function sidebarTopicLinks(
   return [...byTopic.values()];
 }
 
-/** Opens collapsed sidebar sections once so that all of their items render. */
+/** Opens collapsed sidebar sections once so that all of their topics render. */
 const expandedSidebarControls = new WeakSet<Element>();
 
 function expandSidebarSections(): boolean {
@@ -2084,7 +2084,7 @@ function assembleTrackOutline(
     }
   }
 
-  const items = found.flatMap((item): TrackOutlineTopic[] => {
+  const topics = found.flatMap((item): TrackOutlineTopic[] => {
     const section = sections.get(item.sectionKey);
 
     if (!section) return [];
@@ -2107,7 +2107,7 @@ function assembleTrackOutline(
     ];
   });
 
-  return { title: trackTitle, items };
+  return { title: trackTitle, topics };
 }
 
 function buildSidebarTrackOutline(): TrackOutline | null {
@@ -2165,7 +2165,7 @@ function overviewTrackTitle(): string {
   return sidebarTrackTitle();
 }
 
-function buildCourseOverviewTrackOutline(): TrackOutline | null {
+function buildOverviewTrackOutline(): TrackOutline | null {
   const spaceMatch = /^\/c\/([^/]+)\/?$/i.exec(location.pathname);
 
   if (!spaceMatch) return null;
@@ -2175,7 +2175,7 @@ function buildCourseOverviewTrackOutline(): TrackOutline | null {
   const overviewRoot = document.querySelector("main, [role=main]") || document;
   const byTopic = new Map<string, SidebarTopicEntry>();
 
-  const lessonLinkPattern =
+  const topicLinkPattern =
     /^\/c\/([^/]+)\/sections\/([^/?#]+)\/lessons\/([^/?#]+)/i;
 
   for (const anchor of overviewRoot.querySelectorAll("a[href]")) {
@@ -2183,7 +2183,7 @@ function buildCourseOverviewTrackOutline(): TrackOutline | null {
 
     if (!url) continue;
 
-    const match = lessonLinkPattern.exec(url.pathname);
+    const match = topicLinkPattern.exec(url.pathname);
 
     if (
       !match ||
@@ -2291,7 +2291,7 @@ function buildSpacePostsDomOutline(): TrackOutline | null {
   const title = overviewTrackTitle();
   const rootFolder = trackRootFolderName(title, location.href);
 
-  const items: TrackOutlineTopic[] = [...bestAnchors.values()].map(
+  const topics: TrackOutlineTopic[] = [...bestAnchors.values()].map(
     (entry, index) => ({
       id: entry.id,
       url: entry.url,
@@ -2300,21 +2300,21 @@ function buildSpacePostsDomOutline(): TrackOutline | null {
     }),
   );
 
-  return { title, items };
+  return { title, topics };
 }
 
 function isTrackOutlinePayload(value: unknown): value is TrackOutline {
   return (
     isObjectRecord(value) &&
     typeof value.title === "string" &&
-    Array.isArray(value.items) &&
-    value.items.length >= 1
+    Array.isArray(value.topics) &&
+    value.topics.length >= 1
   );
 }
 
 /**
  * Reads the full desktop sidebar outline inside a short-lived invisible
- * 1440x900 offscreen iframe when a responsive playlist page unmounts or hides
+ * 1440x900 offscreen iframe when a responsive track page unmounts or hides
  * its sidebar on medium/small viewports.
  */
 function collectOffscreenDesktopOutline(): Promise<TrackOutline | null> {
@@ -2409,7 +2409,7 @@ function publishTrackOutline(
     .catch(() => {});
 }
 
-/** Reports item links from a rendered sidebar without navigating the tab. */
+/** Reports topic links from a rendered sidebar without navigating the tab. */
 function reportSidebarTrackOutline(
   force = false,
 ): Promise<unknown> | undefined {
@@ -2427,7 +2427,7 @@ function reportSidebarTrackOutline(
 
   if (
     visibleOutline &&
-    (hasMountedSidebar || visibleOutline.items.length >= 3)
+    (hasMountedSidebar || visibleOutline.topics.length >= 3)
   ) {
     return publishTrackOutline(visibleOutline, force);
   }
@@ -2445,7 +2445,7 @@ function reportSidebarTrackOutline(
   return collectOffscreenDesktopOutline().then((desktopOutline) => {
     const chosen =
       desktopOutline &&
-      desktopOutline.items.length >= (visibleOutline?.items.length || 0)
+      desktopOutline.topics.length >= (visibleOutline?.topics.length || 0)
         ? desktopOutline
         : visibleOutline;
 
@@ -2455,7 +2455,7 @@ function reportSidebarTrackOutline(
   });
 }
 
-/** Reports the playlist tree in DOM order; the worker probes stream capability. */
+/** Reports the track tree in DOM order; the worker probes stream capability. */
 function reportTrackOutline(force = false): Promise<unknown> | undefined {
   if (isHiddenHelperFrame) return;
 
@@ -2475,7 +2475,7 @@ function reportTrackOutline(force = false): Promise<unknown> | undefined {
     }
 
     const overviewOutline =
-      buildCourseOverviewTrackOutline() || buildSpacePostsDomOutline();
+      buildOverviewTrackOutline() || buildSpacePostsDomOutline();
 
     return overviewOutline
       ? publishTrackOutline(overviewOutline, force)
@@ -2484,7 +2484,7 @@ function reportTrackOutline(force = false): Promise<unknown> | undefined {
 
   if (!/\/courses\//i.test(location.pathname)) return;
   const currentUrl = new URL(location.href);
-  const rootName = cleanText(document.title.split("|").at(-1) || "Playlist");
+  const rootName = cleanText(document.title.split("|").at(-1) || "Track");
 
   const chapterTopics = [
     ...document.querySelectorAll('[id^="chapter-"]'),
@@ -2506,7 +2506,7 @@ function reportTrackOutline(force = false): Promise<unknown> | undefined {
       .filter((item): item is TrackOutlineTopic => item !== null);
   });
 
-  const items = chapterTopics.length
+  const topics = chapterTopics.length
     ? chapterTopics
     : (() => {
         const sectionNumbers = new Map<string, number>();
@@ -2537,14 +2537,14 @@ function reportTrackOutline(force = false): Promise<unknown> | undefined {
           .filter((item): item is TrackOutlineTopic => item !== null);
       })();
 
-  const unique = items.filter(
+  const unique = topics.filter(
     (item, index, all) =>
       all.findIndex((other) => other.id === item.id) === index,
   );
 
   if (!unique.length) return;
 
-  return publishTrackOutline({ title: rootName, items: unique }, force);
+  return publishTrackOutline({ title: rootName, topics: unique }, force);
 }
 
 const SUBTITLE_TRACK_SELECTOR =
@@ -2693,7 +2693,7 @@ function runHiddenOutlineFrameCollector(): void {
     expandSidebarSections();
     const outline = buildSidebarTrackOutline();
 
-    if (!outline || outline.items.length <= (state.best?.items.length || 0)) {
+    if (!outline || outline.topics.length <= (state.best?.topics.length || 0)) {
       return;
     }
 

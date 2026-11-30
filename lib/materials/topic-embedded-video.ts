@@ -100,7 +100,7 @@ function selectPreferredEmbedUrl(
 
 /**
  * Extracts an external embedded video URL and title from `featured_media_embed`
- * on a item or post payload, normalizing iframe/embed URLs when needed.
+ * on a topic or post payload, normalizing iframe/embed URLs when needed.
  */
 export function extractFeaturedMediaEmbed(
   payload: unknown,
@@ -110,12 +110,12 @@ export function extractFeaturedMediaEmbed(
 
   if (!root) return null;
 
-  const item = externalRecord(root.lesson);
+  const topicRecord = externalRecord(root.lesson);
   const post = externalRecord(root.post);
 
   const embed =
     externalRecord(root.featured_media_embed) ??
-    externalRecord(item?.featured_media_embed) ??
+    externalRecord(topicRecord?.featured_media_embed) ??
     externalRecord(post?.featured_media_embed);
 
   if (!embed) return null;

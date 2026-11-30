@@ -2,9 +2,9 @@ import {
   type MessageSender,
   EXT_ID,
   EXT_ORIGIN,
-  type ApiLesson,
-  COURSE_ORIGIN,
-  type CourseScanRecord,
+  type ApiTopic,
+  TRACK_ORIGIN,
+  type TrackScanRecord,
 } from "./headless-track-scan-types.ts";
 import {
   realSetTimeout,
@@ -37,19 +37,19 @@ export const extSender: MessageSender = Object.freeze({
   frameId: 0,
 });
 
-export function makeApiLessons(count: number): ApiLesson[] {
+export function makeApiTopics(count: number): ApiTopic[] {
   return Array.from({ length: count }, (_, index) => ({
     id: String(7465 + index),
-    url: `${COURSE_ORIGIN}/courses/uuid-1/177/168/${136 + Math.floor(index / 7)}/conteudos?capitulo=${136 + Math.floor(index / 7)}&conteudo=${7465 + index}`,
-    fileTitle: `1.${index + 1} Lesson ${index + 1}`,
-    folderPath: ["Playlist", "Chapter 1"],
+    url: `${TRACK_ORIGIN}/courses/uuid-1/177/168/${136 + Math.floor(index / 7)}/conteudos?capitulo=${136 + Math.floor(index / 7)}&conteudo=${7465 + index}`,
+    fileTitle: `1.${index + 1} Topic ${index + 1}`,
+    folderPath: ["Track", "Section 1"],
   }));
 }
 
 export async function waitForScanReady(
   scanId: string,
   timeoutMs = 4000,
-): Promise<CourseScanRecord | undefined> {
+): Promise<TrackScanRecord | undefined> {
   const deadline = Date.now() + timeoutMs;
 
   while (Date.now() < deadline) {

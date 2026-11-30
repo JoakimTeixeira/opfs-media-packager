@@ -35,7 +35,7 @@ function isQualityDirectory(value: string): boolean {
   );
 }
 
-/** Returns the one media asset directory that can receive the playlist referer. */
+/** Returns the one media asset directory that can receive the manifest referer. */
 function hlsAssetDirectory(pathname: string): string | null {
   const parts = pathname.split("/").filter(Boolean);
   const filename = parts.at(-1);
@@ -65,7 +65,7 @@ function hlsAssetDirectory(pathname: string): string | null {
  * signed-in track-page referer only for a recognized track route and its
  * matching CDN asset directory.
  */
-export function playlistMediaAuthorizationRule(
+export function manifestMediaAuthorizationRule(
   mediaUrl: string,
   sourcePageUrl: string,
   extensionId: string,

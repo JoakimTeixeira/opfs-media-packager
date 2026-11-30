@@ -101,7 +101,7 @@ function preferredQualityIndex(
 function render(state: PopupState): void {
   list.replaceChildren();
   const streams = uniqueStreams(state.streams || []);
-  const trackDetected = Boolean(state.trackOutline?.items?.length);
+  const trackDetected = Boolean(state.trackOutline?.topics?.length);
 
   if (trackDetected && state.trackOutline) {
     const trackOutline = state.trackOutline;
@@ -114,7 +114,7 @@ function render(state: PopupState): void {
       node("div", trackOutline.title, "track-title"),
       node(
         "div",
-        `${trackOutline.items.length} topics ready to scan`,
+        `${trackOutline.topics.length} topics ready to scan`,
         "track-copy",
       ),
     );

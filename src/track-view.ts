@@ -24,28 +24,28 @@ export interface DiscoveredTopic {
 export interface TrackScan {
   readonly title: string;
   readonly nextTopicIndex: number;
-  readonly items: { readonly length: number };
+  readonly topics: { readonly length: number };
   readonly status: "scanning" | "ready";
   readonly rateLimited?: boolean;
   readonly discovered: readonly DiscoveredTopic[];
 }
 
-export function hasTopicVideo(item: DiscoveredTopic): boolean {
-  return Boolean(item.url?.trim()) || item.qualityOptions.length > 0;
+export function hasTopicVideo(topic: DiscoveredTopic): boolean {
+  return Boolean(topic.url?.trim()) || topic.qualityOptions.length > 0;
 }
 
 export function isTopicSelectable(
-  item: DiscoveredTopic,
+  topic: DiscoveredTopic,
   mode: TrackDownloadMode,
 ): boolean {
-  return isTopicDownloadableForMode(item, mode);
+  return isTopicDownloadableForMode(topic, mode);
 }
 
 export function selectableTopicsForScan(
   scan: TrackScan,
   mode: TrackDownloadMode,
 ): readonly DiscoveredTopic[] {
-  return scan.discovered.filter((item) => isTopicSelectable(item, mode));
+  return scan.discovered.filter((topic) => isTopicSelectable(topic, mode));
 }
 
 export function selectedIndicesForScan(
@@ -54,7 +54,7 @@ export function selectedIndicesForScan(
   deselected: ReadonlySet<number>,
 ): number[] {
   return selectableTopicsForScan(scan, mode)
-    .map((item) => item.topicIndex)
+    .map((topic) => topic.topicIndex)
     .filter((index) => !deselected.has(index));
 }
 
@@ -78,15 +78,15 @@ export function trackRenderSignature(
 ): string {
   return JSON.stringify([
     mode,
-    sorted.map((item) => [
-      item.topicIndex,
-      item.title,
-      item.url || "",
-      item.folderPath,
-      item.qualityOptions.length,
-      item.extraVideos?.length ?? 0,
-      item.subtitles?.[0]?.language || "",
-      summarizeTopicCompanionDocuments(item.documents),
+    sorted.map((topic) => [
+      topic.topicIndex,
+      topic.title,
+      topic.url || "",
+      topic.folderPath,
+      topic.qualityOptions.length,
+      topic.extraVideos?.length ?? 0,
+      topic.subtitles?.[0]?.language || "",
+      summarizeTopicCompanionDocuments(topic.documents),
     ]),
   ]);
 }
@@ -148,20 +148,20 @@ function videoSummaryText(
 }
 
 export function topicMetaText(
-  item: DiscoveredTopic,
+  topic: DiscoveredTopic,
   mode: TrackDownloadMode,
 ): string {
-  const qualityCount = item.qualityOptions.length;
-  const hasVideo = hasTopicVideo(item);
-  const documentBadges = summarizeTopicCompanionDocuments(item.documents);
+  const qualityCount = topic.qualityOptions.length;
+  const hasVideo = hasTopicVideo(topic);
+  const documentBadges = summarizeTopicCompanionDocuments(topic.documents);
   const parts: string[] = [];
 
   if (hasVideo) {
-    parts.push(videoSummaryText(qualityCount, item.extraVideos?.length ?? 0));
+    parts.push(videoSummaryText(qualityCount, topic.extraVideos?.length ?? 0));
   }
 
-  if (mode !== "documents" && item.subtitles?.[0]?.language) {
-    parts.push(item.subtitles[0].language);
+  if (mode !== "documents" && topic.subtitles?.[0]?.language) {
+    parts.push(topic.subtitles[0].language);
   }
 
   if (!hasVideo && mode !== "documents") {
@@ -211,7 +211,7 @@ export function scanStatusCopy(
 ): Readonly<{ progressText: string; summaryText: string }> {
   if (scan.status !== "ready") {
     return Object.freeze({
-      progressText: `Checking topic ${checked} of ${scan.items.length}…`,
+      progressText: `Checking topic ${checked} of ${scan.topics.length}…`,
       summaryText:
         "Scanning topics headlessly using your signed-in browser session with polite request pacing. You can choose settings while this finishes.",
     });

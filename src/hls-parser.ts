@@ -31,12 +31,12 @@ export interface AnalyzedQualityOption {
   readonly audioUri?: string;
 }
 
-export interface MasterPlaylistAnalysis {
+export interface MasterManifestAnalysis {
   readonly type: "master";
   readonly qualityOptions: AnalyzedQualityOption[];
 }
 
-export interface MediaPlaylistAnalysis {
+export interface MediaManifestAnalysis {
   readonly type: "media";
   readonly segments: MediaSegment[];
   readonly map: MediaMap | null;
@@ -44,7 +44,7 @@ export interface MediaPlaylistAnalysis {
   readonly totalDurationSeconds: number;
 }
 
-type PlaylistAnalysis = MasterPlaylistAnalysis | MediaPlaylistAnalysis;
+type HlsManifestAnalysis = MasterManifestAnalysis | MediaManifestAnalysis;
 
 function parseAttributes(source: string): Record<string, string> {
   return parseHlsAttributes(source);
@@ -205,7 +205,10 @@ function applyMediaLine(
   mediaState.pendingDiscontinuity = false;
 }
 
-export function parsePlaylist(text: string, baseUrl: string): PlaylistAnalysis {
+export function parseHlsManifest(
+  text: string,
+  baseUrl: string,
+): HlsManifestAnalysis {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
 
   if (lines[0]?.trim() !== "#EXTM3U") {
@@ -239,7 +242,7 @@ export function parsePlaylist(text: string, baseUrl: string): PlaylistAnalysis {
   }
 
   if (!segments.length) {
-    throw new Error("No media segments were found in this playlist.");
+    throw new Error("No media segments were found in this manifest.");
   }
 
   return {

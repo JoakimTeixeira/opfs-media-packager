@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { deflateSync } from "node:zlib";
 import { type TopicCompanionDocuments } from "../../../../lib/materials/topic-assets.ts";
 
-export interface ProbeLessonInput {
+export interface ProbeTopicInput {
   readonly topicIndex: number;
   readonly id: string;
   readonly title: string;
@@ -27,7 +27,7 @@ export interface ProbedStream {
 
 export interface ProbeBatchResult {
   readonly discovered: Map<number, ProbedStream | null>;
-  readonly partialLessons: Map<number, ProbedStream | null>;
+  readonly partialTopics: Map<number, ProbedStream | null>;
   readonly unresolvedIndices: readonly number[];
   readonly unresolvedLinks: Readonly<Record<string, string>>;
   readonly unresolvedLinkLists: Readonly<Record<string, readonly string[]>>;
@@ -134,7 +134,7 @@ export interface ProbeSandbox {
   }[];
   readonly scheduledDelays: readonly number[];
   readonly runBatchProbe: (
-    lessons: readonly ProbeLessonInput[],
+    topics: readonly ProbeTopicInput[],
   ) => Promise<ProbeBatchResult>;
 }
 
@@ -144,7 +144,7 @@ export const probeSource = await readFile(
 );
 
 export const compiledProbeScript = new nodeVm.Script(probeSource, {
-  filename: "page-course-probe.js",
+  filename: "page-track-probe.js",
 });
 
 export function encodeDeflatedEnvelope(

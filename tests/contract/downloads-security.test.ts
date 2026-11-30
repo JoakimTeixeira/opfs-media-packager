@@ -47,9 +47,9 @@ test("should keep page-originated data behind a validated message and URL bounda
   const content = await readFile(new URL("src/content.ts", root), "utf8");
   const app = await readFile(new URL("src/app.ts", root), "utf8");
   const popup = await readFile(new URL("src/popup.ts", root), "utf8");
-  const course = await readFile(new URL("src/track.ts", root), "utf8");
+  const trackPage = await readFile(new URL("src/track.ts", root), "utf8");
 
-  const pageCourseProbe = await readFile(
+  const pageTrackProbe = await readFile(
     new URL("src/page-track-probe.ts", root),
     "utf8",
   );
@@ -66,9 +66,9 @@ test("should keep page-originated data behind a validated message and URL bounda
   assert.match(content, /fetch-media-from-page/);
   assert.match(content, /fetch-media-result/);
   assert.match(app, /fetchFromSourcePage/);
-  assert.match(pageCourseProbe, /credentials: "omit"/);
-  assert.match(pageCourseProbe, /referrer: location\.href/);
-  assert.match(pageCourseProbe, /referrerPolicy: "unsafe-url"/);
+  assert.match(pageTrackProbe, /credentials: "omit"/);
+  assert.match(pageTrackProbe, /referrer: location\.href/);
+  assert.match(pageTrackProbe, /referrerPolicy: "unsafe-url"/);
   assert.match(app, /safeMediaUrl\(segment\.uri\)/);
 
   const downloadDisplay = await readFile(
@@ -102,31 +102,31 @@ test("should keep page-originated data behind a validated message and URL bounda
   assert.match(popup, /if \(!result\?\.ok\)/);
   assert.match(popup, /window\.addEventListener\("error"/);
   assert.match(popup, /window\.addEventListener\("unhandledrejection"/);
-  assert.notMatch(course, /if \(result\?\.error\)/);
-  assert.match(course, /if \(!result\?\.ok\)/);
-  assert.match(course, /window\.addEventListener\("error"/);
-  assert.match(course, /window\.addEventListener\("unhandledrejection"/);
+  assert.notMatch(trackPage, /if \(result\?\.error\)/);
+  assert.match(trackPage, /if \(!result\?\.ok\)/);
+  assert.match(trackPage, /window\.addEventListener\("error"/);
+  assert.match(trackPage, /window\.addEventListener\("unhandledrejection"/);
 
   assert.match(
-    pageCourseProbe,
+    pageTrackProbe,
     /if \(fetched\.rateLimited\) return RATE_LIMITED_PROBE_RESULT/,
   );
 
   assert.match(
-    pageCourseProbe,
+    pageTrackProbe,
     /if \(linked\.rateLimited\) return RATE_LIMITED_PROBE_RESULT/,
   );
 
   assert.strictEqual(
-    pageCourseProbe.match(/rateLimited:\s*outcome\.rateLimited/g)?.length,
+    pageTrackProbe.match(/rateLimited:\s*outcome\.rateLimited/g)?.length,
     3,
   );
 
-  assert.match(pageCourseProbe, /rateLimited:\s*batchState\.rateLimited/);
-  assert.match(pageCourseProbe, /media_transcript_id/);
-  assert.match(pageCourseProbe, /extractTopicCompanionDocumentsFromRichText/);
-  assert.match(course, /DEFAULT_TRACK_DOWNLOAD_MODE/);
-  assert.match(course, /trackDownloadMode/);
+  assert.match(pageTrackProbe, /rateLimited:\s*batchState\.rateLimited/);
+  assert.match(pageTrackProbe, /media_transcript_id/);
+  assert.match(pageTrackProbe, /extractTopicCompanionDocumentsFromRichText/);
+  assert.match(trackPage, /DEFAULT_TRACK_DOWNLOAD_MODE/);
+  assert.match(trackPage, /trackDownloadMode/);
 
   const diagramFnStart = background.indexOf(
     "async function exportExcalidrawSvg",

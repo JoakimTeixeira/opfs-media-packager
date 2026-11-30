@@ -113,14 +113,14 @@ test("should offer MP4 sidecar and MKV embedded subtitle output", async () => {
   assert.match(source, /outputFormat === "mkv"/);
 });
 
-test("should ship bundled popup, downloader, and course scripts with no bare module imports", async () => {
+test("should ship bundled popup, downloader, and track scripts with no bare module imports", async () => {
   const manifest = JSON.parse(
     await readFile(new URL("manifest.json", root), "utf8"),
   ) as ExtensionManifest;
 
   const popupHtml = await readFile(new URL("src/popup.html", root), "utf8");
   const indexHtml = await readFile(new URL("src/index.html", root), "utf8");
-  const courseHtml = await readFile(new URL("src/track.html", root), "utf8");
+  const trackHtml = await readFile(new URL("src/track.html", root), "utf8");
 
   assert.strictEqual(manifest.action.default_popup, "src/popup.html");
   assert.strictEqual(manifest.background.service_worker, "dist/background.js");
@@ -132,7 +132,7 @@ test("should ship bundled popup, downloader, and course scripts with no bare mod
 
   assert.match(popupHtml, /src="\.\.\/dist\/popup\.js"/);
   assert.match(indexHtml, /src="\.\.\/dist\/app\.js"/);
-  assert.match(courseHtml, /src="\.\.\/dist\/track\.js"/);
+  assert.match(trackHtml, /src="\.\.\/dist\/track\.js"/);
 
   const popupBundle = await readFile(new URL("dist/popup.js", root), "utf8");
   const appBundle = await readFile(new URL("dist/app.js", root), "utf8");
@@ -169,12 +169,12 @@ test("should hand off the preferred format and start the download immediately", 
   assert.match(popup, /uniqueStreams/);
 });
 
-test("should keep course scanning headless without main-window tab fallbacks or invalid minimized options", async () => {
+test("should keep track scanning headless without main-window tab fallbacks or invalid minimized options", async () => {
   const background = await readFile(new URL("src/background.ts", root), "utf8");
   const backgroundCode = background.replace(/\/\/[^\n]*/g, "");
   const content = await readFile(new URL("src/content.ts", root), "utf8");
 
-  const courseProbe = await readFile(
+  const trackProbe = await readFile(
     new URL("src/page-track-probe.ts", root),
     "utf8",
   );
@@ -212,8 +212,8 @@ test("should keep course scanning headless without main-window tab fallbacks or 
   assert.match(content, /open-hidden-probe-frame/);
   assert.match(content, /hidden-probe-frame-ready/);
   assert.match(content, /close-hidden-probe-frame/);
-  assert.match(courseProbe, /__opfsMediaPackagerProbeLoaded/);
-  assert.match(courseProbe, /fetchApiTrackWithBackoff/);
-  assert.match(courseProbe, /DecompressionStream\("deflate"\)/);
-  assert.notMatch(courseProbe, /JSON\.parse =/);
+  assert.match(trackProbe, /__opfsMediaPackagerProbeLoaded/);
+  assert.match(trackProbe, /fetchApiTrackWithBackoff/);
+  assert.match(trackProbe, /DecompressionStream\("deflate"\)/);
+  assert.notMatch(trackProbe, /JSON\.parse =/);
 });

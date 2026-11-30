@@ -56,7 +56,7 @@ function scoreSameSiteLinkedPath(pathname: string): number {
 }
 
 /**
- * Scores a candidate URL linked from an item body to rank likely video posts
+ * Scores a candidate URL linked from a topic body to rank likely video posts
  * or embedded players while rejecting static assets and account pages.
  */
 export function scoreLinkedVideoUrl(
@@ -90,7 +90,7 @@ export function scoreLinkedVideoUrl(
   return scoreSameSiteLinkedPath(parsed.pathname);
 }
 
-const SIDEBAR_PLAYLIST_ITEM_PATTERN =
+const SIDEBAR_TRACK_TOPIC_PATTERN =
   /^\/c\/([^/]+)\/sections\/[^/]+\/lessons\/[^/]+/i;
 
 const SLUG_TRACK_TOPIC_PATTERN = /^\/courses\/([^/]+)/i;
@@ -99,10 +99,9 @@ function isSameTrackSiblingUrl(
   candidatePathname: string,
   currentPathname: string,
 ): boolean {
-  const currentSidebar = SIDEBAR_PLAYLIST_ITEM_PATTERN.exec(currentPathname);
+  const currentSidebar = SIDEBAR_TRACK_TOPIC_PATTERN.exec(currentPathname);
 
-  const candidateSidebar =
-    SIDEBAR_PLAYLIST_ITEM_PATTERN.exec(candidatePathname);
+  const candidateSidebar = SIDEBAR_TRACK_TOPIC_PATTERN.exec(candidatePathname);
 
   if (currentSidebar && candidateSidebar) {
     return (
@@ -121,9 +120,9 @@ function isSameTrackSiblingUrl(
 }
 
 /**
- * Checks whether a URL inside a video item's rich-text body points to a
- * supplementary same-origin post or event page rather than a sibling item
- * in the same playlist.
+ * Checks whether a URL inside a video topic's rich-text body points to a
+ * supplementary same-origin post or event page rather than a sibling topic
+ * in the same track.
  */
 export function isSupplementaryLinkedPostUrl(
   rawUrl: string,

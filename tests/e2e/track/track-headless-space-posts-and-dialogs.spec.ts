@@ -1,7 +1,7 @@
 import { test, expect } from "../support/extension.ts";
 import {
   contentScript,
-  type RecordedCourseMessage,
+  type RecordedTrackMessage,
   type MockChromeWindow,
 } from "./support/track-page.ts";
 
@@ -11,11 +11,11 @@ test("should extract past event links without main, strip event time prefixes, a
   const page = await sharedBrowser.newPage();
 
   try {
-    const sentMessages: RecordedCourseMessage[] = [];
+    const sentMessages: RecordedTrackMessage[] = [];
 
     await page.exposeFunction(
       "__recordMessage",
-      (message: RecordedCourseMessage) => sentMessages.push(message),
+      (message: RecordedTrackMessage) => sentMessages.push(message),
     );
 
     await page.route("https://training.example/**", (route) => {
@@ -71,7 +71,7 @@ test("should extract past event links without main, strip event time prefixes, a
           [...sentMessages]
             .reverse()
             .find((message) => message?.type === "track-outline")?.outline
-            ?.items?.length ?? 0,
+            ?.topics?.length ?? 0,
       )
       .toBe(2);
 
@@ -81,12 +81,12 @@ test("should extract past event links without main, strip event time prefixes, a
 
     expect(outline?.title).toBe("Community Events");
 
-    expect(outline?.items.map((item) => item.fileTitle)).toEqual([
+    expect(outline?.topics.map((item) => item.fileTitle)).toEqual([
       "1. AI Product Live",
       "2. Architecture Roundtable",
     ]);
 
-    expect(outline?.items.map((item) => item.url)).toEqual([
+    expect(outline?.topics.map((item) => item.url)).toEqual([
       "https://training.example/c/community-events/ai-product-live",
       "https://training.example/c/community-events/architecture-roundtable",
     ]);
@@ -101,11 +101,11 @@ test("should deduplicate card grid links, extract open dialog media and inline P
   const page = await sharedBrowser.newPage();
 
   try {
-    const sentMessages: RecordedCourseMessage[] = [];
+    const sentMessages: RecordedTrackMessage[] = [];
 
     await page.exposeFunction(
       "__recordMessage",
-      (message: RecordedCourseMessage) => sentMessages.push(message),
+      (message: RecordedTrackMessage) => sentMessages.push(message),
     );
 
     await page.route("https://training.example/**", (route) => {
@@ -209,7 +209,7 @@ test("should deduplicate card grid links, extract open dialog media and inline P
           [...sentMessages]
             .reverse()
             .find((message) => message?.type === "track-outline")?.outline
-            ?.items?.length ?? 0,
+            ?.topics?.length ?? 0,
       )
       .toBe(2);
 
@@ -217,7 +217,7 @@ test("should deduplicate card grid links, extract open dialog media and inline P
       .reverse()
       .find((message) => message?.type === "track-outline")?.outline;
 
-    expect(cardOutline?.items.map((item) => item.fileTitle)).toEqual([
+    expect(cardOutline?.topics.map((item) => item.fileTitle)).toEqual([
       "1. Skill Benchmarks",
       "2. Queue Patterns",
     ]);
@@ -258,11 +258,11 @@ test("should deduplicate card grid links, extract open dialog media and inline P
     const forumPage = await sharedBrowser.newPage();
 
     try {
-      const forumMessages: RecordedCourseMessage[] = [];
+      const forumMessages: RecordedTrackMessage[] = [];
 
       await forumPage.exposeFunction(
         "__recordForumMessage",
-        (message: RecordedCourseMessage) => forumMessages.push(message),
+        (message: RecordedTrackMessage) => forumMessages.push(message),
       );
 
       await forumPage.route("https://training.example/**", (route) => {

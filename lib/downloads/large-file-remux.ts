@@ -1,5 +1,5 @@
 export type RemuxErrorKind =
-  "rate-limited" | "unauthorized" | "engine" | "item";
+  "rate-limited" | "unauthorized" | "engine" | "topic";
 
 interface FfmpegConversionProgress {
   readonly phase: "remux" | "faststart";
@@ -102,7 +102,7 @@ export function classifyRemuxErrorKind(errorText: string): RemuxErrorKind {
     return "engine";
   }
 
-  return "item";
+  return "topic";
 }
 
 const TRANSIENT_RETRY_BACKOFF_MS: readonly number[] = Object.freeze([
@@ -148,11 +148,11 @@ function fnv1aPairHex(input: string): string {
  * and segment count while stripping signed URL tokens and query parameters.
  */
 export function canonicalResumeStreamKey(
-  playlistUrl: string,
+  manifestUrl: string,
   totalSegments: number,
 ): string {
   try {
-    const parsed = new URL(playlistUrl);
+    const parsed = new URL(manifestUrl);
 
     const stablePath = parsed.pathname
       .split("/")
@@ -161,7 +161,7 @@ export function canonicalResumeStreamKey(
 
     return `${OPFS_RESUME_PREFIX}${fnv1aPairHex(`${parsed.origin}/${stablePath}|${totalSegments}`)}`;
   } catch {
-    return `${OPFS_RESUME_PREFIX}${fnv1aPairHex(`${playlistUrl}|${totalSegments}`)}`;
+    return `${OPFS_RESUME_PREFIX}${fnv1aPairHex(`${manifestUrl}|${totalSegments}`)}`;
   }
 }
 

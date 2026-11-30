@@ -85,7 +85,7 @@ test("should extract all 21 lessons across large, medium, and small responsive b
               const mockWindow = window as unknown as {
                 readonly __messages: readonly {
                   readonly type?: string;
-                  readonly outline?: { readonly items?: readonly unknown[] };
+                  readonly outline?: { readonly topics?: readonly unknown[] };
                 }[];
               };
 
@@ -93,7 +93,7 @@ test("should extract all 21 lessons across large, medium, and small responsive b
                 (recordedMessage) => recordedMessage.type === "track-outline",
               );
 
-              return outlines.at(-1)?.outline?.items?.length ?? 0;
+              return outlines.at(-1)?.outline?.topics?.length ?? 0;
             });
           },
           { timeout: 6000 },

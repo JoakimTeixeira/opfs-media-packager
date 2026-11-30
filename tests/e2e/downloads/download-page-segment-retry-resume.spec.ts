@@ -29,7 +29,7 @@ test("should recover from transient HTTP 503 throttling and resume sealed OPFS s
       checkpointGate.releaseHold = resolve;
     });
 
-    const playlistBody = [
+    const manifestBody = [
       "#EXTM3U",
       "#EXT-X-VERSION:3",
       "#EXT-X-TARGETDURATION:1",
@@ -49,7 +49,7 @@ test("should recover from transient HTTP 503 throttling and resume sealed OPFS s
           await route.fulfill({
             status: 200,
             contentType: "application/vnd.apple.mpegurl",
-            body: playlistBody,
+            body: manifestBody,
           });
 
           return;

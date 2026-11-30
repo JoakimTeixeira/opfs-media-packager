@@ -221,7 +221,7 @@ test("should drive app.ts Download and FFmpeg remux to save both MP4 and VTT wit
       // Now verify a multi-lesson course queue (`index.html?track=...`) downloads
       // Lesson 1 and Lesson 2 sequentially across distinct CDN directories and
       // survives a page reload without resetting to "Course download unavailable".
-      const courseId = "e2e-course-queue";
+      const trackId = "e2e-course-queue";
 
       await setupPage.evaluate(async (id) => {
         await chrome.storage.session.set({
@@ -232,7 +232,7 @@ test("should drive app.ts Download and FFmpeg remux to save both MP4 and VTT wit
             subtitleDownloadPreference: "included",
             segmentConcurrency: 3,
             completedTopicIndices: [],
-            items: [
+            topics: [
               {
                 topicIndex: 0,
                 title: "1.1 Aula Um",
@@ -264,10 +264,10 @@ test("should drive app.ts Download and FFmpeg remux to save both MP4 and VTT wit
             ],
           },
         });
-      }, courseId);
+      }, trackId);
 
       await downloadPage.goto(
-        `chrome-extension://${extensionId}/src/index.html?track=${courseId}`,
+        `chrome-extension://${extensionId}/src/index.html?track=${trackId}`,
       );
 
       await expect(downloadPage.locator("#message")).toHaveText(
@@ -279,15 +279,15 @@ test("should drive app.ts Download and FFmpeg remux to save both MP4 and VTT wit
         "2 topics saved.",
       );
 
-      const courseFilesOnDisk = (
+      const trackFilesOnDisk = (
         await readdir(downloadsDir, { recursive: true })
       ).map((entry) => entry.replaceAll("\\", "/"));
 
-      expect(courseFilesOnDisk).toContain(
+      expect(trackFilesOnDisk).toContain(
         "HLS Videos/1. IA First Dev/1.1 Aula Um.mp4",
       );
 
-      expect(courseFilesOnDisk).toContain(
+      expect(trackFilesOnDisk).toContain(
         "HLS Videos/1. IA First Dev/1.2 Aula Dois.mp4",
       );
 
@@ -313,7 +313,7 @@ test("should drive app.ts Download and FFmpeg remux to save both MP4 and VTT wit
             subtitleDownloadPreference: "none",
             segmentConcurrency: 3,
             completedTopicIndices: [],
-            items: [
+            topics: [
               {
                 topicIndex: 0,
                 title: "2.1 Aula Rate Limited",

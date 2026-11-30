@@ -90,7 +90,7 @@ test("should parse FFmpeg stderr progress timestamps and faststart pass transiti
   assert.equal(parseFfmpegProgressLine("Input #0, mpegts", 6400), null);
 });
 
-test("should classify engine, memory, storage, auth, rate-limit, and item failures", () => {
+test("should classify engine, memory, storage, auth, rate-limit, and topic failures", () => {
   assert.equal(
     classifyRemuxErrorKind("Segment 4 failed: HTTP 429"),
     "rate-limited",
@@ -102,12 +102,12 @@ test("should classify engine, memory, storage, auth, rate-limit, and item failur
   );
 
   assert.equal(
-    classifyRemuxErrorKind("Playlist request failed: HTTP 401."),
+    classifyRemuxErrorKind("Manifest request failed: HTTP 401."),
     "unauthorized",
   );
 
   assert.equal(
-    classifyRemuxErrorKind("Playlist request failed: HTTP 403."),
+    classifyRemuxErrorKind("Manifest request failed: HTTP 403."),
     "unauthorized",
   );
 
@@ -147,7 +147,7 @@ test("should classify engine, memory, storage, auth, rate-limit, and item failur
     "engine",
   );
 
-  assert.equal(classifyRemuxErrorKind("Segment 12 failed: HTTP 404"), "item");
+  assert.equal(classifyRemuxErrorKind("Segment 12 failed: HTTP 404"), "topic");
 });
 
 test("should derive deterministic OPFS resume keys and checkpoint sizes across token rotations", () => {

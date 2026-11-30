@@ -1,19 +1,19 @@
 import { test, assert } from "vitest";
 import {
   stringField,
-  probeLessons,
+  probeTopics,
   EXT_ID,
 } from "./__mocks__/headless-track-scan-types.ts";
 import {
   harness,
   extSender,
-  makeApiLessons,
+  makeApiTopics,
 } from "./__mocks__/headless-track-scan-setup.ts";
 
 test("Tier 2 fallback opens minimized popup WITHOUT focused property and NEVER falls back to main-window chrome.tabs.create", async () => {
   harness.reset();
   const sourceTabId = 14;
-  const lessons = makeApiLessons(2);
+  const lessons = makeApiTopics(2);
 
   harness.tabs.set(sourceTabId, {
     id: sourceTabId,
@@ -36,7 +36,7 @@ test("Tier 2 fallback opens minimized popup WITHOUT focused property and NEVER f
           {
             type: "track-topics-probe-done",
             requestId: stringField(message, "requestId"),
-            unresolvedIndices: probeLessons(message).map(
+            unresolvedIndices: probeTopics(message).map(
               (probeItem) => probeItem.topicIndex,
             ),
             unresolvedLinks: {},
@@ -60,7 +60,7 @@ test("Tier 2 fallback opens minimized popup WITHOUT focused property and NEVER f
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Framing Blocked Course", items: lessons },
+      outline: { title: "Framing Blocked Course", topics: lessons },
     },
     extSender,
   );

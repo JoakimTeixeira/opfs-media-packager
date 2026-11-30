@@ -1,7 +1,7 @@
 import { test, expect } from "../support/extension.ts";
 import {
   contentScript,
-  type RecordedCourseMessage,
+  type RecordedTrackMessage,
   type MockChromeWindow,
 } from "./support/track-page.ts";
 
@@ -11,11 +11,11 @@ test("should report location changes and course outlines across pushState and po
   const page = await sharedBrowser.newPage();
 
   try {
-    const sentMessages: RecordedCourseMessage[] = [];
+    const sentMessages: RecordedTrackMessage[] = [];
 
     await page.exposeFunction(
       "__recordMessage",
-      (message: RecordedCourseMessage) => sentMessages.push(message),
+      (message: RecordedTrackMessage) => sentMessages.push(message),
     );
 
     await page.route("https://training.example/**", (route) => {
@@ -99,7 +99,7 @@ test("should report location changes and course outlines across pushState and po
           [...sentMessages]
             .reverse()
             .find((message) => message?.type === "track-outline")?.outline
-            ?.items?.length ?? 0,
+            ?.topics?.length ?? 0,
       )
       .toBe(2);
 
@@ -109,7 +109,7 @@ test("should report location changes and course outlines across pushState and po
 
     expect(latestOutline?.title).toBe("Course Beta");
 
-    expect(latestOutline?.items.map((item) => item.fileTitle)).toEqual([
+    expect(latestOutline?.topics.map((item) => item.fileTitle)).toEqual([
       "1.1 Beta One",
       "1.2 Beta Two",
     ]);

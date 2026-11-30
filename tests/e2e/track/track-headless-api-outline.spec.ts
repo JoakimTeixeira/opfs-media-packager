@@ -1,6 +1,6 @@
 import { test, expect } from "../support/extension.ts";
 import {
-  type RecordedCourseMessage,
+  type RecordedTrackMessage,
   type MockChromeWindow,
   contentScript,
 } from "./support/track-page.ts";
@@ -11,11 +11,11 @@ test("should extract all 35 multi-chapter API-route lessons updating both pathna
   const page = await sharedBrowser.newPage();
 
   try {
-    const sentMessages: RecordedCourseMessage[] = [];
+    const sentMessages: RecordedTrackMessage[] = [];
 
     await page.exposeFunction(
       "__recordMessage",
-      (recordedMessage: RecordedCourseMessage) =>
+      (recordedMessage: RecordedTrackMessage) =>
         sentMessages.push(recordedMessage),
     );
 
@@ -66,7 +66,7 @@ test("should extract all 35 multi-chapter API-route lessons updating both pathna
           [...sentMessages]
             .reverse()
             .find((recorded) => recorded?.type === "track-outline")?.outline
-            ?.items?.length ?? 0,
+            ?.topics?.length ?? 0,
         { timeout: 3000 },
       )
       .toBe(35);
@@ -79,7 +79,7 @@ test("should extract all 35 multi-chapter API-route lessons updating both pathna
 
     expect(outline).toBeTruthy();
     if (!outline) throw new Error("Expected course-outline message");
-    const lastLesson = outline.items[34];
+    const lastLesson = outline.topics[34];
 
     expect(lastLesson.url).toContain("/177/168/140/conteudos");
     expect(lastLesson.url).toContain("capitulo=140");

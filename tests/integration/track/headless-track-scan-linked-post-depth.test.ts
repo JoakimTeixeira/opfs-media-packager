@@ -148,7 +148,7 @@ test("Tier 1.5 stops at 1-hop for linked non-video child posts, skips self/dupli
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Sample Track", items: lessons },
+      outline: { title: "Sample Track", topics: lessons },
     },
     extSender,
   );

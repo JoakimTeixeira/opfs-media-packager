@@ -2,7 +2,7 @@ import { syntheticOpaqueAssetUrl } from "../../../lib/materials/__fixtures__/att
 import { test, expect } from "../support/extension.ts";
 import {
   contentScript,
-  type RecordedCourseMessage,
+  type RecordedTrackMessage,
   type MockChromeWindow,
 } from "./support/track-page.ts";
 
@@ -12,11 +12,11 @@ test("should extract localized topic and test sidebar cards, banner playlist tit
   const page = await sharedBrowser.newPage();
 
   try {
-    const sentMessages: RecordedCourseMessage[] = [];
+    const sentMessages: RecordedTrackMessage[] = [];
 
     await page.exposeFunction(
       "__recordMessage",
-      (message: RecordedCourseMessage) => sentMessages.push(message),
+      (message: RecordedTrackMessage) => sentMessages.push(message),
     );
 
     await page.route("https://training.example/**", (route) => {
@@ -140,7 +140,7 @@ test("should extract localized topic and test sidebar cards, banner playlist tit
           [...sentMessages]
             .reverse()
             .find((message) => message?.type === "track-outline")?.outline
-            ?.items?.length ?? 0,
+            ?.topics?.length ?? 0,
       )
       .toBe(3);
 
@@ -150,13 +150,13 @@ test("should extract localized topic and test sidebar cards, banner playlist tit
 
     expect(outline?.title).toBe("Sample Track");
 
-    expect(outline?.items.map((item) => item.fileTitle)).toEqual([
+    expect(outline?.topics.map((item) => item.fileTitle)).toEqual([
       "1.1 First Lesson",
       "1.2 Second Lesson",
       "2.1 Final Exam",
     ]);
 
-    expect(outline?.items.map((item) => item.folderPath)).toEqual([
+    expect(outline?.topics.map((item) => item.folderPath)).toEqual([
       ["(Track) Sample Track", "1. Module One"],
       ["(Track) Sample Track", "1. Module One"],
       ["(Track) Sample Track", "2. Module Two"],
@@ -195,11 +195,11 @@ test("should extract course overview /c/<slug> links, normalize Iframely embed i
   const page = await sharedBrowser.newPage();
 
   try {
-    const sentMessages: RecordedCourseMessage[] = [];
+    const sentMessages: RecordedTrackMessage[] = [];
 
     await page.exposeFunction(
       "__recordMessage",
-      (message: RecordedCourseMessage) => sentMessages.push(message),
+      (message: RecordedTrackMessage) => sentMessages.push(message),
     );
 
     await page.route("https://training.example/**", (route) => {
@@ -265,7 +265,7 @@ test("should extract course overview /c/<slug> links, normalize Iframely embed i
           [...sentMessages]
             .reverse()
             .find((message) => message?.type === "track-outline")?.outline
-            ?.items?.length ?? 0,
+            ?.topics?.length ?? 0,
       )
       .toBe(2);
 
@@ -275,12 +275,12 @@ test("should extract course overview /c/<slug> links, normalize Iframely embed i
 
     expect(outline?.title).toBe("Overview Course");
 
-    expect(outline?.items.map((item) => item.fileTitle)).toEqual([
+    expect(outline?.topics.map((item) => item.fileTitle)).toEqual([
       "1.1 Intro Lesson",
       "1.2 Second Lesson",
     ]);
 
-    expect(outline?.items.map((item) => item.folderPath)).toEqual([
+    expect(outline?.topics.map((item) => item.folderPath)).toEqual([
       ["(Track) Overview Course", "1. Basics"],
       ["(Track) Overview Course", "1. Basics"],
     ]);
@@ -308,11 +308,11 @@ test("should strip leading duration prefixes and emit single-lesson course overv
   const page = await sharedBrowser.newPage();
 
   try {
-    const sentMessages: RecordedCourseMessage[] = [];
+    const sentMessages: RecordedTrackMessage[] = [];
 
     await page.exposeFunction(
       "__recordMessage",
-      (message: RecordedCourseMessage) => sentMessages.push(message),
+      (message: RecordedTrackMessage) => sentMessages.push(message),
     );
 
     await page.route("https://training.example/**", (route) => {
@@ -367,7 +367,7 @@ test("should strip leading duration prefixes and emit single-lesson course overv
           [...sentMessages]
             .reverse()
             .find((message) => message?.type === "track-outline")?.outline
-            ?.items?.length ?? 0,
+            ?.topics?.length ?? 0,
       )
       .toBe(1);
 
@@ -377,11 +377,11 @@ test("should strip leading duration prefixes and emit single-lesson course overv
 
     expect(outline?.title).toBe("Workshop Recording");
 
-    expect(outline?.items.map((item) => item.fileTitle)).toEqual([
+    expect(outline?.topics.map((item) => item.fileTitle)).toEqual([
       "1.1 Practical Workshop Session",
     ]);
 
-    expect(outline?.items.map((item) => item.folderPath)).toEqual([
+    expect(outline?.topics.map((item) => item.folderPath)).toEqual([
       ["(Workshop) Workshop Recording", "1. Day One"],
     ]);
   } finally {

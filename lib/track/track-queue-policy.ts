@@ -1,12 +1,12 @@
 import type { RemuxErrorKind } from "../downloads/large-file-remux.ts";
 
-/** Mutable state owned by a single playlist download queue. */
+/** Mutable state owned by a single track download queue. */
 export interface TrackQueueState {
   consecutiveAuthFailures: number;
   haltedKind: RemuxErrorKind | null;
 }
 
-/** Records a failed item and returns whether the playlist queue must pause. */
+/** Records a failed topic and returns whether the track queue must pause. */
 export function shouldHaltTrackQueue(
   kind: RemuxErrorKind,
   queueState: TrackQueueState,

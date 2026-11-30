@@ -139,7 +139,7 @@ test("should probe weekly card-view posts without sibling crawling, emit single-
         fromVmRealm(entry.data) as {
           readonly type?: string;
           readonly outline?: {
-            readonly items: readonly {
+            readonly topics: readonly {
               readonly url: string;
               readonly fileTitle: string;
             }[];
@@ -148,10 +148,10 @@ test("should probe weekly card-view posts without sibling crawling, emit single-
     )
     .find((entry) => entry.type === "track-outline")?.outline;
 
-  assert.strictEqual(classesOutline?.items.length, 2);
+  assert.strictEqual(classesOutline?.topics.length, 2);
 
   const batch = await classesSandbox.runBatchProbe(
-    (classesOutline?.items || []).map((item, topicIndex) => ({
+    (classesOutline?.topics || []).map((item, topicIndex) => ({
       topicIndex,
       id: String(7711 + topicIndex),
       title: item.fileTitle,

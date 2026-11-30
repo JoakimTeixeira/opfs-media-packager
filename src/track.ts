@@ -45,7 +45,7 @@ const title = requireElement<HTMLElement>("#title");
 const summary = requireElement<HTMLElement>("#summary");
 const progressLabel = requireElement<HTMLElement>("#progress-label");
 const progress = requireElement<HTMLProgressElement>("#progress");
-const items = requireElement<HTMLElement>("#topics");
+const topicList = requireElement<HTMLElement>("#topics");
 
 const trackDownloadMode = requireElement<HTMLSelectElement>(
   "#track-download-mode",
@@ -132,13 +132,14 @@ function updateSelectionControls(scan: TrackScan): void {
 }
 
 function buildTopicRow(
-  item: DiscoveredTopic,
+  topic: DiscoveredTopic,
   mode: TrackDownloadMode,
 ): HTMLLIElement {
   const listItem = document.createElement("li");
-  const applicable = isTopicSelectable(item, mode);
+  const applicable = isTopicSelectable(topic, mode);
 
-  const isSelected = applicable && !deselectedTopicIndices.has(item.topicIndex);
+  const isSelected =
+    applicable && !deselectedTopicIndices.has(topic.topicIndex);
 
   listItem.classList.toggle("unavailable", !applicable);
   listItem.classList.toggle("deselected", applicable && !isSelected);
@@ -151,11 +152,16 @@ function buildTopicRow(
   checkbox.className = "topic-select";
   checkbox.disabled = !applicable;
   checkbox.checked = isSelected;
-  checkbox.dataset.topicIndex = String(item.topicIndex);
-  checkbox.setAttribute("aria-label", `Select ${item.title}`);
+  checkbox.dataset.topicIndex = String(topic.topicIndex);
+  checkbox.setAttribute("aria-label", `Select ${topic.title}`);
 
   checkbox.addEventListener("change", () => {
-    setTopicSelected(deselectedTopicIndices, item.topicIndex, checkbox.checked);
+    setTopicSelected(
+      deselectedTopicIndices,
+      topic.topicIndex,
+      checkbox.checked,
+    );
+
     listItem.classList.toggle("deselected", !checkbox.checked);
     if (pageState.latestScan) updateSelectionControls(pageState.latestScan);
   });
@@ -164,17 +170,17 @@ function buildTopicRow(
   const name = document.createElement("div");
 
   name.className = "topic-name";
-  name.textContent = item.title;
+  name.textContent = topic.title;
   const folder = document.createElement("div");
 
   folder.className = "topic-folder";
-  folder.textContent = item.folderPath.join(" / ");
+  folder.textContent = topic.folderPath.join(" / ");
   copy.append(name, folder);
   label.append(checkbox, copy);
   const meta = document.createElement("span");
 
   meta.className = "topic-meta";
-  meta.textContent = topicMetaText(item, mode);
+  meta.textContent = topicMetaText(topic, mode);
   listItem.append(label, meta);
 
   return listItem;
@@ -183,9 +189,9 @@ function buildTopicRow(
 function render(scan: TrackScan): void {
   pageState.latestScan = scan;
   title.textContent = scan.title;
-  const checked = Math.min(scan.nextTopicIndex, scan.items.length);
+  const checked = Math.min(scan.nextTopicIndex, scan.topics.length);
 
-  progress.max = Math.max(scan.items.length, 1);
+  progress.max = Math.max(scan.topics.length, 1);
   progress.value = checked;
   const mode = activeDownloadMode();
   const selectable = selectableTopicsForScan(scan, mode);
@@ -214,7 +220,9 @@ function render(scan: TrackScan): void {
   if (signature === pageState.lastRenderedSignature) return;
   pageState.lastRenderedSignature = signature;
 
-  items.replaceChildren(...sorted.map((item) => buildTopicRow(item, mode)));
+  topicList.replaceChildren(
+    ...sorted.map((topic) => buildTopicRow(topic, mode)),
+  );
 }
 
 function setTrackFailure(): void {
@@ -326,7 +334,7 @@ selectAllButton?.addEventListener("click", () => {
   if (!pageState.latestScan) return;
   deselectedTopicIndices.clear();
 
-  for (const checkbox of items.querySelectorAll<HTMLInputElement>(
+  for (const checkbox of topicList.querySelectorAll<HTMLInputElement>(
     ".topic-select:not(:disabled)",
   )) {
     checkbox.checked = true;
@@ -339,14 +347,14 @@ selectAllButton?.addEventListener("click", () => {
 deselectAllButton?.addEventListener("click", () => {
   if (!pageState.latestScan) return;
 
-  for (const item of selectableTopicsForScan(
+  for (const topic of selectableTopicsForScan(
     pageState.latestScan,
     activeDownloadMode(),
   )) {
-    deselectedTopicIndices.add(item.topicIndex);
+    deselectedTopicIndices.add(topic.topicIndex);
   }
 
-  for (const checkbox of items.querySelectorAll<HTMLInputElement>(
+  for (const checkbox of topicList.querySelectorAll<HTMLInputElement>(
     ".topic-select:not(:disabled)",
   )) {
     checkbox.checked = false;
