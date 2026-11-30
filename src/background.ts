@@ -49,6 +49,11 @@ import {
   type TrackTopicInput,
   type UsableTrackTopic,
 } from "../lib/track/track-plan.ts";
+import {
+  collectOtherTopicStreamKeys,
+  isDuplicateDocumentsForOtherTopic,
+  isDuplicateStreamForOtherTopic,
+} from "../lib/track/track-uniqueness.ts";
 import { createMediaRequest } from "../lib/media/media-request.ts";
 import {
   clampConcurrency,
@@ -279,6 +284,7 @@ interface HiddenFrameObservationOptions {
   readonly targetUrl: string;
   readonly isLinkedVideo: boolean;
   readonly previousStreamKey: string;
+  readonly excludedStreamKeys?: ReadonlySet<string>;
   readonly initialTimeoutMs?: number;
   readonly deferCountChecked?: boolean;
   readonly appendDistinctVideo?: boolean;
@@ -1520,6 +1526,18 @@ function resolvedEntryTitle(
   return previousTitle || topicFileTitle;
 }
 
+function scanWithCheckedAdvance(
+  scan: TrackScan,
+  countChecked: boolean,
+): TrackScan | null {
+  return countChecked
+    ? Object.freeze({
+        ...scan,
+        nextTopicIndex: Math.min(scan.topics.length, scan.nextTopicIndex + 1),
+      })
+    : null;
+}
+
 /**
  * Stores a discovered stream for a specific item index inside a scan,
  * preserving previously discovered master URLs, subtitles, qualities, and
@@ -1533,6 +1551,7 @@ async function storeDiscoveredTopic(
   options?: {
     readonly appendDistinctVideo?: boolean;
     readonly linkedPostMode?: boolean;
+    readonly rejectDuplicateFromOtherTopic?: boolean;
   },
 ): Promise<void> {
   await updateTrackScan(scanId, (scan) => {
@@ -1540,25 +1559,59 @@ async function storeDiscoveredTopic(
 
     if (!item || scan.status !== "scanning") return null;
 
+    const enforceUniqueAcrossTopics = Boolean(
+      options?.rejectDuplicateFromOtherTopic,
+    );
+
+    const duplicateStream =
+      enforceUniqueAcrossTopics &&
+      !options?.appendDistinctVideo &&
+      isDuplicateStreamForOtherTopic(scan.discovered, topicIndex, stream);
+
+    if (duplicateStream) return scanWithCheckedAdvance(scan, countChecked);
+
+    const duplicateDocuments =
+      enforceUniqueAcrossTopics &&
+      isDuplicateDocumentsForOtherTopic(
+        scan.discovered,
+        topicIndex,
+        stream.documents,
+      );
+
+    if (duplicateDocuments && !stream.url) {
+      return scanWithCheckedAdvance(scan, countChecked);
+    }
+
+    const { documents: _ignoredDocuments, ...streamWithoutDocuments } = stream;
+
+    const effectiveStream: ProbedStream = duplicateDocuments
+      ? Object.freeze(streamWithoutDocuments)
+      : stream;
+
     const previous = scan.discovered.find(
       (discovered) => discovered.topicIndex === topicIndex,
     );
 
-    const noteTitle = cleanLinkedTitle(stream.linkedTitle || "") || "Post";
+    const noteTitle =
+      cleanLinkedTitle(effectiveStream.linkedTitle || "") || "Post";
 
-    const incomingVideoTitle = stream.linkedTitle
-      ? resolvedTopicTitle(item.fileTitle, stream.linkedTitle)
+    const incomingVideoTitle = effectiveStream.linkedTitle
+      ? resolvedTopicTitle(item.fileTitle, effectiveStream.linkedTitle)
       : item.fileTitle;
 
     const secondaryAsExtraNote =
-      options?.linkedPostMode && previous?.documents && stream.documents
+      options?.linkedPostMode &&
+      previous?.documents &&
+      effectiveStream.documents
         ? {
             title: noteTitle,
-            ...(stream.sourceUrl ? { sourceUrl: stream.sourceUrl } : {}),
+            ...(effectiveStream.sourceUrl
+              ? { sourceUrl: effectiveStream.sourceUrl }
+              : {}),
           }
         : undefined;
 
-    const merged = mergeCapturedStream(previous || null, stream, {
+    const merged = mergeCapturedStream(previous || null, effectiveStream, {
       appendDistinctVideo: options?.appendDistinctVideo,
       secondaryAsExtraNote,
       primaryTitleForSplit: previous?.title || item.fileTitle,
@@ -1568,12 +1621,12 @@ async function storeDiscoveredTopic(
     const title = resolvedEntryTitle(
       item.fileTitle,
       previous?.title,
-      stream.url ? stream.linkedTitle : undefined,
+      effectiveStream.url ? effectiveStream.linkedTitle : undefined,
       Boolean(merged.extraVideos?.length),
     );
 
     const sourceUrl =
-      (previous?.url ? previous.sourceUrl : stream.sourceUrl) ||
+      (previous?.url ? previous.sourceUrl : effectiveStream.sourceUrl) ||
       previous?.sourceUrl ||
       item.url;
 
@@ -1649,6 +1702,15 @@ async function storeProbedStream(
 
   if (!probe || probe.navigated === false) return;
   if (probe.previousStreamKey && stream.key === probe.previousStreamKey) return;
+  const scan = await getTrackScan(probe.scanId);
+
+  if (
+    scan &&
+    isDuplicateStreamForOtherTopic(scan.discovered, probe.topicIndex, stream)
+  ) {
+    return;
+  }
+
   const tabState = await getState(tabId).catch(() => null);
 
   const mergedSubtitles = uniqueSubtitles([
@@ -1668,6 +1730,7 @@ async function storeProbedStream(
     probe.topicIndex,
     { ...stream, subtitles: mergedSubtitles, linkedTitle },
     false,
+    { rejectDuplicateFromOtherTopic: true },
   );
 
   await chrome.storage.session.set({
@@ -2873,7 +2936,8 @@ async function finalizeMissingStreamHiddenFrame(
     if (
       builtDirect &&
       (!context.previousStreamKey ||
-        builtDirect.key !== context.previousStreamKey)
+        builtDirect.key !== context.previousStreamKey) &&
+      !context.excludedStreamKeys?.has(builtDirect.key)
     ) {
       return finalizeHiddenFrameTopic({
         ...context,
@@ -2887,26 +2951,40 @@ async function finalizeMissingStreamHiddenFrame(
     context.frameId,
   );
 
+  const scan = domDocuments ? await getTrackScan(context.scanId) : null;
+
+  const effectiveDocuments =
+    domDocuments &&
+    (!scan ||
+      !isDuplicateDocumentsForOtherTopic(
+        scan.discovered,
+        context.topicIndex,
+        domDocuments,
+      ))
+      ? domDocuments
+      : null;
+
   const linkedTitle = await fetchFramePageHeading(
     context.sourceTabId,
     context.frameId,
     context.isLinkedVideo,
   );
 
-  if (domDocuments) {
+  if (effectiveDocuments) {
     await storeDiscoveredTopic(
       context.scanId,
       context.topicIndex,
       documentsOnlyStream(
         context.topicIndex,
         context.targetUrl,
-        domDocuments,
+        effectiveDocuments,
         linkedTitle,
       ),
       false,
       {
         appendDistinctVideo: Boolean(context.appendDistinctVideo),
         linkedPostMode: Boolean(context.linkedPostMode),
+        rejectDuplicateFromOtherTopic: true,
       },
     );
   }
@@ -2931,7 +3009,7 @@ async function finalizeMissingStreamHiddenFrame(
   }
 
   return Object.freeze({
-    captured: Boolean(domDocuments),
+    captured: Boolean(effectiveDocuments),
     streamKey: context.previousStreamKey,
   });
 }
@@ -2989,6 +3067,7 @@ async function finalizeHiddenFrameTopic(
     {
       appendDistinctVideo: Boolean(context.appendDistinctVideo),
       linkedPostMode: Boolean(context.linkedPostMode),
+      rejectDuplicateFromOtherTopic: true,
     },
   );
 
@@ -3028,8 +3107,9 @@ function buildHiddenFrameObserverEntry(
       if (state.done) return;
 
       if (
-        options.previousStreamKey &&
-        stream.key === options.previousStreamKey
+        (options.previousStreamKey &&
+          stream.key === options.previousStreamKey) ||
+        options.excludedStreamKeys?.has(stream.key)
       ) {
         return;
       }
@@ -3144,6 +3224,12 @@ async function openAndObserveHiddenIframe(
     observer: null,
   };
 
+  const scan = await getTrackScan(options.scanId);
+
+  const excludedStreamKeys = scan
+    ? collectOtherTopicStreamKeys(scan.discovered, options.topicIndex)
+    : undefined;
+
   const frame = await openHiddenProbeFrameInTab(
     options.sourceTabId,
     options.targetUrl,
@@ -3157,6 +3243,7 @@ async function openAndObserveHiddenIframe(
         targetUrl: options.targetUrl,
         isLinkedVideo: options.isLinkedVideo,
         previousStreamKey: options.previousStreamKey || "",
+        excludedStreamKeys,
         initialTimeoutMs: options.navigateSidebar ? 12000 : 7500,
         deferCountChecked: options.deferCountChecked,
         appendDistinctVideo: options.appendDistinctVideo,
@@ -3391,6 +3478,12 @@ async function stepSidebarTopicInHiddenFrame(
     });
   }
 
+  const scan = await getTrackScan(step.scanId);
+
+  const excludedStreamKeys = scan
+    ? collectOtherTopicStreamKeys(scan.discovered, step.topicIndex)
+    : undefined;
+
   const observer = createHiddenFrameObserver({
     scanId: step.scanId,
     sourceTabId: step.sourceTabId,
@@ -3400,6 +3493,7 @@ async function stepSidebarTopicInHiddenFrame(
     targetUrl: step.item.url,
     isLinkedVideo: false,
     previousStreamKey: step.previousStreamKey,
+    excludedStreamKeys,
   });
 
   const navResult = externalRecord(
@@ -4493,6 +4587,7 @@ async function attachWorkerDomDocuments(
       probe.topicIndex,
       { ...existing, documents: domDocuments },
       false,
+      { rejectDuplicateFromOtherTopic: true },
     );
 
     return;
@@ -4510,6 +4605,7 @@ async function attachWorkerDomDocuments(
       domDocuments,
     ),
     false,
+    { rejectDuplicateFromOtherTopic: true },
   );
 }
 
