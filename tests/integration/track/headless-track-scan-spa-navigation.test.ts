@@ -2,19 +2,19 @@ import { test, assert } from "vitest";
 import {
   type MessageSender,
   EXT_ID,
-  COURSE_ORIGIN,
+  TRACK_ORIGIN,
 } from "./__mocks__/headless-track-scan-types.ts";
 import {
   harness,
-  makeApiLessons,
+  makeApiTopics,
 } from "./__mocks__/headless-track-scan-setup.ts";
 
 test("syncs badge immediately on SPA navigation, injects page-track-probe, and avoids outline races", async () => {
   harness.reset();
   const tabId = 41;
-  const firstUrl = `${COURSE_ORIGIN}/c/course-alpha/sections/10/lessons/1001`;
-  const secondUrl = `${COURSE_ORIGIN}/c/course-beta`;
-  const feedUrl = `${COURSE_ORIGIN}/feed`;
+  const firstUrl = `${TRACK_ORIGIN}/c/course-alpha/sections/10/lessons/1001`;
+  const secondUrl = `${TRACK_ORIGIN}/c/course-beta`;
+  const feedUrl = `${TRACK_ORIGIN}/feed`;
 
   harness.tabs.set(tabId, { id: tabId, url: firstUrl, title: "Alpha Lesson" });
 
@@ -64,8 +64,8 @@ test("syncs badge immediately on SPA navigation, injects page-track-probe, and a
     true,
   );
 
-  const thirdUrl = `${COURSE_ORIGIN}/c/course-gamma`;
-  const lessons = makeApiLessons(2);
+  const thirdUrl = `${TRACK_ORIGIN}/c/course-gamma`;
+  const lessons = makeApiTopics(2);
 
   harness.tabs.set(tabId, { id: tabId, url: thirdUrl, title: "Gamma Course" });
 
@@ -91,7 +91,7 @@ test("syncs badge immediately on SPA navigation, injects page-track-probe, and a
     harness.sendRuntimeMessage(
       {
         type: "track-outline",
-        outline: { title: "Gamma Course", items: lessons },
+        outline: { title: "Gamma Course", topics: lessons },
       },
       outlineSender,
     ),
@@ -102,11 +102,11 @@ test("syncs badge immediately on SPA navigation, injects page-track-probe, and a
 
   const storedOutline = harness.sessionStore.get(`track-outline:${tabId}`) as {
     readonly title?: string;
-    readonly items?: readonly unknown[];
+    readonly topics?: readonly unknown[];
   };
 
   assert.strictEqual(storedOutline?.title, "Gamma Course");
-  assert.strictEqual(storedOutline?.items?.length, 2);
+  assert.strictEqual(storedOutline?.topics?.length, 2);
 
   await harness.emitTabUpdated(tabId, { url: feedUrl });
   await new Promise<void>((resolve) => setTimeout(resolve, 25));

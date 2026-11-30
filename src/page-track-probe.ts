@@ -1,4 +1,4 @@
-// This main-world probe observes playlist content requests made by the signed-in
+// This main-world probe observes track content requests made by the signed-in
 // page and runs headless parallel probes on demand. It emits only media URLs,
 // never headers, cookies, tokens, or raw response payloads.
 import {
@@ -256,8 +256,8 @@ interface PageMediaResponse {
     "sections",
   ]);
 
-  const API_PLAYLIST_CONCURRENCY = 1;
-  const API_PLAYLIST_PACE_MS = 550;
+  const API_TRACK_CONCURRENCY = 1;
+  const API_TRACK_PACE_MS = 550;
   const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 5000;
   const MAX_RATE_LIMIT_COOLDOWN_MS = 15000;
 
@@ -326,7 +326,7 @@ interface PageMediaResponse {
 
   const cachedSpaceOutlinesBySlug = new Map<
     string,
-    { readonly title: string; readonly items: readonly unknown[] }
+    { readonly title: string; readonly topics: readonly unknown[] }
   >();
 
   const navigationState = { lastHref: location.href };
@@ -394,7 +394,7 @@ interface PageMediaResponse {
     return typeof match?.[1] === "string" ? match[1] : "";
   }
 
-  function scorePlaylistUrl(url: string): number {
+  function scoreManifestUrl(url: string): number {
     return (
       (/playlist\.m3u8|master\.m3u8/i.test(url) ? 10 : 0) +
       (/\/hls\//i.test(url) ? 5 : 0) +
@@ -908,7 +908,7 @@ interface PageMediaResponse {
    * fields are always visited before deep rich-text bodies.
    */
   function extractMediaFromJson(root: unknown): ExtractedMedia {
-    const playlists: string[] = [];
+    const manifests: string[] = [];
     const directVideos: string[] = [];
     const subtitles: ProbeSubtitleTrack[] = [];
     const seen = new Set<string>();
@@ -950,7 +950,7 @@ interface PageMediaResponse {
 
           if (isSafeHttpsUrl(cleaned) && !seen.has(cleaned)) {
             seen.add(cleaned);
-            playlists.push(cleaned);
+            manifests.push(cleaned);
           }
         }
       }
@@ -993,12 +993,12 @@ interface PageMediaResponse {
       queue.push(...Object.values(record));
     }
 
-    playlists.sort(
-      (left, right) => scorePlaylistUrl(right) - scorePlaylistUrl(left),
+    manifests.sort(
+      (left, right) => scoreManifestUrl(right) - scoreManifestUrl(left),
     );
 
     return Object.freeze({
-      mediaUrl: playlists[0] || directVideos[0] || "",
+      mediaUrl: manifests[0] || directVideos[0] || "",
       subtitles: Object.freeze(subtitles.slice(0, 10)),
     });
   }
@@ -1170,16 +1170,16 @@ interface PageMediaResponse {
       const propsResult = extractPropsMediaAndTitle(rawHtml, parsed.href);
       const html = decodeHtmlEntities(rawHtml);
 
-      const playlists = [
+      const manifests = [
         ...(propsResult.mediaUrl ? [propsResult.mediaUrl] : []),
         ...[...html.matchAll(m3u8Pattern)]
           .map((match) => cleanCandidateUrl(match[0]))
           .filter(isSafeHttpsUrl),
-      ].sort((left, right) => scorePlaylistUrl(right) - scorePlaylistUrl(left));
+      ].sort((left, right) => scoreManifestUrl(right) - scoreManifestUrl(left));
 
       const linkedTitle = propsResult.title || extractTitleFromHtml(rawHtml);
 
-      if (playlists.length) {
+      if (manifests.length) {
         const htmlSubtitles = [...html.matchAll(subtitlePattern)]
           .map((match) => cleanCandidateUrl(match[0]))
           .filter((url) => isSafeHttpsUrl(url) && !isStoryboardSubtitleUrl(url))
@@ -1195,7 +1195,7 @@ interface PageMediaResponse {
         return Object.freeze({
           stream: Object.freeze({
             url: "",
-            mediaUrl: playlists[0],
+            mediaUrl: manifests[0],
             subtitles: Object.freeze(subtitles),
             linkedTitle,
             sourceUrl: parsed.href,
@@ -1528,8 +1528,8 @@ interface PageMediaResponse {
   }
 
   /**
-   * Indexes item objects (id, optional sectionId, title, and any embedded
-   * media URLs) observed inside playlist JSON payloads or mounted props.
+   * Indexes topic objects (id, optional sectionId, title, and any embedded
+   * media URLs) observed inside track JSON payloads or mounted props.
    */
   function extractTopicsFromJson(root: unknown): void {
     const stack: TopicStackEntry[] = [
@@ -1619,7 +1619,7 @@ interface PageMediaResponse {
     readonly fileTitle: string;
     readonly folderPath: readonly string[];
   }[] {
-    const items: {
+    const topics: {
       readonly id: string;
       readonly url: string;
       readonly fileTitle: string;
@@ -1632,9 +1632,9 @@ interface PageMediaResponse {
     for (const rawSection of sections) {
       const section = isObjectRecord(rawSection) ? rawSection : null;
       const sectionId = validIdentifierString(section?.id);
-      const rawLessons = section?.lessons;
+      const rawTopics = section?.lessons;
 
-      if (!section || !sectionId || !Array.isArray(rawLessons)) continue;
+      if (!section || !sectionId || !Array.isArray(rawTopics)) continue;
 
       sectionCounter.number += 1;
 
@@ -1644,29 +1644,29 @@ interface PageMediaResponse {
 
       const topicCounter = { number: 0 };
 
-      for (const rawLesson of rawLessons) {
-        const lesson = isObjectRecord(rawLesson) ? rawLesson : null;
-        const lessonId = validIdentifierString(lesson?.id);
+      for (const rawTopic of rawTopics) {
+        const topic = isObjectRecord(rawTopic) ? rawTopic : null;
+        const topicId = validIdentifierString(topic?.id);
 
-        if (!lesson || !lessonId || seenIds.has(lessonId)) continue;
+        if (!topic || !topicId || seenIds.has(topicId)) continue;
 
-        seenIds.add(lessonId);
+        seenIds.add(topicId);
         topicCounter.number += 1;
 
-        const lessonTitle =
-          firstStringField(lesson, ["name", "title"]) ||
-          `Item ${topicCounter.number}`;
+        const topicTitle =
+          firstStringField(topic, ["name", "title"]) ||
+          `Topic ${topicCounter.number}`;
 
-        const lessonUrl = new URL(
-          `/c/${encodeURIComponent(slug)}/sections/${encodeURIComponent(sectionId)}/lessons/${encodeURIComponent(lessonId)}`,
+        const topicUrl = new URL(
+          `/c/${encodeURIComponent(slug)}/sections/${encodeURIComponent(sectionId)}/lessons/${encodeURIComponent(topicId)}`,
           location.origin,
         ).href;
 
-        items.push(
+        topics.push(
           Object.freeze({
-            id: lessonId,
-            url: lessonUrl,
-            fileTitle: `${sectionCounter.number}.${topicCounter.number} ${lessonTitle}`,
+            id: topicId,
+            url: topicUrl,
+            fileTitle: `${sectionCounter.number}.${topicCounter.number} ${topicTitle}`,
             folderPath: Object.freeze([
               rootFolder,
               `${sectionCounter.number}. ${sectionTitle}`,
@@ -1676,7 +1676,7 @@ interface PageMediaResponse {
       }
     }
 
-    return Object.freeze(items);
+    return Object.freeze(topics);
   }
 
   function storeCachedStreamKeys(
@@ -1825,20 +1825,23 @@ interface PageMediaResponse {
 
   function publishTrackOutlineIfChanged(
     trackTitle: string,
-    items: readonly unknown[],
+    topics: readonly unknown[],
   ): void {
-    if (!items.length) return;
+    if (!topics.length) return;
 
     const slugKey = currentSpaceSlugFromLocation();
 
     if (slugKey) {
       cachedSpaceOutlinesBySlug.set(
         slugKey,
-        Object.freeze({ title: trackTitle, items: Object.freeze([...items]) }),
+        Object.freeze({
+          title: trackTitle,
+          topics: Object.freeze([...topics]),
+        }),
       );
     }
 
-    const outline = Object.freeze({ title: trackTitle, items });
+    const outline = Object.freeze({ title: trackTitle, topics });
     const fingerprint = JSON.stringify(outline);
 
     if (fingerprint === observedState.publishedSpaceOutlineFingerprint) return;
@@ -1863,7 +1866,7 @@ interface PageMediaResponse {
 
     const rootFolder = trackRootFolderName(trackTitle, location.href);
 
-    const items = [...spacePostsState.recordsByKey.values()].map(
+    const topics = [...spacePostsState.recordsByKey.values()].map(
       (entry, index) =>
         Object.freeze({
           id: entry.id || entry.slug,
@@ -1873,7 +1876,7 @@ interface PageMediaResponse {
         }),
     );
 
-    publishTrackOutlineIfChanged(trackTitle, items);
+    publishTrackOutlineIfChanged(trackTitle, topics);
   }
 
   function isEligibleSpacePostsPayload(
@@ -2222,13 +2225,13 @@ interface PageMediaResponse {
 
     const rootFolder = trackRootFolderName(trackTitle, location.href);
 
-    const items = buildSpaceSectionOutlineTopics(
+    const topics = buildSpaceSectionOutlineTopics(
       route[1],
       rootFolder,
       parsed.course_sections,
     );
 
-    publishTrackOutlineIfChanged(trackTitle, items);
+    publishTrackOutlineIfChanged(trackTitle, topics);
   }
 
   function observeSpaceAndFilesMetadata(
@@ -2244,11 +2247,11 @@ interface PageMediaResponse {
 
     observeSpacePostsList(resolved, parsed, headers, withCredentials);
 
-    const courseSpaceMatch = /\/internal_api\/courses\/(\d+)\//i.exec(
+    const trackSpaceMatch = /\/internal_api\/courses\/(\d+)\//i.exec(
       resolved.pathname,
     );
 
-    if (courseSpaceMatch) observedState.spaceId = courseSpaceMatch[1];
+    if (trackSpaceMatch) observedState.spaceId = trackSpaceMatch[1];
 
     const filesMatch =
       /\/internal_api\/courses\/(\d+)\/lessons\/(\d+)\/files\b/i.exec(
@@ -2692,7 +2695,7 @@ interface PageMediaResponse {
 
   /**
    * Executes a paced same-origin request with Retry-After backoff (1 polite
-   * retry) and a 2-strike 429/503 circuit breaker shared across all playlist
+   * retry) and a 2-strike 429/503 circuit breaker shared across all track
    * adapters.
    */
   async function fetchOriginResponseWithBackoff(
@@ -2710,7 +2713,7 @@ interface PageMediaResponse {
       });
     }
 
-    await waitForOriginPaceSlot(API_PLAYLIST_PACE_MS);
+    await waitForOriginPaceSlot(API_TRACK_PACE_MS);
 
     try {
       const response = await (nativeFetch || fetch)(targetUrl, init);
@@ -3260,14 +3263,14 @@ interface PageMediaResponse {
       const rawHtml = await outcome.response.text();
       const html = decodeHtmlEntities(rawHtml);
 
-      const playlists = [...html.matchAll(m3u8Pattern)]
+      const manifests = [...html.matchAll(m3u8Pattern)]
         .map((match) => cleanCandidateUrl(match[0]))
         .filter(isSafeHttpsUrl)
         .sort(
-          (left, right) => scorePlaylistUrl(right) - scorePlaylistUrl(left),
+          (left, right) => scoreManifestUrl(right) - scoreManifestUrl(left),
         );
 
-      if (playlists.length) {
+      if (manifests.length) {
         const subtitles = [...html.matchAll(subtitlePattern)]
           .map((match) => cleanCandidateUrl(match[0]))
           .filter((url) => isSafeHttpsUrl(url) && !isStoryboardSubtitleUrl(url))
@@ -3278,7 +3281,7 @@ interface PageMediaResponse {
           checked: true,
           stream: Object.freeze({
             url: "",
-            mediaUrl: playlists[0],
+            mediaUrl: manifests[0],
             subtitles: Object.freeze(subtitles),
           }),
           linkedUrl: "",
@@ -3411,7 +3414,7 @@ interface PageMediaResponse {
   }
 
   /**
-   * Resolves one item's stream headlessly using cached data, observed playlist
+   * Resolves one topic's stream headlessly using cached data, observed track
    * API templates, or same-origin HTML fetch.
    */
   async function probeSingleTopicHeadless(
@@ -3480,7 +3483,7 @@ interface PageMediaResponse {
 
     if (viaGeneric) return viaGeneric;
 
-    // Client-rendered SPAs with an active item API template never embed HLS
+    // Client-rendered SPAs with an active topic API template never embed HLS
     // URLs in shell HTML; skipping HTML fetches avoids doubling origin requests
     // under rate limits.
     if (shouldSkipHtmlFallback(isApiTrack, topicId)) {
@@ -3548,8 +3551,8 @@ interface PageMediaResponse {
   }
 
   /**
-   * Runs headless item probing with polite origin pacing and a 429 circuit
-   * breaker, streaming each discovered item back immediately.
+   * Runs headless topic probing with polite origin pacing and a 429 circuit
+   * breaker, streaming each discovered topic back immediately.
    */
   async function handleBatchProbe(
     requestId: string,
@@ -3573,7 +3576,7 @@ interface PageMediaResponse {
     const queue = [...items];
 
     const workerCount = Math.min(
-      API_PLAYLIST_CONCURRENCY,
+      API_TRACK_CONCURRENCY,
       Math.max(items.length, 1),
     );
 
@@ -3727,7 +3730,7 @@ interface PageMediaResponse {
       const cached = slugKey ? cachedSpaceOutlinesBySlug.get(slugKey) : null;
 
       if (cached) {
-        publishTrackOutlineIfChanged(cached.title, cached.items);
+        publishTrackOutlineIfChanged(cached.title, cached.topics);
       }
 
       loadRemainingSpacePostsPages().catch(() => {});
@@ -3760,7 +3763,7 @@ interface PageMediaResponse {
     );
   });
 
-  // Observe XHR requests made by the playlist page.
+  // Observe XHR requests made by the track page.
   const open = XMLHttpRequest.prototype.open;
 
   XMLHttpRequest.prototype.open = function (
@@ -3856,7 +3859,7 @@ interface PageMediaResponse {
     return "";
   }
 
-  // Observe fetch() requests made by SPA playlist players.
+  // Observe fetch() requests made by SPA track players.
   const originalFetch = window.fetch;
 
   if (typeof originalFetch === "function") {
@@ -3926,7 +3929,7 @@ interface PageMediaResponse {
     const cached = slugKey ? cachedSpaceOutlinesBySlug.get(slugKey) : null;
 
     if (cached) {
-      publishTrackOutlineIfChanged(cached.title, cached.items);
+      publishTrackOutlineIfChanged(cached.title, cached.topics);
     }
   }
 

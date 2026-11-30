@@ -109,8 +109,8 @@ export function isTrustedTrackSender(
 }
 
 /**
- * Accepts trusted playlist-page frames, including hidden same-origin probe
- * iframes created during headless playlist scanning.
+ * Accepts trusted track-page frames, including hidden same-origin probe
+ * iframes created during headless track scanning.
  */
 export function isTrustedTrackFrameSender(
   sender: ExternalValue,

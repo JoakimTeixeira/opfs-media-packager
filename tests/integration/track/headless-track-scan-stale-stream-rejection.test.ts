@@ -1,9 +1,9 @@
 import { test, assert } from "vitest";
 import {
-  COURSE_ORIGIN,
-  type ApiLesson,
+  TRACK_ORIGIN,
+  type ApiTopic,
   stringField,
-  probeLessons,
+  probeTopics,
   EXT_ID,
 } from "./__mocks__/headless-track-scan-types.ts";
 import {
@@ -15,20 +15,20 @@ import {
 test("Tier 1.5 ignores stale collect-direct-video matching previousStreamKey after sidebar navigation", async () => {
   harness.reset();
   const sourceTabId = 49;
-  const playlistUrl = `${COURSE_ORIGIN}/c/sample-course/sections/2/lessons/20`;
+  const manifestUrl = `${TRACK_ORIGIN}/c/sample-course/sections/2/lessons/20`;
   const directVideoUrl = "https://assets.example.net/direct-lesson-21.mp4";
 
-  const lessons: readonly ApiLesson[] = [
+  const lessons: readonly ApiTopic[] = [
     {
       id: "btn-0",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "2.1 Aula Direta",
       folderPath: ["(Track) Sample Course", "2. Modulos"],
       navigationIndex: 0,
     },
     {
       id: "btn-1",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "2.2 Aula Somente Nota",
       folderPath: ["(Track) Sample Course", "2. Modulos"],
       navigationIndex: 1,
@@ -37,7 +37,7 @@ test("Tier 1.5 ignores stale collect-direct-video matching previousStreamKey aft
 
   harness.tabs.set(sourceTabId, {
     id: sourceTabId,
-    url: playlistUrl,
+    url: manifestUrl,
     title: "Sample Course",
   });
 
@@ -50,7 +50,7 @@ test("Tier 1.5 ignores stale collect-direct-video matching previousStreamKey aft
           {
             type: "track-topics-probe-done",
             requestId,
-            unresolvedIndices: probeLessons(message).map(
+            unresolvedIndices: probeTopics(message).map(
               (probeItem) => probeItem.topicIndex,
             ),
             unresolvedLinks: {},
@@ -59,7 +59,7 @@ test("Tier 1.5 ignores stale collect-direct-video matching previousStreamKey aft
             id: EXT_ID,
             tab: { id: tabId },
             frameId: options.frameId ?? 0,
-            url: playlistUrl,
+            url: manifestUrl,
           },
         );
       });
@@ -73,7 +73,7 @@ test("Tier 1.5 ignores stale collect-direct-video matching previousStreamKey aft
       queueMicrotask(async () => {
         await harness.sendRuntimeMessage(
           { type: "hidden-probe-frame-ready", probeId },
-          { id: EXT_ID, tab: { id: tabId }, frameId: 211, url: playlistUrl },
+          { id: EXT_ID, tab: { id: tabId }, frameId: 211, url: manifestUrl },
         );
       });
 
@@ -88,7 +88,7 @@ test("Tier 1.5 ignores stale collect-direct-video matching previousStreamKey aft
               type: "page-track-stream",
               stream: { url: "", mediaUrl: directVideoUrl },
             },
-            { id: EXT_ID, tab: { id: tabId }, frameId: 211, url: playlistUrl },
+            { id: EXT_ID, tab: { id: tabId }, frameId: 211, url: manifestUrl },
           );
         });
       }
@@ -119,7 +119,7 @@ test("Tier 1.5 ignores stale collect-direct-video matching previousStreamKey aft
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Enterprise", items: lessons },
+      outline: { title: "Enterprise", topics: lessons },
     },
     extSender,
   );

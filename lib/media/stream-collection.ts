@@ -92,7 +92,7 @@ function combineStreamPair<T extends MergeableStream>(
 
 /**
  * Consolidates observations of the same video player. CDN access tokens and
- * individual quality playlist requests are transport details, not separate
+ * individual quality manifest requests are transport details, not separate
  * videos.
  */
 export function mergeDetectedStreams<T extends MergeableStream>(

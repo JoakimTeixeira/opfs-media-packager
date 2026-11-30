@@ -5,7 +5,7 @@ import type {
 } from "./topic-assets.ts";
 
 /**
- * Returns the total count of extracted documents for a item.
+ * Returns the total count of extracted documents for a topic.
  */
 export function countTopicCompanionDocuments(
   documents: TopicCompanionDocuments | null | undefined,
@@ -64,7 +64,7 @@ function summarizeAttachedFiles(
 }
 
 /**
- * Returns concise human-readable summary badges for a item's documents.
+ * Returns concise human-readable summary badges for a topic's documents.
  */
 export function summarizeTopicCompanionDocuments(
   documents: TopicCompanionDocuments | null | undefined,
@@ -82,11 +82,11 @@ export function summarizeTopicCompanionDocuments(
 }
 
 /**
- * Returns true when a discovered item contains at least one downloadable
- * item applicable to the selected playlist download mode.
+ * Returns true when a discovered topic contains at least one downloadable
+ * asset applicable to the selected track download mode.
  */
 export function isTopicDownloadableForMode(
-  item: {
+  topic: {
     readonly url?: string;
     readonly qualityOptions?: readonly unknown[];
     readonly subtitles?: readonly unknown[];
@@ -95,10 +95,10 @@ export function isTopicDownloadableForMode(
   mode: TrackDownloadMode,
 ): boolean {
   const hasVideo =
-    Boolean(item.url?.trim()) || Boolean(item.qualityOptions?.length);
+    Boolean(topic.url?.trim()) || Boolean(topic.qualityOptions?.length);
 
-  const hasSubtitles = Boolean(item.subtitles?.length);
-  const hasDocuments = countTopicCompanionDocuments(item.documents) > 0;
+  const hasSubtitles = Boolean(topic.subtitles?.length);
+  const hasDocuments = countTopicCompanionDocuments(topic.documents) > 0;
 
   if (mode === "documents") return hasDocuments;
   if (mode === "videos") return hasVideo || hasSubtitles;

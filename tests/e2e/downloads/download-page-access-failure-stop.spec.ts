@@ -20,18 +20,18 @@ test("should stop a course after two denied lessons without requesting the third
       });
     });
 
-    const courseId = "e2e-course-denied";
+    const trackId = "e2e-course-denied";
 
     await setupPage.evaluate(async (id) => {
-      const items = [0, 1, 2].map((index) => {
+      const topics = [0, 1, 2].map((index) => {
         const url = `https://denied.example.test/lesson-${index}/video.m3u8`;
 
         return {
           topicIndex: index,
-          title: `Lesson ${index + 1}`,
+          title: `Topic ${index + 1}`,
           url,
           sourceUrl: `https://training.example/lesson/${index}`,
-          folderPath: ["Playlist"],
+          folderPath: ["Track"],
           qualityOptions: [{ url, label: "720p" }],
           subtitles: [],
         };
@@ -39,22 +39,22 @@ test("should stop a course after two denied lessons without requesting the third
 
       await chrome.storage.session.set({
         [`track-download:${id}`]: {
-          title: "Playlist",
+          title: "Track",
           outputFormat: "mp4",
           trackQualityPreference: "best",
           subtitleDownloadPreference: "none",
           segmentConcurrency: 1,
           completedTopicIndices: [],
-          items,
+          topics,
         },
       });
-    }, courseId);
+    }, trackId);
 
     const page = await context.newPage();
 
     try {
       await page.goto(
-        `chrome-extension://${extensionId}/src/index.html?track=${courseId}`,
+        `chrome-extension://${extensionId}/src/index.html?track=${trackId}`,
       );
 
       await expect(page.locator("#message")).toHaveText(
@@ -70,7 +70,7 @@ test("should stop a course after two denied lessons without requesting the third
         };
 
         return plan.completedTopicIndices;
-      }, courseId);
+      }, trackId);
 
       expect(completed).toEqual([]);
       expect(requests.some((url) => url.includes("lesson-0"))).toBe(true);

@@ -9,7 +9,7 @@ interface MediaRequestInput {
 }
 
 /**
- * Creates fetch options for one playlist, video segment, or subtitle request.
+ * Creates fetch options for one manifest, video segment, or subtitle request.
  * A segment is one short piece of a streamed video. The parameter object keeps
  * the signed-in browser context explicit for every media request.
  */

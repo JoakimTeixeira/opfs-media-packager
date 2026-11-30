@@ -1,7 +1,7 @@
 import { test, assert } from "vitest";
 import {
   harness,
-  makeApiLessons,
+  makeApiTopics,
   extSender,
 } from "./__mocks__/headless-track-scan-setup.ts";
 
@@ -13,7 +13,7 @@ test("open-course-download filters discovered lessons by selectedTopicIndices in
     [`track-scan:${scanId}`]: {
       id: scanId,
       title: "Selection Test",
-      lessons: makeApiLessons(3),
+      lessons: makeApiTopics(3),
       discovered: [
         {
           topicIndex: 2,
@@ -57,7 +57,7 @@ test("open-course-download filters discovered lessons by selectedTopicIndices in
   );
 
   assert.deepStrictEqual(
-    taken?.trackDownload?.items.map((item) => item.topicIndex),
+    taken?.trackDownload?.topics.map((item) => item.topicIndex),
     [0, 2],
   );
 
@@ -85,7 +85,7 @@ test("open-course-download filters discovered lessons by selectedTopicIndices in
   );
 
   assert.deepStrictEqual(
-    takenAfterReload?.trackDownload?.items.map((item) => item.topicIndex),
+    takenAfterReload?.trackDownload?.topics.map((item) => item.topicIndex),
     [0, 2],
   );
 

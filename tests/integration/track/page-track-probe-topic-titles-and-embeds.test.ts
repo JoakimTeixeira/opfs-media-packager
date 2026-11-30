@@ -3,7 +3,7 @@ import { fromVmRealm } from "./__mocks__/page-track-probe-environment.ts";
 import { createProbeSandbox } from "./__mocks__/page-track-probe-sandbox.ts";
 
 test("resolves punctuation-sanitized titles, section-scoped duplicate titles, embed SGIDs, tiptap_body posts, and VideoPlayer HTML pages", async () => {
-  const courseUrl =
+  const trackUrl =
     "https://training.example/c/sample-course/sections/101/lessons/1001";
 
   const linkedTiptapPostUrl = "https://training.example/c/community/repo-form";
@@ -187,7 +187,7 @@ test("resolves punctuation-sanitized titles, section-scoped duplicate titles, em
   }).replace(/"/g, "&quot;");
 
   const sandbox = createProbeSandbox({
-    pageUrl: courseUrl,
+    pageUrl: trackUrl,
     fetchImpl: async (url) => {
       const target = new URL(String(url));
       const jsonPayload = payloadsByPath.get(target.pathname);
@@ -307,35 +307,35 @@ test("resolves punctuation-sanitized titles, section-scoped duplicate titles, em
       id: "sidebar-lesson-0",
       title: "1.4 Notas recursos exemplos",
       sectionTitle: "1. Introdução",
-      url: courseUrl,
+      url: trackUrl,
     },
     {
       topicIndex: 1,
       id: "sidebar-lesson-1",
       title: "9.1 Introdução",
       sectionTitle: "9. Modulo Evolutivo",
-      url: courseUrl,
+      url: trackUrl,
     },
     {
       topicIndex: 2,
       id: "sidebar-lesson-2",
       title: "10.5 Validação Automatizada - Protegendo Regras de Projeto",
       sectionTitle: "10. Modulo Evolutivo",
-      url: courseUrl,
+      url: trackUrl,
     },
     {
       topicIndex: 3,
       id: "sidebar-lesson-3",
       title: "13.1 Prévia do Curso - Sistemas Modulares de Exemplo",
       sectionTitle: "13. Modulo Evolutivo",
-      url: courseUrl,
+      url: trackUrl,
     },
     {
       topicIndex: 4,
       id: "sidebar-lesson-4",
       title: "14.1 Aula com Player SSR Linkado",
       sectionTitle: "14. Modulo Evolutivo",
-      url: courseUrl,
+      url: trackUrl,
     },
   ]);
 
@@ -347,12 +347,12 @@ test("resolves punctuation-sanitized titles, section-scoped duplicate titles, em
 
   // Sanitized titles resolved their real lesson JSON in Tier 1 without falling into sidebar Tier 1.5!
   assert.strictEqual(
-    result.partialLessons.get(0)?.mediaUrl,
+    result.partialTopics.get(0)?.mediaUrl,
     "https://media.example.net/1004/playlist.m3u8",
   );
 
   assert.strictEqual(
-    result.partialLessons.get(2)?.mediaUrl,
+    result.partialTopics.get(2)?.mediaUrl,
     "https://media.example.net/1005/playlist.m3u8",
   );
 
@@ -361,7 +361,7 @@ test("resolves punctuation-sanitized titles, section-scoped duplicate titles, em
   assert.strictEqual(result.unresolvedLinks["3"], linkedPreviewLiveUrl);
 
   assert.ok(
-    result.partialLessons
+    result.partialTopics
       .get(3)
       ?.documents?.markdown.includes(linkedPreviewLiveUrl),
   );

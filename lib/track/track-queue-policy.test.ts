@@ -19,13 +19,13 @@ test("should pause after two consecutive media access failures", () => {
   assert.equal(state.haltedKind, "unauthorized");
 });
 
-test("should continue after an item failure and reset access failures", () => {
+test("should continue after a topic failure and reset access failures", () => {
   const state: TrackQueueState = {
     consecutiveAuthFailures: 1,
     haltedKind: null,
   };
 
-  assert.equal(shouldHaltTrackQueue("item", state), false);
+  assert.equal(shouldHaltTrackQueue("topic", state), false);
   assert.equal(state.consecutiveAuthFailures, 0);
   assert.equal(state.haltedKind, null);
   assert.equal(shouldHaltTrackQueue("unauthorized", state), false);

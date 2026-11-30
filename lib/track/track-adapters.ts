@@ -25,7 +25,7 @@ function isSpacePostPath(page: URL): boolean {
 }
 
 /**
- * Identifies the playlist page structure from its stable route. A page reader
+ * Identifies the track page structure from its stable route. A page reader
  * is a small module for one structure, so a site's host name never chooses
  * behavior.
  */

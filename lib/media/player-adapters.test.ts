@@ -3,57 +3,56 @@ import assert from "node:assert/strict";
 import {
   numericQualityOptions,
   mediaReferrerPolicy,
-  masterUrlForDetectedPlaylist,
+  masterUrlForDetectedManifest,
 } from "./player-adapters.ts";
 
-test("should map a numeric quality playlist to its master manifest", () => {
+test("should map a numeric quality manifest to its master manifest", () => {
   const quality = "https://media.example.net/video-id/1080p/video.m3u8";
 
   assert.equal(
-    masterUrlForDetectedPlaylist(quality),
+    masterUrlForDetectedManifest(quality),
     "https://media.example.net/video-id/playlist.m3u8",
   );
 
   assert.equal(
-    masterUrlForDetectedPlaylist(
+    masterUrlForDetectedManifest(
       "https://media.example.net/video-id/master.m3u8",
     ),
     "https://media.example.net/video-id/playlist.m3u8",
   );
 
   assert.equal(
-    masterUrlForDetectedPlaylist("https://cdn.example/stream.m3u8"),
+    masterUrlForDetectedManifest("https://cdn.example/stream.m3u8"),
     null,
   );
 
-  assert.equal(masterUrlForDetectedPlaylist("not a URL"), null);
+  assert.equal(masterUrlForDetectedManifest("not a URL"), null);
 });
 
 test("should preserve quality query strings while rejecting malformed paths", () => {
-  const url =
-    "https://media.example.net/course/1080p/video.m3u8?token=abc#part";
+  const url = "https://media.example.net/track/1080p/video.m3u8?token=abc#part";
 
   assert.equal(
-    masterUrlForDetectedPlaylist(url),
-    "https://media.example.net/course/playlist.m3u8?token=abc#part",
+    masterUrlForDetectedManifest(url),
+    "https://media.example.net/track/playlist.m3u8?token=abc#part",
   );
 
   assert.equal(
-    masterUrlForDetectedPlaylist(
-      "https://media.example.net/course/1080p/video.m3u8x",
+    masterUrlForDetectedManifest(
+      "https://media.example.net/track/1080p/video.m3u8x",
     ),
     null,
   );
 
   assert.equal(
-    masterUrlForDetectedPlaylist("https://media.example.net/course/1080p/"),
+    masterUrlForDetectedManifest("https://media.example.net/track/1080p/"),
     null,
   );
 });
 
-test("should list numeric quality options from master and playlist URLs", () => {
+test("should list numeric quality options from master and playlist manifest URLs", () => {
   const options = numericQualityOptions(
-    "https://media.example.net/course-id/master.m3u8?token=abc",
+    "https://media.example.net/track-id/master.m3u8?token=abc",
   );
 
   assert.deepEqual(
@@ -63,12 +62,12 @@ test("should list numeric quality options from master and playlist URLs", () => 
 
   assert.equal(
     options[1]?.url,
-    "https://media.example.net/course-id/720p/video.m3u8?token=abc",
+    "https://media.example.net/track-id/720p/video.m3u8?token=abc",
   );
 
   assert.deepEqual(
     numericQualityOptions(
-      "https://media.example.net/course-id/playlist.m3u8?token=abc",
+      "https://media.example.net/track-id/playlist.m3u8?token=abc",
     ).map((option) => option.label),
     ["1080p", "720p", "480p", "360p", "240p"],
   );
@@ -77,7 +76,7 @@ test("should list numeric quality options from master and playlist URLs", () => 
 
   assert.deepEqual(
     numericQualityOptions(
-      "https://media.example.net/course/not-a-playlist.m3u8",
+      "https://media.example.net/track/not-a-manifest.m3u8",
     ),
     [],
   );
@@ -85,24 +84,24 @@ test("should list numeric quality options from master and playlist URLs", () => 
   assert.deepEqual(numericQualityOptions("not a URL"), []);
 });
 
-test("should use the complete lesson referer for a structured course stream", () => {
-  const lesson = "https://training.example/courses/course/lessons/1?chapter=1";
+test("should use the complete topic referer for a structured track stream", () => {
+  const topicUrl = "https://training.example/courses/track/lessons/1?chapter=1";
 
   assert.equal(
     mediaReferrerPolicy(
       "https://media.example.net/video/720p/video.m3u8",
-      lesson,
+      topicUrl,
     ),
     "unsafe-url",
   );
 
   assert.equal(
-    mediaReferrerPolicy("https://cdn.example/video.m3u8", lesson),
+    mediaReferrerPolicy("https://cdn.example/video.m3u8", topicUrl),
     "strict-origin-when-cross-origin",
   );
 
   assert.equal(
-    mediaReferrerPolicy("not a URL", lesson),
+    mediaReferrerPolicy("not a URL", topicUrl),
     "strict-origin-when-cross-origin",
   );
 

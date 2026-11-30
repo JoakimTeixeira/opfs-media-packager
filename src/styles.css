@@ -297,7 +297,7 @@ progress {
   font-size: 12px;
   line-height: 1.45;
 }
-.copy-playlist {
+.copy-manifest {
   margin-top: 10px;
 }
 @media (max-width: 620px) {

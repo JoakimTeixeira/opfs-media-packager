@@ -1,7 +1,7 @@
 import { test, expect } from "../support/extension.ts";
 import {
   contentScript,
-  type RecordedCourseMessage,
+  type RecordedTrackMessage,
   type MockChromeWindow,
 } from "./support/track-page.ts";
 
@@ -11,11 +11,11 @@ test("should extract all 10 workshop session items with Sessão badges, 5 sessõ
   const page = await sharedBrowser.newPage();
 
   try {
-    const sentMessages: RecordedCourseMessage[] = [];
+    const sentMessages: RecordedTrackMessage[] = [];
 
     await page.exposeFunction(
       "__recordMessage",
-      (recordedMessage: RecordedCourseMessage) =>
+      (recordedMessage: RecordedTrackMessage) =>
         sentMessages.push(recordedMessage),
     );
 
@@ -89,7 +89,7 @@ test("should extract all 10 workshop session items with Sessão badges, 5 sessõ
           [...sentMessages]
             .reverse()
             .find((recorded) => recorded?.type === "track-outline")?.outline
-            ?.items?.length ?? 0,
+            ?.topics?.length ?? 0,
         { timeout: 3000 },
       )
       .toBe(10);
@@ -101,13 +101,13 @@ test("should extract all 10 workshop session items with Sessão badges, 5 sessõ
     expect(outline).toBeTruthy();
     if (!outline) throw new Error("Expected workshop course-outline");
 
-    expect(outline.items[0].folderPath[0]).toBe("(Workshop) Workshop Exemplo");
+    expect(outline.topics[0].folderPath[0]).toBe("(Workshop) Workshop Exemplo");
 
-    expect(outline.items[0].folderPath).toContain(
+    expect(outline.topics[0].folderPath).toContain(
       "1. Dia 1: Desenvolvendo Fluxos",
     );
 
-    expect(outline.items[5].folderPath).toContain(
+    expect(outline.topics[5].folderPath).toContain(
       "2. Dia 2: Modelos e Workflows",
     );
   } finally {

@@ -6,7 +6,7 @@ import {
   type ProbeWindow,
   FakeXHR,
   compiledProbeScript,
-  type ProbeLessonInput,
+  type ProbeTopicInput,
   type ProbeBatchResult,
   type ProbedStream,
   asProbeMessage,
@@ -95,11 +95,11 @@ export function createProbeSandbox({
   compiledProbeScript.runInContext(context);
 
   function runBatchProbe(
-    lessons: readonly ProbeLessonInput[],
+    topics: readonly ProbeTopicInput[],
   ): Promise<ProbeBatchResult> {
     const requestId = `req-${Math.random().toString(36).slice(2)}`;
     const discovered = new Map<number, ProbedStream | null>();
-    const partialLessons = new Map<number, ProbedStream | null>();
+    const partialTopics = new Map<number, ProbedStream | null>();
 
     return new Promise((resolve) => {
       const onMessage: MessageListener = (event) => {
@@ -112,7 +112,7 @@ export function createProbeSandbox({
           typeof probeMessage.topicIndex === "number"
         ) {
           if (probeMessage.partial) {
-            partialLessons.set(
+            partialTopics.set(
               probeMessage.topicIndex,
               probeMessage.stream ?? null,
             );
@@ -126,7 +126,7 @@ export function createProbeSandbox({
         if (probeMessage.type === "track-topics-probe-done") {
           resolve({
             discovered,
-            partialLessons,
+            partialTopics,
             unresolvedIndices: probeMessage.unresolvedIndices ?? [],
             unresolvedLinks: probeMessage.unresolvedLinks ?? {},
             unresolvedLinkLists: probeMessage.unresolvedLinkLists ?? {},
@@ -142,7 +142,7 @@ export function createProbeSandbox({
           source: "opfs-media-packager",
           type: "probe-track-topics",
           requestId,
-          items: lessons,
+          items: topics,
         },
         parsedLocation.origin,
       );
