@@ -1,23 +1,23 @@
 # Track queue outcomes
 
-**Scenario:** A person cancels while an item is downloading. The item should remain available for a later retry.
+**Scenario:** A person cancels while a topic is downloading. The topic should remain available for a later retry.
 
-Incorrect illustrative example. The catch block marks the item complete for every interruption, including cancellation.
+Incorrect illustrative example. The catch block marks the topic complete for every interruption, including cancellation.
 
 ```ts
 try {
-  await downloadItem(item);
+  await downloadTopic(topic);
 } catch {
-  markCompleted(item);
+  markCompleted(topic);
 }
 ```
 
 Better illustrative example. The coordinator distinguishes cancellation from completion. Failure classification is omitted here and remains necessary in the real queue.
 
 ```ts
-const attempt = await runItem(item);
+const attempt = await runTopic(topic);
 if (attempt.status === "cancelled") return "stop";
-if (attempt.status === "completed") markCompleted(item);
+if (attempt.status === "completed") markCompleted(topic);
 ```
 
-The actual queue also pauses after two consecutive access denials. A failed individual item can be recorded while the queue proceeds to the next item.
+The actual queue also pauses after two consecutive access denials. A failed individual topic can be recorded while the queue proceeds to the next topic.

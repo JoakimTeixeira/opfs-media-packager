@@ -24,7 +24,7 @@ OPFS Media Packager is a local-first Chrome Manifest V3 extension for saving aut
 ## Engineering conventions
 
 - Use strict TypeScript and the existing Vitest, ESLint, HTMLHint, and Prettier configurations.
-- Use full, unabbreviated domain names for identifiers and types (for example, `character`, `extension`, `mimeType`, `ffmpeg`, and explicit document kinds such as `pdf`, `pptx`, `docx`, `xlsx`, `md`); ESLint enforces `id-length` (`min: 3`, except `id` and `_`) and `id-denylist` against cryptic abbreviations such as `ch`, `ext`, `ff`, `msg`, or `res`.
+- Use full, unabbreviated domain names matching our `Track → Section → Topic` [ubiquitous language](docs/ubiquitous-language.md) (checked by `npm run check:language`); ESLint also enforces `id-length` (`min: 3`, except `id` and `_`) and `id-denylist` against cryptic abbreviations such as `ch`, `ext`, `ff`, `msg`, or `res`.
 - Name tests for observable behavior, keep test examples anonymized and written in English (except when exercising specific localized UI tokens), and add or update coverage for behavior changes.
 - Prefer focused changes within the module that owns the behavior. Preserve public APIs unless a requested behavior requires a change.
 - Keep documentation aligned with the implementation and link to existing guidance instead of copying it.

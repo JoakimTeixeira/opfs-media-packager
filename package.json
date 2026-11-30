@@ -26,7 +26,8 @@
     "lint": "npm run lint:js && npm run lint:html",
     "check:duplication": "jscpd .",
     "check:dead-code": "knip",
-    "check:quality": "npm run check:duplication && npm run check:dead-code",
+    "check:language": "node scripts/check-ubiquitous-language.ts",
+    "check:quality": "npm run check:duplication && npm run check:dead-code && npm run check:language",
     "harness:score": "harness-score",
     "verify": "npm run build && npm run format:check && npm run lint && npm run check:quality && npm run typecheck && npm test && npm run coverage:check && npm run test:e2e",
     "test:watch": "vitest"

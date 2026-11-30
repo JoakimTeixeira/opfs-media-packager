@@ -42,7 +42,7 @@ sequenceDiagram
   end
 ```
 
-For a playlist, the extension also checks Chrome's download history and can skip a file that still exists. If private storage is unavailable, the memory-backed fallback does not provide the same disk checkpoint. The diagram omits individual segment retries and subtitle handling.
+For a track download, the extension also checks Chrome's download history and can skip a file that still exists. If private storage is unavailable, the memory-backed fallback does not provide the same disk checkpoint. The diagram omits individual segment retries and subtitle handling.
 
 OPFS is Chrome's private disk area for the extension. It reduces the need to hold downloaded parts in browser memory when available. If OPFS cannot be opened, the download uses a memory-backed fallback. A checkpoint records which parts have completed. The downloader attempts to save a checkpoint after each complete part and when a download stops, so it can reuse verified parts later.
 
