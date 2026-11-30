@@ -1,6 +1,6 @@
 import { sanitizeFilenameStem } from "../shared/filename.ts";
 
-const TOPIC_NUMBER_PREFIX_PATTERN = /^(\d+(?:\.\d+)*)\s+/;
+const TOPIC_NUMBER_PREFIX_PATTERN = /^(\d+(?:\.\d+)*\.?)\s+/;
 
 const MAX_DOCUMENT_STEM_LENGTH = 116;
 
