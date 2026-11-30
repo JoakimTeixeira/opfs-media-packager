@@ -1632,24 +1632,71 @@ function findLinkedVideoInPage(): LinkedVideoResult {
   return { ok: false };
 }
 
+const SIDEBAR_TRUNCATED_MIN_KEY_LENGTH = 12;
+
+function matchesTruncatedSidebarTitle(
+  candidateKey: string,
+  normalizedTarget: string,
+): boolean {
+  if (
+    candidateKey.length < SIDEBAR_TRUNCATED_MIN_KEY_LENGTH ||
+    normalizedTarget.length < SIDEBAR_TRUNCATED_MIN_KEY_LENGTH
+  ) {
+    return false;
+  }
+
+  return (
+    normalizedTarget.includes(candidateKey) ||
+    candidateKey.includes(normalizedTarget)
+  );
+}
+
+function sectionFilteredMatches(
+  matches: readonly Element[],
+  normalizedSection: string,
+): readonly Element[] {
+  if (matches.length <= 1 || !normalizedSection) return matches;
+
+  const inSection = matches.filter(
+    (element) =>
+      normalizeTopicKey(sidebarSectionTitle(element)) === normalizedSection,
+  );
+
+  return inSection.length ? inSection : matches;
+}
+
 function isActiveRowMatchingTarget(
   activeRow: Element | null,
   buttons: readonly Element[],
   normalizedTarget: string,
   normalizedSection: string,
 ): boolean {
-  if (
-    !activeRow ||
-    normalizeTopicKey(topicTitle(activeRow)) !== normalizedTarget
-  ) {
-    return false;
-  }
+  if (!activeRow) return false;
 
-  if (!normalizedSection) return true;
+  const activeKey = normalizeTopicKey(topicTitle(activeRow));
+  const exactActiveMatch = activeKey === normalizedTarget;
 
-  const hasSidebarCandidate = buttons.some(
+  const exactButtons = buttons.filter(
     (button) => normalizeTopicKey(topicTitle(button)) === normalizedTarget,
   );
+
+  const truncatedActiveMatch =
+    !exactActiveMatch &&
+    exactButtons.length === 0 &&
+    matchesTruncatedSidebarTitle(activeKey, normalizedTarget);
+
+  if (!exactActiveMatch && !truncatedActiveMatch) return false;
+  if (!normalizedSection) return true;
+
+  const hasSidebarCandidate =
+    exactButtons.length > 0 ||
+    (truncatedActiveMatch &&
+      buttons.some((button) =>
+        matchesTruncatedSidebarTitle(
+          normalizeTopicKey(topicTitle(button)),
+          normalizedTarget,
+        ),
+      ));
 
   if (!hasSidebarCandidate) return true;
 
@@ -1663,22 +1710,27 @@ function matchingSidebarButton(
   normalizedTarget: string,
   normalizedSection: string,
 ): Element | null {
-  const titleMatches = buttons.filter(
+  const exactMatches = buttons.filter(
     (button) => normalizeTopicKey(topicTitle(button)) === normalizedTarget,
   );
 
-  if (titleMatches.length <= 1 || !normalizedSection) {
-    return titleMatches[0] ?? null;
+  if (exactMatches.length > 0) {
+    return sectionFilteredMatches(exactMatches, normalizedSection)[0] ?? null;
   }
 
-  return (
-    titleMatches.find(
-      (button) =>
-        normalizeTopicKey(sidebarSectionTitle(button)) === normalizedSection,
-    ) ??
-    titleMatches[0] ??
-    null
+  const truncatedMatches = buttons.filter((button) =>
+    matchesTruncatedSidebarTitle(
+      normalizeTopicKey(topicTitle(button)),
+      normalizedTarget,
+    ),
   );
+
+  const disambiguated = sectionFilteredMatches(
+    truncatedMatches,
+    normalizedSection,
+  );
+
+  return disambiguated.length === 1 ? disambiguated[0] : null;
 }
 
 /**
