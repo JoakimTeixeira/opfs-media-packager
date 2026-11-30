@@ -14,8 +14,8 @@ The extension is an event-driven Manifest V3 browser application. Chrome wakes t
 | Adapter pattern                      | One selected adapter reads one track-page structure.                                                         | The page adapter selects a reader from the URL structure. The player adapter handles adjacent quality manifests. Both are in `lib/`. | Provider branding stays out of behaviour and a new page structure gets an isolated adapter. |
 | Boundary validation                  | Page data is checked at selected message and request boundaries.                                             | Page observation, background coordination, and validation rules in `lib/`.                                                           | Checks reduce risk from untrusted page input. Review every new path.                        |
 | Immutable value objects              | A value is created as a complete description and then treated as read-only.                                  | `readonly` types and `Object.freeze` for streams, plans, quality options, and checkpoints.                                           | Async tasks share stable data and avoid accidental cross-task mutation.                     |
-| Single-writer queue                  | Concurrent scan workers submit updates through one serialized write chain per track scan.                    | The track scan update queue in the background coordinator.                                                                           | Parallel discovery cannot overwrite another worker's items or progress.                     |
-| Finite-state model                   | A download item has a limited set of outcomes and the queue has explicit pause rules.                        | Item outcomes in the downloader and the track queue policy in `lib/`.                                                                | Cancellation, one-item failure, and session-wide failure have distinct behaviour.           |
+| Single-writer queue                  | Concurrent scan workers submit updates through one serialized write chain per track scan.                    | The track scan update queue in the background coordinator.                                                                           | Parallel discovery cannot overwrite another worker's topics or progress.                    |
+| Finite-state model                   | A download topic has a limited set of outcomes and the queue has explicit pause rules.                       | Topic outcomes in the downloader and the track queue policy in `lib/`.                                                               | Cancellation, one-topic failure, and session-wide failure have distinct behaviour.          |
 | Checkpoint and idempotent retry      | Saved progress identifies completed work so retries can reuse it safely.                                     | OPFS checkpoints and stable stream keys in the downloader and `lib/`.                                                                | A paused download resumes without fetching completed segments again.                        |
 | Resilience patterns                  | Controlled retries, backoff, adaptive concurrency, and a circuit breaker handle temporary host failures.     | Segment retry and concurrency rules, plus the track scanner rate limiter.                                                            | The extension avoids rapid repeated requests when a host is overloaded.                     |
 | Defense in depth                     | Several independent checks protect the same boundary.                                                        | Sender checks, URL validation, folder validation, scoped request rules, CSP, and contract tests.                                     | A failed check at one layer does not grant unsafe browser access.                           |
@@ -95,20 +95,20 @@ The [download and resume guide](download-and-resume.md) shows how the extension 
 
 ## Track queue
 
-The download coordinator processes items in order. Each item returns `completed`, `cancelled`, or `failed`. A failure category tells the queue whether to continue or pause.
+The download coordinator processes topics in order. Each topic returns `completed`, `cancelled`, or `failed`. A failure category tells the queue whether to continue or pause.
 
 | Category       | Example                                    | Queue action                          |
 | -------------- | ------------------------------------------ | ------------------------------------- |
-| `item`         | One item has invalid media.                | Record it and continue.               |
+| `topic`        | One topic has invalid media.               | Record it and continue.               |
 | `unauthorized` | The host returns HTTP 401 or 403.          | Pause after two consecutive failures. |
 | `rate-limited` | The host returns HTTP 429 or 503.          | Pause immediately.                    |
 | `engine`       | The local download or FFmpeg engine fails. | Pause immediately.                    |
 
-The track scanner has its own request pacing and retry policy while discovering items. The download coordinator handles download retries and queue pauses separately.
+The track scanner has its own request pacing and retry policy while discovering topics. The download coordinator handles download retries and queue pauses separately.
 
 ## Project map
 
-The [project map](project-map.md) identifies the extension entry points and their responsibilities.
+The [project map](project-map.md) identifies the extension entry points and their responsibilities. See the [ubiquitous language glossary](ubiquitous-language.md) for canonical terms.
 
 ## Automated architecture checks
 

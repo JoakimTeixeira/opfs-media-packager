@@ -38,8 +38,8 @@ Prerequisites: Node.js 26.13.0 with npm and Google Chrome 120 or newer. Node.js 
 | Task                    | Steps                                                                                                                 | Result                                                                                                                                      |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Download one video      | Play the video briefly. Open the extension popup. Choose a quality, subtitle, and output format. Select **Download**. | MP4 is the default. MP4 saves a matching `.vtt` subtitle file when one is selected. MKV places the selected subtitle inside the video file. |
-| Download a playlist     | Open a track page. Select **Scan**. Review the items on the Track page. Select the content and choose **Download**.   | The extension creates folders from the playlist sections and saves each selected item in order.                                             |
-| Stop and continue later | Select **Cancel** on the Downloader page. Change settings if needed. Select **Resume playlist**.                      | Completed items remain completed. The queue continues at the next unfinished item. Completed video pieces can be reused.                    |
+| Download a track        | Open a track page. Select **Scan**. Review the topics on the Track page. Select the content and choose **Download**.  | The extension creates folders from the track sections and saves each selected topic in order.                                               |
+| Stop and continue later | Select **Cancel** on the Downloader page. Change settings if needed. Select **Resume track**.                         | Completed topics remain completed. The queue continues at the next unfinished topic. Completed video pieces can be reused.                  |
 
 ## Key terms
 
@@ -55,16 +55,16 @@ Prerequisites: Node.js 26.13.0 with npm and Google Chrome 120 or newer. Node.js 
 
 ## Track queue behaviour
 
-Every item finishes with one result: **completed**, **cancelled**, or **failed**. A cancelled item remains unfinished and keeps the saved resume point. A failed item is classified so the queue can respond appropriately.
+Every topic finishes with one result: **completed**, **cancelled**, or **failed**. A cancelled topic remains unfinished and keeps the saved resume point. A failed topic is classified so the queue can respond appropriately.
 
 | Failure category | Meaning                                                                                                       | Queue behaviour                                                                                                                |
 | ---------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Item             | One item has a broken or unsupported media asset.                                                             | Record the item failure and continue with the next item.                                                                       |
+| Topic            | One topic has a broken or unsupported media asset.                                                            | Record the topic failure and continue with the next topic.                                                                     |
 | Unauthorized     | The host returned HTTP 401 or 403, meaning the signed-in session could not access the media.                  | Stop after two consecutive access failures and preserve progress. Refresh the source page after signing in again, then resume. |
 | Rate-limited     | The host returned HTTP 429 or 503, meaning it asked the extension to slow down or is temporarily unavailable. | Pause the queue immediately and preserve progress. Wait a few minutes, then resume.                                            |
 | Engine           | The local download or FFmpeg engine could not finish.                                                         | Pause the queue and show the action needed before a resume.                                                                    |
 
-The download coordinator records item outcomes. The track scanner discovers items and slows or stops when the host asks for fewer requests. These workflows have different retry policies. The [architecture map](docs/project-map.md) identifies their entry points.
+The download coordinator records topic outcomes. The track scanner discovers topics and slows or stops when the host asks for fewer requests. These workflows have different retry policies. The [architecture map](docs/project-map.md) identifies their entry points.
 
 ## Architecture and engineering approach
 
@@ -90,6 +90,7 @@ The extension separates many reusable rules from browser workflows. Some `lib/` 
 | Topic                                                       | File                                                       |
 | ----------------------------------------------------------- | ---------------------------------------------------------- |
 | Architecture, patterns, boundaries, scanning, and downloads | [docs/architecture.md](docs/architecture.md)               |
+| Ubiquitous language glossary and boundaries                 | [docs/ubiquitous-language.md](docs/ubiquitous-language.md) |
 | Download, save, and resume behaviour                        | [docs/download-and-resume.md](docs/download-and-resume.md) |
 | Why key implementation choices were made                    | [docs/decisions.md](docs/decisions.md)                     |
 | Test layers and required checks                             | [docs/testing-and-quality.md](docs/testing-and-quality.md) |
