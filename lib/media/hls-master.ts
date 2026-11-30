@@ -132,7 +132,7 @@ function parseSubtitleMediaEntry(
 
 /**
  * Parses video quality choices and declared subtitle tracks in an HLS master
- * playlist. HLS calls each quality choice a variant. The returned subtitle
+ * manifest. HLS calls each quality choice a variant. The returned subtitle
  * `language` is intentionally raw so the caller can map it to the language
  * labels used by its interface.
  */

@@ -201,7 +201,7 @@ test("should publish space sections outline, fetch paginated attached files, and
     | {
         readonly outline?: {
           readonly title: string;
-          readonly items: readonly {
+          readonly topics: readonly {
             readonly id: string;
             readonly url: string;
           }[];
@@ -210,10 +210,10 @@ test("should publish space sections outline, fetch paginated attached files, and
     | undefined;
 
   assert.strictEqual(outlineMessage?.outline?.title, "Sample Track");
-  assert.strictEqual(outlineMessage?.outline?.items.length, 3);
+  assert.strictEqual(outlineMessage?.outline?.topics.length, 3);
 
   assert.strictEqual(
-    outlineMessage?.outline?.items[1]?.url,
+    outlineMessage?.outline?.topics[1]?.url,
     "https://training.example/c/sample-track/sections/700/lessons/2002",
   );
 

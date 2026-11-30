@@ -4,8 +4,8 @@ import { harness, extSender } from "./__mocks__/headless-track-scan-setup.ts";
 test("list-detections recovers eager page transcript VTTs, ignores storyboard mosaic.vtt, and avoids race overwrites with recordPlaylist", async () => {
   harness.reset();
   const tabId = 42;
-  const lessonUrl = "https://training.example/c/ai/sections/98/lessons/3727";
-  const playlistUrl = "https://media.example.net/video-42/hls/playlist.m3u8";
+  const topicUrl = "https://training.example/c/ai/sections/98/lessons/3727";
+  const manifestUrl = "https://media.example.net/video-42/hls/playlist.m3u8";
   const mosaicUrl = "https://media.example.net/video-42/mosaic.vtt";
 
   const transcriptUrl =
@@ -13,7 +13,7 @@ test("list-detections recovers eager page transcript VTTs, ignores storyboard mo
 
   harness.tabs.set(tabId, {
     id: tabId,
-    url: lessonUrl,
+    url: topicUrl,
     title: "Curso Desenvolvimento com IA",
   });
 
@@ -29,7 +29,7 @@ test("list-detections recovers eager page transcript VTTs, ignores storyboard mo
   harness.setFetchHandler(async (input) => {
     const url = String(input);
 
-    if (url === playlistUrl) {
+    if (url === manifestUrl) {
       return new Response(
         "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720\n720p/video.m3u8\n",
         { status: 200 },
@@ -80,7 +80,7 @@ test("list-detections recovers eager page transcript VTTs, ignores storyboard mo
     frameId: 0,
     parentFrameId: -1,
     statusCode: 200,
-    url: playlistUrl,
+    url: manifestUrl,
   });
 
   await new Promise<void>((resolve) => setTimeout(resolve, 60));

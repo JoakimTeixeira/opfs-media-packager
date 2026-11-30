@@ -32,7 +32,7 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
             currentTopicIndex: null,
             sourceTabId: null,
             startedAt: Date.now(),
-            items: [
+            topics: [
               {
                 id: "5001",
                 url: `${origin}/c/sample-course/sections/1/lessons/5001`,
@@ -113,23 +113,23 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
       { eventUrl: liveEventUrl, id: scanId, origin: baseUrl },
     );
 
-    const coursePage = await context.newPage();
+    const trackPage = await context.newPage();
     const cdp = await context.newCDPSession(setupPage);
 
     await cdp.send("Browser.setDownloadBehavior", { behavior: "default" });
 
     try {
-      await coursePage.goto(
+      await trackPage.goto(
         `chrome-extension://${extensionId}/src/track.html?scan=${scanId}`,
       );
 
-      await expect(coursePage.locator(".topic-meta").first()).toContainText(
+      await expect(trackPage.locator(".topic-meta").first()).toContainText(
         "2 videos · Portuguese · MD · 1 image",
       );
 
       const queuePagePromise = context.waitForEvent("page");
 
-      await coursePage.click("#download-all");
+      await trackPage.click("#download-all");
       const queuePage = await queuePagePromise;
 
       try {
@@ -140,14 +140,14 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
 
         expect(server.hitCount("direct-mp4")).toBe(1);
 
-        const lessonFolder = join(
+        const topicFolder = join(
           downloadsDir,
           "HLS Videos",
           "(Track) Sample Course",
           "1. Introducao",
         );
 
-        const files = await readdir(lessonFolder);
+        const files = await readdir(topicFolder);
 
         expect(files).toContain("1.1 O que vai ser construido.mp4");
         expect(files).toContain("1.1 O que vai ser construido.vtt");
@@ -157,13 +157,13 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
         expect(files).toContain("1.1 O que vai ser construido.md");
 
         const directMp4 = await readFile(
-          join(lessonFolder, "1.1 Sessao Exemplo.mp4"),
+          join(topicFolder, "1.1 Sessao Exemplo.mp4"),
         );
 
         expect(directMp4.equals(DIRECT_MP4_E2E_BYTES)).toBe(true);
 
         const parentMd = await readFile(
-          join(lessonFolder, "1.1 O que vai ser construido.md"),
+          join(topicFolder, "1.1 O que vai ser construido.md"),
           "utf8",
         );
 
@@ -176,7 +176,7 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
         await queuePage.close().catch(() => {});
       }
     } finally {
-      await coursePage.close().catch(() => {});
+      await trackPage.close().catch(() => {});
     }
   } finally {
     await setupPage.close().catch(() => {});

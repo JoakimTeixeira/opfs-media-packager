@@ -3,11 +3,11 @@ import {
   type MessageSender,
   EXT_ID,
   stringField,
-  probeLessons,
+  probeTopics,
 } from "./__mocks__/headless-track-scan-types.ts";
 import {
   harness,
-  makeApiLessons,
+  makeApiTopics,
   extSender,
   waitForScanReady,
 } from "./__mocks__/headless-track-scan-setup.ts";
@@ -15,7 +15,7 @@ import {
 test("Injects page-course-probe.js via chrome.scripting when Tier 1 reports probe-not-ready", async () => {
   harness.reset();
   const sourceTabId = 11;
-  const lessons = makeApiLessons(3);
+  const lessons = makeApiTopics(3);
 
   harness.tabs.set(sourceTabId, {
     id: sourceTabId,
@@ -51,7 +51,7 @@ test("Injects page-course-probe.js via chrome.scripting when Tier 1 reports prob
 
       const requestId = stringField(message, "requestId");
 
-      for (const item of probeLessons(message)) {
+      for (const item of probeTopics(message)) {
         await harness.sendRuntimeMessage(
           {
             type: "track-topic-probed",
@@ -84,7 +84,7 @@ test("Injects page-course-probe.js via chrome.scripting when Tier 1 reports prob
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Inject Test", items: lessons },
+      outline: { title: "Inject Test", topics: lessons },
     },
     extSender,
   );

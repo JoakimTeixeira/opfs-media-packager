@@ -4,7 +4,7 @@ export const EXT_ID = "abcdefghijklmnopqrstuvwxzyabcdef";
 
 export const EXT_ORIGIN = `chrome-extension://${EXT_ID}/`;
 
-export const COURSE_ORIGIN = "https://training.example";
+export const TRACK_ORIGIN = "https://training.example";
 
 export interface MockTab {
   readonly id: number;
@@ -82,7 +82,7 @@ export interface WebRequestDetails {
   readonly url: string;
 }
 
-export interface ApiLesson {
+export interface ApiTopic {
   readonly id: string;
   readonly url: string;
   readonly fileTitle: string;
@@ -90,7 +90,7 @@ export interface ApiLesson {
   readonly navigationIndex?: number;
 }
 
-export interface ProbeLessonTarget {
+export interface ProbeTopicTarget {
   readonly topicIndex: number;
   readonly id?: string;
   readonly url?: string;
@@ -107,7 +107,7 @@ export interface DiscoveredQualityOption {
   readonly label: string;
 }
 
-export interface DiscoveredLesson {
+export interface DiscoveredTopic {
   readonly topicIndex: number;
   readonly title: string;
   readonly url: string;
@@ -123,30 +123,30 @@ export interface DiscoveredLesson {
   readonly documents?: TopicCompanionDocuments;
 }
 
-export interface CourseScanRecord {
+export interface TrackScanRecord {
   readonly id: string;
   readonly status: string;
   readonly nextTopicIndex?: number;
   readonly rateLimited?: boolean;
-  readonly discovered: readonly DiscoveredLesson[];
+  readonly discovered: readonly DiscoveredTopic[];
 }
 
 export interface TrackDownloadTopic {
   readonly topicIndex: number;
 }
 
-export interface CourseDownloadRecord {
+export interface TrackDownloadRecord {
   readonly sourceTabId?: number | null;
   readonly completedTopicIndices?: readonly number[];
-  readonly items: readonly TrackDownloadTopic[];
+  readonly topics: readonly TrackDownloadTopic[];
 }
 
 export interface RuntimeResponse {
   readonly ok?: boolean;
   readonly error?: string;
   readonly scanId?: string;
-  readonly scan?: CourseScanRecord;
-  readonly trackDownload?: CourseDownloadRecord;
+  readonly scan?: TrackScanRecord;
+  readonly trackDownload?: TrackDownloadRecord;
 }
 
 export type RuntimeMessageListener = (
@@ -180,11 +180,11 @@ export type FetchHandler = (
   init?: RequestInit,
 ) => Promise<Response>;
 
-export function probeLessons(
+export function probeTopics(
   message: Record<string, unknown>,
-): readonly ProbeLessonTarget[] {
+): readonly ProbeTopicTarget[] {
   return Array.isArray(message.items)
-    ? (message.items as readonly ProbeLessonTarget[])
+    ? (message.items as readonly ProbeTopicTarget[])
     : [];
 }
 

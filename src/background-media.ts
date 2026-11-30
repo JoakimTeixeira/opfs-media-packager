@@ -7,7 +7,7 @@ import {
   type VideoQualityOption,
 } from "../lib/media/hls-master.ts";
 
-export function playlistKind(url: string): boolean {
+export function hlsManifestKind(url: string): boolean {
   try {
     return (
       Boolean(safeMediaUrl(url)) && /\.m3u8?$/i.test(new URL(url).pathname)
@@ -167,7 +167,7 @@ export /**
  * Players can request /1080p/video.m3u8 even when an adjacent master manifest
  * lists every available video quality.
  */
-function playlistMetadata(text: string, baseUrl: string): HlsMasterMetadata {
+function hlsManifestMetadata(text: string, baseUrl: string): HlsMasterMetadata {
   const master = parseHlsMaster(text, baseUrl);
 
   return {

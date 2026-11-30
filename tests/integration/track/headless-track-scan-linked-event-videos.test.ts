@@ -203,7 +203,7 @@ test("Tier 1.5 captures 2 direct MP4 event recordings linked from a primary-HLS 
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Sample Course", items: lessons },
+      outline: { title: "Sample Course", topics: lessons },
     },
     extSender,
   );

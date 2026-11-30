@@ -24,7 +24,7 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
       subtitleDownloadPreference: "include",
       segmentConcurrency: 3,
       completedTopicIndices: [],
-      items: [
+      topics: [
         {
           topicIndex: 0,
           title: "1.1 Intro",
@@ -108,13 +108,13 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
         { timeout: 30000 },
       );
 
-      const courseDir = join(
+      const trackDir = join(
         downloadsDir,
         "HLS Videos",
         "(Track) Skip Existing",
       );
 
-      const firstRunFiles = await readdir(courseDir);
+      const firstRunFiles = await readdir(trackDir);
 
       expect(firstRunFiles).toContain("1.1 Intro.mp4");
       expect(firstRunFiles).toContain("1.1 Intro.vtt");
@@ -152,12 +152,12 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
       expect(server.hitCount("image")).toBe(imgHitsBefore);
       expect(server.hitCount("direct-mp4")).toBe(directHitsBefore);
 
-      const secondRunFiles = await readdir(courseDir);
+      const secondRunFiles = await readdir(trackDir);
 
       expect(secondRunFiles).toEqual(firstRunFiles);
 
       // Delete only the VTT subtitle and re-run: video stays skipped, only VTT is fetched!
-      await rm(join(courseDir, "1.1 Intro.vtt"));
+      await rm(join(trackDir, "1.1 Intro.vtt"));
 
       await expect(async () => {
         const items = await setupPage.evaluate(() =>
@@ -185,7 +185,7 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
       expect(server.hitCount("direct-mp4")).toBe(directHitsBefore);
       expect(server.hitCount("vtt")).toBeGreaterThan(vttHitsBefore);
 
-      const thirdRunFiles = await readdir(courseDir);
+      const thirdRunFiles = await readdir(trackDir);
 
       expect(thirdRunFiles).toContain("1.1 Intro.vtt");
     } finally {

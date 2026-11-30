@@ -7,20 +7,20 @@ import {
 } from "./track-plan.ts";
 import { sanitizeFilenameStem } from "../shared/filename.ts";
 
-test("should normalize duplicate lesson IDs while retaining only valid files", () => {
+test("should normalize duplicate topic IDs while retaining only valid files", () => {
   const plan = usableTrackTopics([
     {
       id: "1",
       url: "https://example/1",
       fileTitle: "One",
-      folderPath: ["Playlist"],
+      folderPath: ["Track"],
       navigationIndex: 0,
     },
     {
       id: "1",
       url: "https://example/duplicate",
       fileTitle: "Duplicate",
-      folderPath: ["Playlist"],
+      folderPath: ["Track"],
     },
     {
       id: "",
@@ -35,19 +35,19 @@ test("should normalize duplicate lesson IDs while retaining only valid files", (
   assert.equal(plan[0]?.navigationIndex, 0);
 });
 
-test("should normalize default titles and freeze folder paths without accepting duplicate or incomplete lessons", () => {
+test("should normalize default titles and freeze folder paths without accepting duplicate or incomplete topics", () => {
   const plan = usableTrackTopics([
     {
       id: "a",
       url: "https://example/a",
-      folderPath: ["Playlist", ""],
+      folderPath: ["Track", ""],
       fileTitle: "",
     },
-    { id: "b", url: "", folderPath: ["Playlist"], fileTitle: "Missing URL" },
+    { id: "b", url: "", folderPath: ["Track"], fileTitle: "Missing URL" },
     {
       id: "a",
       url: "https://example/a-again",
-      folderPath: ["Playlist"],
+      folderPath: ["Track"],
       fileTitle: "Duplicate",
     },
   ]);
@@ -57,7 +57,7 @@ test("should normalize default titles and freeze folder paths without accepting 
       id: "a",
       url: "https://example/a",
       fileTitle: "Topic",
-      folderPath: ["Playlist", "video"],
+      folderPath: ["Track", "video"],
     },
   ]);
 
@@ -65,7 +65,7 @@ test("should normalize default titles and freeze folder paths without accepting 
   assert.equal(Object.isFrozen(plan[0]?.folderPath), true);
 });
 
-test("should derive content-aligned course root folder prefixes instead of numeric prefixes", () => {
+test("should derive content-aligned track root folder prefixes instead of numeric prefixes", () => {
   assert.equal(
     trackRootFolderName("Construindo Aplicações RAG"),
     "(Track) Construindo Aplicações RAG",
@@ -117,7 +117,7 @@ test("should derive content-aligned course root folder prefixes instead of numer
   assert.equal(trackRootFolderName("   ", "not a url"), "(Track) Track");
 });
 
-test("should normalize raw and filename-sanitized lesson and section titles identically", () => {
+test("should normalize raw and filename-sanitized topic and section titles identically", () => {
   const rawTitles = [
     "Notas, recursos, exemplos",
     "Mapeamento Origem -> Destino",

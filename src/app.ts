@@ -6,10 +6,10 @@ import {
   formatBytes,
 } from "./download-display.ts";
 import {
-  parsePlaylist,
+  parseHlsManifest,
   type MediaSegment,
-  type MasterPlaylistAnalysis,
-  type MediaPlaylistAnalysis,
+  type MasterManifestAnalysis,
+  type MediaManifestAnalysis,
 } from "./hls-parser.ts";
 import { downloadControlState } from "../lib/downloads/download-control-state.ts";
 import {
@@ -144,7 +144,7 @@ interface TrackTopicDownload {
 interface TrackDownloadPlan {
   readonly title?: string;
   readonly sourceTabId?: number | null;
-  readonly items?: readonly TrackTopicDownload[];
+  readonly topics?: readonly TrackTopicDownload[];
   readonly completedTopicIndices?: readonly number[];
   readonly outputFormat?: OutputFormat;
   readonly trackQualityPreference?: string;
@@ -175,7 +175,7 @@ function requireElement<T extends HTMLElement>(selector: string): T {
   return element;
 }
 
-const playlistUrl = requireElement<HTMLInputElement>("#playlist-url");
+const manifestUrl = requireElement<HTMLInputElement>("#manifest-url");
 const qualitySelect = requireElement<HTMLSelectElement>("#quality");
 const filename = requireElement<HTMLInputElement>("#filename");
 const container = requireElement<HTMLSelectElement>("#container");
@@ -207,7 +207,7 @@ const saveDownloadSubfolderButton = requireElement<HTMLButtonElement>(
   "#save-download-subfolder",
 );
 
-const copyPlaylistButton = requireElement<HTMLButtonElement>("#copy-playlist");
+const copyManifestButton = requireElement<HTMLButtonElement>("#copy-manifest");
 
 function renderLucideIcons(): void {
   for (const placeholder of document.querySelectorAll("[data-icon]")) {
@@ -226,9 +226,9 @@ requireElement<HTMLElement>("#build-version").textContent =
   `v${chrome.runtime.getManifest().version}`;
 
 const appState: {
-  playlistAnalysis: MasterPlaylistAnalysis | null;
+  manifestAnalysis: MasterManifestAnalysis | null;
   controller: AbortController | null;
-  selectedQualityPlaylistUrl: string | null;
+  selectedQualityManifestUrl: string | null;
   selectedSubtitleTrack: KnownSubtitleTrack | null;
   sourcePageUrl: string;
   sourceTabId: number | null;
@@ -247,9 +247,9 @@ const appState: {
   activeOpfsJobDir: string | null;
   singleDownloadDocuments: TopicCompanionDocuments | null;
 } = {
-  playlistAnalysis: null,
+  manifestAnalysis: null,
   controller: null,
-  selectedQualityPlaylistUrl: null,
+  selectedQualityManifestUrl: null,
   selectedSubtitleTrack: null,
   sourcePageUrl: "",
   sourceTabId: null,
@@ -273,8 +273,9 @@ const runStateKey = "lastDownloadRun";
 
 function hasResumableTrackPlan(): boolean {
   return Boolean(
-    appState.activeTrackDownload?.items?.some(
-      (item) => !isTopicAlreadyCompleted(item, appState.trackCompletedIndices),
+    appState.activeTrackDownload?.topics?.some(
+      (topic) =>
+        !isTopicAlreadyCompleted(topic, appState.trackCompletedIndices),
     ),
   );
 }
@@ -295,7 +296,7 @@ function syncTrackPreferencesFromControls(): void {
   const segmentConcurrency = clampConcurrency(Number(concurrency.value));
 
   const selectedQuality =
-    appState.playlistAnalysis?.qualityOptions[Number(qualitySelect.value)];
+    appState.manifestAnalysis?.qualityOptions[Number(qualitySelect.value)];
 
   const preferredQualityLabel =
     selectedQuality?.label || active.preferredQualityLabel;
@@ -393,7 +394,7 @@ function persistRun(update: Partial<ActiveDownloadJob>): void {
 function setBusy(busy: boolean, downloadActive = false): void {
   const state = downloadControlState({
     busy,
-    hasPlaylist: Boolean(appState.playlistAnalysis),
+    hasManifest: Boolean(appState.manifestAnalysis),
     downloadActive,
     canResumeTrack: hasResumableTrackPlan(),
   });
@@ -463,8 +464,8 @@ function setFailure(title: string, error: unknown): void {
   setStatus(title, userError(error));
 }
 
-async function copyPlaylistUrl(): Promise<void> {
-  const value = playlistUrl.value.trim();
+async function copyManifestUrl(): Promise<void> {
+  const value = manifestUrl.value.trim();
 
   if (!value) return;
   await navigator.clipboard.writeText(value);
@@ -515,13 +516,13 @@ async function fetchText(url: string, signal: AbortSignal): Promise<string> {
       return sourceResponse.body;
     }
 
-    throw new Error(`Playlist request failed: HTTP ${sourceResponse.status}.`);
+    throw new Error(`Manifest request failed: HTTP ${sourceResponse.status}.`);
   }
 
   const response = await fetchDirectMedia(safeUrl, signal);
 
   if (!response.ok) {
-    throw new Error(`Playlist request failed: HTTP ${response.status}.`);
+    throw new Error(`Manifest request failed: HTTP ${response.status}.`);
   }
 
   return response.text();
@@ -573,10 +574,10 @@ async function fetchFromSourcePage(
 async function inspect(
   url: string,
   signal: AbortSignal,
-): Promise<MasterPlaylistAnalysis> {
-  const playlist = parsePlaylist(await fetchText(url, signal), url);
+): Promise<MasterManifestAnalysis> {
+  const manifest = parseHlsManifest(await fetchText(url, signal), url);
 
-  if (playlist.type === "master") return playlist;
+  if (manifest.type === "master") return manifest;
   const pathSegment = new URL(url).pathname.split("/").at(-2) || "";
   const qualityHeight = /^(\d{3,4})p$/i.exec(pathSegment);
 
@@ -636,7 +637,7 @@ async function createFfmpeg(signal: AbortSignal): Promise<FFmpeg> {
 }
 
 async function analyze(): Promise<void> {
-  const url = playlistUrl.value.trim();
+  const url = manifestUrl.value.trim();
 
   if (!url) throw new Error("Paste an M3U8 URL first.");
 
@@ -652,7 +653,7 @@ async function analyze(): Promise<void> {
   setBusy(true);
   progress.value = 0;
   progress.max = 1;
-  setStatus("Reading playlist…");
+  setStatus("Reading manifest…");
 
   try {
     applyQualityChoices(await inspect(url, controller.signal));
@@ -662,11 +663,11 @@ async function analyze(): Promise<void> {
   }
 }
 
-function applyQualityChoices(analysis: MasterPlaylistAnalysis): void {
-  appState.playlistAnalysis = analysis;
+function applyQualityChoices(analysis: MasterManifestAnalysis): void {
+  appState.manifestAnalysis = analysis;
   qualitySelect.replaceChildren();
 
-  appState.playlistAnalysis.qualityOptions.forEach((qualityOption, index) => {
+  appState.manifestAnalysis.qualityOptions.forEach((qualityOption, index) => {
     const option = document.createElement("option");
 
     option.value = String(index);
@@ -674,9 +675,9 @@ function applyQualityChoices(analysis: MasterPlaylistAnalysis): void {
     qualitySelect.append(option);
   });
 
-  const selectedIndex = appState.playlistAnalysis.qualityOptions.findIndex(
+  const selectedIndex = appState.manifestAnalysis.qualityOptions.findIndex(
     (qualityOption) =>
-      qualityOption.uri === appState.selectedQualityPlaylistUrl,
+      qualityOption.uri === appState.selectedQualityManifestUrl,
   );
 
   qualitySelect.value = String(selectedIndex < 0 ? 0 : selectedIndex);
@@ -684,13 +685,13 @@ function applyQualityChoices(analysis: MasterPlaylistAnalysis): void {
 
   setStatus(
     "Ready to download",
-    `${appState.playlistAnalysis.qualityOptions.length} quality option${appState.playlistAnalysis.qualityOptions.length === 1 ? "" : "s"} available.`,
+    `${appState.manifestAnalysis.qualityOptions.length} quality option${appState.manifestAnalysis.qualityOptions.length === 1 ? "" : "s"} available.`,
   );
 }
 
 function suppliedQualityChoices(
   qualityOptions: readonly VideoQualityOption[],
-): MasterPlaylistAnalysis {
+): MasterManifestAnalysis {
   return {
     type: "master",
     qualityOptions: qualityOptions.map(({ url, label, audioUri }) => ({
@@ -989,14 +990,14 @@ async function subtitleText(
     return repairDoubleEncodedUtf8(first);
   }
 
-  const playlist = parsePlaylist(first, safeTrackUrl);
+  const subtitleManifest = parseHlsManifest(first, safeTrackUrl);
 
-  if (playlist.type !== "media") {
-    throw new Error("Nested subtitle playlists are not supported.");
+  if (subtitleManifest.type !== "media") {
+    throw new Error("Nested subtitle manifests are not supported.");
   }
 
   const parts = await Promise.all(
-    playlist.segments.map(async (segment) => {
+    subtitleManifest.segments.map(async (segment) => {
       const safeSegmentUrl = safeMediaUrl(segment.uri);
 
       if (!safeSegmentUrl) throw new Error("Unsafe subtitle segment URL.");
@@ -1082,9 +1083,9 @@ interface OpfsWorkspace {
 }
 
 interface RemuxJobOptions {
-  readonly media: MediaPlaylistAnalysis;
-  readonly audioMedia?: MediaPlaylistAnalysis | null;
-  readonly mediaPlaylistUrl: string;
+  readonly media: MediaManifestAnalysis;
+  readonly audioMedia?: MediaManifestAnalysis | null;
+  readonly mediaManifestUrl: string;
   readonly parallel: number;
   readonly outputFormat: OutputFormat;
   readonly outputFilename: string;
@@ -1413,7 +1414,7 @@ async function writeGroupChunksToOpfs(
 }
 
 async function fetchOrderedSegmentGroups(
-  media: MediaPlaylistAnalysis,
+  media: MediaManifestAnalysis,
   parallel: number,
   signal: AbortSignal,
   onGroup: (
@@ -1475,7 +1476,7 @@ async function fetchOrderedSegmentGroups(
 
 async function writeSegmentsToOpfs(
   directory: FileSystemDirectoryHandle,
-  media: MediaPlaylistAnalysis,
+  media: MediaManifestAnalysis,
   parallel: number,
   signal: AbortSignal,
 ): Promise<string[]> {
@@ -1600,7 +1601,7 @@ function attachFfmpegProgressStatus(
 }
 
 async function streamOrderedSegmentsWithDiscontinuities(
-  media: MediaPlaylistAnalysis,
+  media: MediaManifestAnalysis,
   parallel: number,
   signal: AbortSignal,
   trackProgress: boolean,
@@ -1634,7 +1635,7 @@ async function streamOrderedSegmentsWithDiscontinuities(
 async function writeMediaStreamToOpfs(
   directory: FileSystemDirectoryHandle,
   prefix: string,
-  media: MediaPlaylistAnalysis,
+  media: MediaManifestAnalysis,
   parallel: number,
   signal: AbortSignal,
   trackProgress: boolean,
@@ -1698,7 +1699,7 @@ async function writeMediaStreamToOpfs(
 async function writeMediaStreamToMemfs(
   ffmpeg: FFmpeg,
   prefix: string,
-  media: MediaPlaylistAnalysis,
+  media: MediaManifestAnalysis,
   parallel: number,
   signal: AbortSignal,
   trackProgress: boolean,
@@ -2129,7 +2130,7 @@ async function remuxWithMemfsFallback(
 
 async function remuxSegmentsAndSave(options: RemuxJobOptions): Promise<number> {
   const resumeJobDir = canonicalResumeStreamKey(
-    options.mediaPlaylistUrl,
+    options.mediaManifestUrl,
     options.media.segments.length,
   );
 
@@ -2197,14 +2198,14 @@ async function finalizePostDownloadSubtitle({
 }
 
 async function startDownload(): Promise<"completed" | "cancelled"> {
-  if (!appState.playlistAnalysis) {
+  if (!appState.manifestAnalysis) {
     throw new Error("Analyze the manifest first.");
   }
 
-  const sourceUrl = playlistUrl.value.trim();
+  const sourceUrl = manifestUrl.value.trim();
 
   const selected =
-    appState.playlistAnalysis.qualityOptions[Number(qualitySelect.value)];
+    appState.manifestAnalysis.qualityOptions[Number(qualitySelect.value)];
 
   const outputFormat = outputFormatOrDefault(container.value);
   const outputFilename = mediaFilename(filename.value, outputFormat);
@@ -2232,7 +2233,7 @@ async function startDownload(): Promise<"completed" | "cancelled"> {
 
         const selectedMediaUrl = selected.uri || sourceUrl;
 
-        const media = parsePlaylist(
+        const media = parseHlsManifest(
           await fetchText(selectedMediaUrl, controller.signal),
           selectedMediaUrl,
         );
@@ -2242,11 +2243,11 @@ async function startDownload(): Promise<"completed" | "cancelled"> {
         }
 
         if (!media.complete) {
-          throw new Error("Live or unfinished playlists are not supported.");
+          throw new Error("Live or unfinished manifests are not supported.");
         }
 
         const audioMedia = selected.audioUri
-          ? parsePlaylist(
+          ? parseHlsManifest(
               await fetchText(selected.audioUri, controller.signal),
               selected.audioUri,
             )
@@ -2271,7 +2272,7 @@ async function startDownload(): Promise<"completed" | "cancelled"> {
         const outputBytes = await remuxSegmentsAndSave({
           media,
           audioMedia: audioMedia?.type === "media" ? audioMedia : null,
-          mediaPlaylistUrl: selectedMediaUrl,
+          mediaManifestUrl: selectedMediaUrl,
           parallel: clampConcurrency(Number(concurrency.value)),
           outputFormat,
           outputFilename,
@@ -2340,7 +2341,7 @@ async function startDownload(): Promise<"completed" | "cancelled"> {
   );
 }
 
-/** Chooses the HLS manifest for one requested video quality in a playlist item. */
+/** Chooses the HLS manifest for one requested video quality in a track topic. */
 function preferredTopicQuality(
   item: TrackTopicDownload,
   preference: string,
@@ -2374,7 +2375,7 @@ function preferredTopicQuality(
   );
 }
 
-/** Applies the playlist-wide settings to one item before downloading it. */
+/** Applies the track-wide settings to one topic before downloading it. */
 async function prepareTrackTopic(
   item: TrackTopicDownload,
   trackDownload: TrackDownloadPlan,
@@ -2400,10 +2401,10 @@ async function prepareTrackTopic(
   const keepManualSelection =
     Boolean(topicSourceUrl) &&
     appState.userSelectedQualityForUrl === topicSourceUrl &&
-    Boolean(appState.selectedQualityPlaylistUrl) &&
+    Boolean(appState.selectedQualityManifestUrl) &&
     Boolean(
       item.qualityOptions?.some(
-        (option) => option.url === appState.selectedQualityPlaylistUrl,
+        (option) => option.url === appState.selectedQualityManifestUrl,
       ),
     );
 
@@ -2420,7 +2421,7 @@ async function prepareTrackTopic(
       trackDownload.trackQualityPreference,
     );
 
-    appState.selectedQualityPlaylistUrl = qualityOption?.url || topicSourceUrl;
+    appState.selectedQualityManifestUrl = qualityOption?.url || topicSourceUrl;
     appState.userSelectedQualityForUrl = "";
   }
 
@@ -2443,7 +2444,7 @@ async function prepareTrackTopic(
   );
 
   filename.value = mediaFilename(item.title || "video", outputFormat);
-  playlistUrl.value = item.url || "";
+  manifestUrl.value = item.url || "";
   subtitleNote.hidden = !appState.selectedSubtitleTrack;
 
   subtitleNote.textContent = appState.selectedSubtitleTrack
@@ -2455,7 +2456,7 @@ async function prepareTrackTopic(
   await chrome.runtime
     .sendMessage({
       type: "authorize-download-media",
-      url: appState.selectedQualityPlaylistUrl || item.url || "",
+      url: appState.selectedQualityManifestUrl || item.url || "",
       sourceUrl: appState.sourcePageUrl,
     })
     .catch(() => {});
@@ -2514,7 +2515,7 @@ type TrackTopicAttempt =
       readonly message: string;
     };
 
-/** Context required to process one ordered item in a playlist queue. */
+/** Context required to process one ordered topic in a track queue. */
 interface TrackQueueTopicContext {
   readonly index: number;
   readonly item: TrackTopicDownload;
@@ -3859,7 +3860,7 @@ async function downloadDirectTrackVideo(
   videoTitle.textContent = topicTitle;
   sourceHost.textContent = "Direct video";
   filename.value = savedFilename;
-  playlistUrl.value = safeUrl;
+  manifestUrl.value = safeUrl;
   subtitleNote.hidden = !track;
 
   subtitleNote.textContent = track
@@ -4382,9 +4383,9 @@ async function runTrackDownloads(
 ): Promise<void> {
   const initialPlan = appState.activeTrackDownload ?? trackDownload;
   const mode = trackDownloadModeOrDefault(initialPlan.trackDownloadMode);
-  const items = initialPlan.items || [];
+  const topics = initialPlan.topics || [];
 
-  if (!items.length) {
+  if (!topics.length) {
     throw new Error(emptyTrackErrorMessage(mode));
   }
 
@@ -4410,13 +4411,13 @@ async function runTrackDownloads(
 
   try {
     await withDownloadTabKeepAlive(async () => {
-      for (const [index, item] of items.entries()) {
+      for (const [index, item] of topics.entries()) {
         if (appState.trackDownloadCancelled) break;
 
         const shouldContinue = await processTrackQueueTopic({
           index,
           item,
-          totalTopics: items.length,
+          totalTopics: topics.length,
           initialPlan,
           queueState,
           runStats,
@@ -4442,7 +4443,7 @@ async function runTrackDownloads(
   }
 
   finalizeTrackQueueStatus(
-    items.length,
+    topics.length,
     failures,
     queueState.haltedKind,
     mode,
@@ -4451,7 +4452,7 @@ async function runTrackDownloads(
 }
 
 analyzeButton.addEventListener("click", () => {
-  analyze().catch((error) => setFailure("Could not analyze playlist", error));
+  analyze().catch((error) => setFailure("Could not analyze manifest", error));
 });
 
 downloadButton.addEventListener("click", () => {
@@ -4483,14 +4484,14 @@ saveDownloadSubfolderButton.addEventListener("click", () => {
   );
 });
 
-copyPlaylistButton.addEventListener("click", () => {
-  copyPlaylistUrl().catch((error) =>
+copyManifestButton.addEventListener("click", () => {
+  copyManifestUrl().catch((error) =>
     setFailure("Could not copy manifest link", error),
   );
 });
 
-playlistUrl.addEventListener("input", () => {
-  appState.playlistAnalysis = null;
+manifestUrl.addEventListener("input", () => {
+  appState.manifestAnalysis = null;
   appState.activeTrackDownload = null;
   appState.trackCompletedIndices = new Set<number>();
   appState.userSelectedQualityForUrl = "";
@@ -4522,11 +4523,11 @@ container.addEventListener("change", () => {
 
 qualitySelect.addEventListener("change", () => {
   const selected =
-    appState.playlistAnalysis?.qualityOptions[Number(qualitySelect.value)];
+    appState.manifestAnalysis?.qualityOptions[Number(qualitySelect.value)];
 
   if (selected) {
-    appState.selectedQualityPlaylistUrl = selected.uri;
-    appState.userSelectedQualityForUrl = playlistUrl.value.trim();
+    appState.selectedQualityManifestUrl = selected.uri;
+    appState.userSelectedQualityForUrl = manifestUrl.value.trim();
     chrome.storage.local.set({ preferredQualityLabel: selected.label });
     syncTrackPreferencesFromControls();
   }
@@ -4580,7 +4581,7 @@ if (downloadRequestId) {
         if (!handoffDownload?.url) return;
         await Promise.all([preferencesReady, downloadSubfolderReady]);
 
-        appState.selectedQualityPlaylistUrl =
+        appState.selectedQualityManifestUrl =
           handoffDownload.selectedQualityUrl || null;
 
         appState.selectedSubtitleTrack = handoffDownload.subtitle || null;
@@ -4605,7 +4606,7 @@ if (downloadRequestId) {
           subtitleNote.textContent = `${appState.selectedSubtitleTrack.language || "Subtitle"} is selected.`;
         }
 
-        playlistUrl.value = handoffDownload.url;
+        manifestUrl.value = handoffDownload.url;
 
         try {
           if (handoffDownload.qualityOptions?.length) {
@@ -4623,7 +4624,7 @@ if (downloadRequestId) {
           setFailure(
             autoStart
               ? "Download could not start"
-              : "Could not analyze detected playlist",
+              : "Could not analyze detected manifest",
             error,
           );
         }
@@ -4635,7 +4636,7 @@ if (trackDownloadId) {
   chrome.runtime
     .sendMessage({ type: "take-track-download", trackDownloadId })
     .then(async ({ trackDownload }: { trackDownload?: TrackDownloadPlan }) => {
-      if (!trackDownload?.items?.length) {
+      if (!trackDownload?.topics?.length) {
         setStatus(
           "Track download unavailable",
           "Start a new track scan from the track page.",
@@ -4661,8 +4662,8 @@ if (trackDownloadId) {
 
       trackDownloadNote.textContent =
         mode === "documents"
-          ? `${trackDownload.items.length} topics queued for documents download. Folder names follow the track outline.`
-          : `${trackDownload.items.length} video topics are queued. Folder names follow the track outline.`;
+          ? `${trackDownload.topics.length} topics queued for documents download. Folder names follow the track outline.`
+          : `${trackDownload.topics.length} video topics are queued. Folder names follow the track outline.`;
 
       await runTrackDownloads(trackDownload);
     })

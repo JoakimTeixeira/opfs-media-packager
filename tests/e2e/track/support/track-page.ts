@@ -10,10 +10,10 @@ export interface TrackOutlineTopic {
 
 export interface TrackOutlinePayload {
   readonly title: string;
-  readonly items: readonly TrackOutlineTopic[];
+  readonly topics: readonly TrackOutlineTopic[];
 }
 
-export interface RecordedCourseMessage {
+export interface RecordedTrackMessage {
   readonly type?: string;
   readonly probeId?: string;
   readonly outline?: TrackOutlinePayload;

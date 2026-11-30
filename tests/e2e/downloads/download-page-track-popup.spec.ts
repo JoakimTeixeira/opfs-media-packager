@@ -32,7 +32,7 @@ test("should keep a dense course popup clear, deduplicated, and operable", async
         await chrome.storage.session.set({
           [`track-outline:${currentTabId}`]: {
             title: "Sample Track Dev",
-            items: [
+            topics: [
               {
                 fileTitle: "1.1 Fundamentals",
                 folderPath: ["1. Sample Track Dev", "1. Fundamentals"],

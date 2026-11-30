@@ -1,7 +1,7 @@
 import { isApiTrackPage } from "../track/track-adapters.ts";
 import type { VideoQualityOption } from "./hls-master.ts";
 
-function isNumericQualityPlaylist(url: string): boolean {
+function isNumericQualityManifest(url: string): boolean {
   try {
     return /\/(?:\d{3,4}p\/[^/]+|master)\.m3u8?$/i.test(new URL(url).pathname);
   } catch {
@@ -20,13 +20,13 @@ function numericQualityMasterUrl(url: string): string {
   return parsed.href;
 }
 
-export function masterUrlForDetectedPlaylist(url: string): string | null {
-  return isNumericQualityPlaylist(url) ? numericQualityMasterUrl(url) : null;
+export function masterUrlForDetectedManifest(url: string): string | null {
+  return isNumericQualityManifest(url) ? numericQualityMasterUrl(url) : null;
 }
 
 /**
- * Some playlist players authorize an adjacent quality manifest only when the
- * complete item URL is sent as the referrer. Other media uses Chrome's
+ * Some track players authorize an adjacent quality manifest only when the
+ * complete topic URL is sent as the referrer. Other media uses Chrome's
  * restrictive cross-origin referrer policy.
  */
 export function mediaReferrerPolicy(
@@ -37,7 +37,7 @@ export function mediaReferrerPolicy(
     const media = new URL(mediaUrl);
     const source = new URL(sourceUrl);
 
-    if (isNumericQualityPlaylist(media.href) && isApiTrackPage(source.href)) {
+    if (isNumericQualityManifest(media.href) && isApiTrackPage(source.href)) {
       return "unsafe-url";
     }
   } catch {
@@ -48,7 +48,7 @@ export function mediaReferrerPolicy(
 }
 
 /**
- * Lists numeric quality playlist addresses. The caller checks each address
+ * Lists numeric quality manifest addresses. The caller checks each address
  * and keeps the qualities available to the signed-in browser session.
  */
 export function numericQualityOptions(

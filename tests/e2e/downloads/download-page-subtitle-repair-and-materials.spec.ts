@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test, expect } from "../support/extension.ts";
 import {
   generateTinyTsSegment,
-  runMaterialsOnlyCourseFromCoursePage,
+  runMaterialsOnlyTrackFromTrackPage,
 } from "./support/download-actions.ts";
 import { TINY_PNG_BYTES } from "./__fixtures__/download-data.ts";
 import { startMaterialsE2eServer } from "./__mocks__/materials-server.ts";
@@ -96,7 +96,7 @@ test("should repair double-encoded Portuguese VTT subtitles (preserving CRLF) an
               currentTopicIndex: null,
               sourceTabId: null,
               startedAt: Date.now(),
-              items: [
+              topics: [
                 {
                   id: "101",
                   url: "https://training.example/c/workshop/sections/1/lessons/101",
@@ -239,7 +239,7 @@ test("should repair double-encoded Portuguese VTT subtitles (preserving CRLF) an
         { diagramUrl: excalidrawUrl, id: scanId, origin: baseUrl },
       );
 
-      const openedUrls = await runMaterialsOnlyCourseFromCoursePage(
+      const openedUrls = await runMaterialsOnlyTrackFromTrackPage(
         context,
         extensionId,
         scanId,

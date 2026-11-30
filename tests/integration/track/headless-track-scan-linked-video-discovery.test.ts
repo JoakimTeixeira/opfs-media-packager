@@ -1,11 +1,11 @@
 import { test, assert } from "vitest";
 import {
-  COURSE_ORIGIN,
+  TRACK_ORIGIN,
   stringField,
   EXT_ID,
-  type ApiLesson,
+  type ApiTopic,
   type RuntimeResponse,
-  probeLessons,
+  probeTopics,
 } from "./__mocks__/headless-track-scan-types.ts";
 import {
   harness,
@@ -16,27 +16,27 @@ import {
 test("Tier 1.5 discovers linked video via find-linked-video-in-page when Tier 1 provides no pre-known link and rejects forged hidden-probe-frame-ready senders", async () => {
   harness.reset();
   const sourceTabId = 45;
-  const playlistUrl = `${COURSE_ORIGIN}/c/ai/sections/1/lessons/10`;
-  const discoveredLinkedUrl = `${COURSE_ORIGIN}/c/posts/discovered-workshop`;
+  const manifestUrl = `${TRACK_ORIGIN}/c/ai/sections/1/lessons/10`;
+  const discoveredLinkedUrl = `${TRACK_ORIGIN}/c/posts/discovered-workshop`;
 
-  const lessons: readonly ApiLesson[] = [
+  const lessons: readonly ApiTopic[] = [
     {
       id: "btn-0",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.1 Regular Lesson",
       folderPath: ["Playlist", "Module 1"],
       navigationIndex: 0,
     },
     {
       id: "btn-1",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.2 Link-Only Lesson",
       folderPath: ["Playlist", "Module 1"],
       navigationIndex: 1,
     },
     {
       id: "btn-2",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.3 Final Lesson",
       folderPath: ["Playlist", "Module 1"],
       navigationIndex: 2,
@@ -45,7 +45,7 @@ test("Tier 1.5 discovers linked video via find-linked-video-in-page when Tier 1 
 
   harness.tabs.set(sourceTabId, {
     id: sourceTabId,
-    url: playlistUrl,
+    url: manifestUrl,
     title: "Playlist",
   });
 
@@ -82,7 +82,7 @@ test("Tier 1.5 discovers linked video via find-linked-video-in-page when Tier 1 
           {
             type: "track-topics-probe-done",
             requestId: stringField(message, "requestId"),
-            unresolvedIndices: probeLessons(message).map(
+            unresolvedIndices: probeTopics(message).map(
               (probeItem) => probeItem.topicIndex,
             ),
             unresolvedLinks: {},
@@ -91,7 +91,7 @@ test("Tier 1.5 discovers linked video via find-linked-video-in-page when Tier 1 
             id: EXT_ID,
             tab: { id: tabId },
             frameId: options.frameId ?? 0,
-            url: playlistUrl,
+            url: manifestUrl,
           },
         );
       });
@@ -204,7 +204,7 @@ test("Tier 1.5 discovers linked video via find-linked-video-in-page when Tier 1 
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Dynamic Linked Course", items: lessons },
+      outline: { title: "Dynamic Linked Course", topics: lessons },
     },
     extSender,
   );

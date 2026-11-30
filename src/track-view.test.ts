@@ -16,9 +16,9 @@ import {
 
 const video: DiscoveredTopic = {
   topicIndex: 0,
-  title: "First lesson",
+  title: "First topic",
   url: "https://media.example/first.m3u8",
-  folderPath: ["Course"],
+  folderPath: ["Track"],
   qualityOptions: [],
   subtitles: [
     {
@@ -31,20 +31,20 @@ const video: DiscoveredTopic = {
 
 const empty: DiscoveredTopic = {
   topicIndex: 1,
-  title: "Unavailable lesson",
+  title: "Unavailable topic",
   folderPath: [],
   qualityOptions: [],
 };
 
 const scan: TrackScan = {
-  title: "Course",
+  title: "Track",
   nextTopicIndex: 2,
-  items: { length: 2 },
+  topics: { length: 2 },
   status: "ready",
   discovered: [video, empty],
 };
 
-test("should select eligible lessons while respecting unchecked items", () => {
+test("should select eligible topics while respecting unchecked topics", () => {
   expect(hasTopicVideo(video)).toBe(true);
   expect(hasTopicVideo(empty)).toBe(false);
   expect(isTopicSelectable(video, "videos")).toBe(true);

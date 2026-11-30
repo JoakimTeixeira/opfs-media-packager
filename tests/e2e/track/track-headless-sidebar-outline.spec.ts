@@ -1,6 +1,6 @@
 import { test, expect } from "../support/extension.ts";
 import {
-  type RecordedCourseMessage,
+  type RecordedTrackMessage,
   type MockChromeWindow,
   contentScript,
 } from "./support/track-page.ts";
@@ -11,11 +11,11 @@ test("should extract all 21 sidebar-button lessons with true section folders and
   const page = await sharedBrowser.newPage();
 
   try {
-    const sentMessages: RecordedCourseMessage[] = [];
+    const sentMessages: RecordedTrackMessage[] = [];
 
     await page.exposeFunction(
       "__recordMessage",
-      (recordedMessage: RecordedCourseMessage) =>
+      (recordedMessage: RecordedTrackMessage) =>
         sentMessages.push(recordedMessage),
     );
 
@@ -80,7 +80,7 @@ test("should extract all 21 sidebar-button lessons with true section folders and
           [...sentMessages]
             .reverse()
             .find((recorded) => recorded?.type === "track-outline")?.outline
-            ?.items?.length ?? 0,
+            ?.topics?.length ?? 0,
         { timeout: 3000 },
       )
       .toBe(21);
@@ -95,13 +95,13 @@ test("should extract all 21 sidebar-button lessons with true section folders and
     if (!outline) throw new Error("Expected course-outline message");
     expect(outline.title).toBe("Engenharia Moderna");
 
-    expect(outline.items[0].folderPath[0]).toBe("(Track) Engenharia Moderna");
+    expect(outline.topics[0].folderPath[0]).toBe("(Track) Engenharia Moderna");
 
-    expect(outline.items[0].folderPath).toContain("1. Fundamentos");
-    expect(outline.items[7].folderPath).toContain("2. Arquitetura");
-    expect(outline.items[14].folderPath).toContain("3. Prática");
+    expect(outline.topics[0].folderPath).toContain("1. Fundamentos");
+    expect(outline.topics[7].folderPath).toContain("2. Arquitetura");
+    expect(outline.topics[14].folderPath).toContain("3. Prática");
 
-    for (const lesson of outline.items) {
+    for (const lesson of outline.topics) {
       expect(lesson.folderPath.join(" / ")).not.toContain("Aula bloqueada");
     }
   } finally {

@@ -158,12 +158,12 @@ export async function generateTinyFmp4Streams(page: Page): Promise<{
   };
 }
 
-export async function runMaterialsOnlyCourseFromCoursePage(
+export async function runMaterialsOnlyTrackFromTrackPage(
   context: Page["context"] extends () => infer C ? C : never,
   extensionId: string,
   scanId: string,
 ): Promise<readonly string[]> {
-  const coursePage = await context.newPage();
+  const trackPage = await context.newPage();
   const openedUrls: string[] = [];
 
   const recordOpenedPage = (page: Page): void => {
@@ -177,39 +177,39 @@ export async function runMaterialsOnlyCourseFromCoursePage(
   context.on("page", recordOpenedPage);
 
   try {
-    await coursePage.goto(
+    await trackPage.goto(
       `chrome-extension://${extensionId}/src/track.html?scan=${scanId}`,
     );
 
-    await expect(coursePage.locator("#track-download-mode")).toHaveValue("all");
+    await expect(trackPage.locator("#track-download-mode")).toHaveValue("all");
 
-    await expect(coursePage.locator("#selection-count")).toHaveText(
+    await expect(trackPage.locator("#selection-count")).toHaveText(
       "2 of 2 topics selected",
     );
 
-    await expect(coursePage.locator("#download-all")).toBeEnabled();
+    await expect(trackPage.locator("#download-all")).toBeEnabled();
 
-    await expect(coursePage.locator("#download-all")).toHaveText(
+    await expect(trackPage.locator("#download-all")).toHaveText(
       "Download all 2 topics",
     );
 
-    await expect(coursePage.locator(".topic-select").first()).toBeChecked();
+    await expect(trackPage.locator(".topic-select").first()).toBeChecked();
 
-    await coursePage.selectOption("#track-download-mode", "documents");
-    await expect(coursePage.locator("#format")).toBeDisabled();
-    await expect(coursePage.locator("#download-all")).toBeEnabled();
+    await trackPage.selectOption("#track-download-mode", "documents");
+    await expect(trackPage.locator("#format")).toBeDisabled();
+    await expect(trackPage.locator("#download-all")).toBeEnabled();
 
-    await coursePage.selectOption("#track-download-mode", "all");
-    await expect(coursePage.locator("#format")).toBeEnabled();
-    await expect(coursePage.locator("#download-all")).toBeEnabled();
+    await trackPage.selectOption("#track-download-mode", "all");
+    await expect(trackPage.locator("#format")).toBeEnabled();
+    await expect(trackPage.locator("#download-all")).toBeEnabled();
 
-    await expect(coursePage.locator(".topic-meta").first()).toContainText(
+    await expect(trackPage.locator(".topic-meta").first()).toContainText(
       "MD · 1 PDF · 1 image · 1 diagram · 1 slides",
     );
 
     const queuePagePromise = context.waitForEvent("page");
 
-    await coursePage.click("#download-all");
+    await trackPage.click("#download-all");
     const queuePage = await queuePagePromise;
 
     try {
@@ -232,6 +232,6 @@ export async function runMaterialsOnlyCourseFromCoursePage(
     }
   } finally {
     context.off("page", recordOpenedPage);
-    await coursePage.close().catch(() => {});
+    await trackPage.close().catch(() => {});
   }
 }

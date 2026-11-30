@@ -3,11 +3,11 @@ import {
   type MessageSender,
   EXT_ID,
   stringField,
-  probeLessons,
+  probeTopics,
 } from "./__mocks__/headless-track-scan-types.ts";
 import {
   harness,
-  makeApiLessons,
+  makeApiTopics,
   extSender,
   waitForScanReady,
 } from "./__mocks__/headless-track-scan-setup.ts";
@@ -15,7 +15,7 @@ import {
 test("Tier 1.5 invisible same-origin iframe captures nested player iframe via parentFrameId without polluting main tab, then escalates remaining 34 lessons", async () => {
   harness.reset();
   const sourceTabId = 12;
-  const lessons = makeApiLessons(35);
+  const lessons = makeApiTopics(35);
 
   harness.tabs.set(sourceTabId, {
     id: sourceTabId,
@@ -41,7 +41,7 @@ test("Tier 1.5 invisible same-origin iframe captures nested player iframe via pa
           {
             type: "track-topics-probe-done",
             requestId: stringField(message, "requestId"),
-            unresolvedIndices: probeLessons(message).map(
+            unresolvedIndices: probeTopics(message).map(
               (probeItem) => probeItem.topicIndex,
             ),
             unresolvedLinks: {},
@@ -96,7 +96,7 @@ test("Tier 1.5 invisible same-origin iframe captures nested player iframe via pa
 
         const requestId = stringField(message, "requestId");
 
-        for (const item of probeLessons(message)) {
+        for (const item of probeTopics(message)) {
           await harness.sendRuntimeMessage(
             {
               type: "track-topic-probed",
@@ -138,7 +138,7 @@ test("Tier 1.5 invisible same-origin iframe captures nested player iframe via pa
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Tier 1.5 Escalation Course", items: lessons },
+      outline: { title: "Tier 1.5 Escalation Course", topics: lessons },
     },
     extSender,
   );

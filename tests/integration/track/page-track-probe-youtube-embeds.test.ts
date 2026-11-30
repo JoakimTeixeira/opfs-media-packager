@@ -255,7 +255,7 @@ test("resolves YouTube embed lessons in Tier 1, preserves partial materials acro
   );
 
   assert.ok(
-    result.partialLessons
+    result.partialTopics
       .get(1)
       ?.documents?.markdown.includes(
         "**Vídeo:** [Sample Workshop Session](https://www.youtube.com/watch?v=vid11111111)",
@@ -268,7 +268,7 @@ test("resolves YouTube embed lessons in Tier 1, preserves partial materials acro
     "https://training.example/c/notes/pattern-notes",
   ]);
 
-  const multiPartial = result.partialLessons.get(2)?.documents;
+  const multiPartial = result.partialTopics.get(2)?.documents;
 
   assert.ok(multiPartial);
   assert.strictEqual(multiPartial.images.length, 3);

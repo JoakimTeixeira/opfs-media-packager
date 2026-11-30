@@ -3,11 +3,11 @@ import {
   type MessageSender,
   EXT_ID,
   stringField,
-  probeLessons,
+  probeTopics,
 } from "./__mocks__/headless-track-scan-types.ts";
 import {
   harness,
-  makeApiLessons,
+  makeApiTopics,
   extSender,
   waitForScanReady,
 } from "./__mocks__/headless-track-scan-setup.ts";
@@ -15,7 +15,7 @@ import {
 test("Tier 1 headless scan resolves all 35 lessons with 0 tabs/windows, retries CORS omit for subtitles, and maps generic Subtitle to language", async () => {
   harness.reset();
   const sourceTabId = 10;
-  const lessons = makeApiLessons(35);
+  const lessons = makeApiTopics(35);
 
   harness.tabs.set(sourceTabId, {
     id: sourceTabId,
@@ -58,7 +58,7 @@ test("Tier 1 headless scan resolves all 35 lessons with 0 tabs/windows, retries 
 
         const requestId = stringField(message, "requestId");
 
-        for (const item of probeLessons(message)) {
+        for (const item of probeTopics(message)) {
           await harness.sendRuntimeMessage(
             {
               type: "track-topic-probed",
@@ -101,7 +101,7 @@ test("Tier 1 headless scan resolves all 35 lessons with 0 tabs/windows, retries 
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "35 Lesson Course", items: lessons },
+      outline: { title: "35 Lesson Course", topics: lessons },
     },
     extSender,
   );

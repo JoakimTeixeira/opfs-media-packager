@@ -1,18 +1,18 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { playlistMediaAuthorizationRule } from "./media-authorization.ts";
+import { manifestMediaAuthorizationRule } from "./media-authorization.ts";
 
 const extensionId = "abcdefghijklmnopqrstuvwxzyabcdef";
-const lessonUrl = "https://training.example/courses/course/lessons/1?chapter=1";
+const topicUrl = "https://training.example/courses/track/lessons/1?chapter=1";
 
-test("should authorize only the selected course media asset for extension fetches", () => {
-  const rule = playlistMediaAuthorizationRule(
+test("should authorize only the selected track media asset for extension fetches", () => {
+  const rule = manifestMediaAuthorizationRule(
     "https://media.example.net/asset/720p/video.m3u8",
-    lessonUrl,
+    topicUrl,
     extensionId,
   );
 
-  assert.equal(rule?.action.requestHeaders[0]?.value, lessonUrl);
+  assert.equal(rule?.action.requestHeaders[0]?.value, topicUrl);
   assert.equal(rule?.condition.urlFilter, "||media.example.net/asset/*");
 
   assert.deepEqual(rule, {
@@ -24,7 +24,7 @@ test("should authorize only the selected course media asset for extension fetche
         {
           header: "referer",
           operation: "set",
-          value: lessonUrl,
+          value: topicUrl,
         },
         {
           header: "origin",
@@ -41,9 +41,9 @@ test("should authorize only the selected course media asset for extension fetche
 });
 
 test("should freeze the returned authorization rule", () => {
-  const rule = playlistMediaAuthorizationRule(
+  const rule = manifestMediaAuthorizationRule(
     "https://media.example.net/asset/720p/video.m3u8",
-    lessonUrl,
+    topicUrl,
     extensionId,
   );
 
@@ -51,17 +51,17 @@ test("should freeze the returned authorization rule", () => {
   assert.equal(Object.isFrozen(rule?.action.requestHeaders), true);
 });
 
-test("should authorize master and playlist files only inside their exact asset directory", () => {
+test("should authorize master and playlist manifest files only inside their exact asset directory", () => {
   for (const filename of ["master.m3u8", "playlist.m3u8"]) {
-    const rule = playlistMediaAuthorizationRule(
-      `https://media.example.net/assets/course/${filename}`,
-      lessonUrl,
+    const rule = manifestMediaAuthorizationRule(
+      `https://media.example.net/assets/track/${filename}`,
+      topicUrl,
       extensionId,
     );
 
     assert.equal(
       rule?.condition.urlFilter,
-      "||media.example.net/assets/course/*",
+      "||media.example.net/assets/track/*",
     );
   }
 });
@@ -69,9 +69,9 @@ test("should authorize master and playlist files only inside their exact asset d
 test("should accept only canonical rendition directory heights", () => {
   for (const height of ["100p", "720p", "9999p"]) {
     assert.ok(
-      playlistMediaAuthorizationRule(
+      manifestMediaAuthorizationRule(
         `https://media.example.net/asset/${height}/video.m3u8`,
-        lessonUrl,
+        topicUrl,
         extensionId,
       ),
     );
@@ -79,9 +79,9 @@ test("should accept only canonical rendition directory heights", () => {
 
   for (const height of ["99p", "10000p", "0720p", "720P", "none"]) {
     assert.equal(
-      playlistMediaAuthorizationRule(
+      manifestMediaAuthorizationRule(
         `https://media.example.net/asset/${height}/video.m3u8`,
-        lessonUrl,
+        topicUrl,
         extensionId,
       ),
       null,
@@ -89,17 +89,17 @@ test("should accept only canonical rendition directory heights", () => {
   }
 });
 
-test("should authorize sidebar course routes with signed-token HLS paths", () => {
-  const sidebarLessonUrl =
-    "https://training.example/c/sample-course/sections/101/lessons/1001";
+test("should authorize sidebar track routes with signed-token HLS paths", () => {
+  const sidebarTopicUrl =
+    "https://training.example/c/sample-track/sections/101/lessons/1001";
 
-  const rule = playlistMediaAuthorizationRule(
+  const rule = manifestMediaAuthorizationRule(
     "https://cdn.example.net/token_abc/11111111-1111-4111-8111-111111111111/hls/playlist.m3u8",
-    sidebarLessonUrl,
+    sidebarTopicUrl,
     extensionId,
   );
 
-  assert.equal(rule?.action.requestHeaders[0]?.value, sidebarLessonUrl);
+  assert.equal(rule?.action.requestHeaders[0]?.value, sidebarTopicUrl);
 
   assert.equal(
     rule?.action.requestHeaders[1]?.value,
@@ -114,79 +114,79 @@ test("should authorize sidebar course routes with signed-token HLS paths", () =>
 
 test("should refuse malformed or non-HLS authorization rules", () => {
   assert.equal(
-    playlistMediaAuthorizationRule(
+    manifestMediaAuthorizationRule(
       "https://media.example.net/asset/720p/video.ts",
-      lessonUrl,
+      topicUrl,
       extensionId,
     ),
     null,
   );
 
   assert.equal(
-    playlistMediaAuthorizationRule(
+    manifestMediaAuthorizationRule(
       "https://media.example.net/asset/unrecognized/video.m3u8",
-      lessonUrl,
+      topicUrl,
       extensionId,
     ),
     null,
   );
 
   assert.equal(
-    playlistMediaAuthorizationRule(
+    manifestMediaAuthorizationRule(
       "https://media.example.net/asset/720p/video.m3u8/extra",
-      lessonUrl,
+      topicUrl,
       extensionId,
     ),
     null,
   );
 
   assert.equal(
-    playlistMediaAuthorizationRule(
+    manifestMediaAuthorizationRule(
       "https://media.example.net/",
-      lessonUrl,
+      topicUrl,
       extensionId,
     ),
     null,
   );
 
   assert.equal(
-    playlistMediaAuthorizationRule(
+    manifestMediaAuthorizationRule(
       "https://media.example.net/720p/video.m3u8",
-      lessonUrl,
+      topicUrl,
       extensionId,
     ),
     null,
   );
 
   assert.equal(
-    playlistMediaAuthorizationRule(
+    manifestMediaAuthorizationRule(
       "https://media.example.net/asset/720p/video.m3u8",
-      "https://attacker.example/lesson",
+      "https://attacker.example/topic",
       extensionId,
     ),
     null,
   );
 
   assert.equal(
-    playlistMediaAuthorizationRule(
+    manifestMediaAuthorizationRule(
       "https://media.example.net/asset/720p/video.m3u8",
-      lessonUrl,
+      topicUrl,
       `${extensionId}a`,
     ),
     null,
   );
 
   assert.equal(
-    playlistMediaAuthorizationRule(
+    manifestMediaAuthorizationRule(
       "https://media.example.net/asset/video.ts",
-      lessonUrl,
+      topicUrl,
       extensionId,
     ),
     null,
   );
 
   assert.equal(
-    playlistMediaAuthorizationRule(
+    manifestMediaAuthorizationRule(
       "https://media.example.net/asset/720p/video.m3u8",
       "not a URL",
       extensionId,

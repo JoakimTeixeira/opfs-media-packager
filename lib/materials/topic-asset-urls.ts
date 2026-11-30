@@ -74,7 +74,7 @@ function isExcludedSlidesTarget(parsed: URL): boolean {
 
 /**
  * Returns true when a safe HTTPS URL looks like an interactive slide deck
- * rather than a repo, video, playlist item, or static binary asset.
+ * rather than a repo, video, track topic, or static binary asset.
  */
 export function isSlidesDeckUrl(rawUrl: string, anchorTitle?: string): boolean {
   const safe = safeMediaUrl(rawUrl);
@@ -101,8 +101,8 @@ function stripTrailingPathSlash(pathname: string): string {
 }
 
 /**
- * Normalizes a item document URL into a stable canonical key so identical
- * assets across items (representations vs. blobs, trailing slashes, slide
+ * Normalizes a topic document URL into a stable canonical key so identical
+ * assets across topics (representations vs. blobs, trailing slashes, slide
  * query parameters) are deduplicated reliably.
  */
 export function canonicalDocumentUrlKey(

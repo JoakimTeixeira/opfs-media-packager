@@ -116,19 +116,19 @@ export function formatQuizMarkdown(options: {
 }
 
 function findQuizRecord(root: ExternalRecord): ExternalRecord | null {
-  const lesson = externalRecord(root.lesson);
+  const topicRecord = externalRecord(root.lesson);
   const post = externalRecord(root.post);
 
   return (
     externalRecord(root.quiz) ??
-    externalRecord(lesson?.quiz) ??
+    externalRecord(topicRecord?.quiz) ??
     externalRecord(post?.quiz) ??
     (Array.isArray(root.questions) ? root : null)
   );
 }
 
 /**
- * Extracts a structured quiz payload from a lesson, post, or standalone quiz
+ * Extracts a structured quiz payload from a topic, post, or standalone quiz
  * object and renders it as Markdown, or returns an empty string when absent.
  */
 export function extractQuizMarkdown(

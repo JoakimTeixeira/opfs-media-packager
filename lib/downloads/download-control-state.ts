@@ -1,6 +1,6 @@
 interface DownloadControlInput {
   readonly busy: boolean;
-  readonly hasPlaylist: boolean;
+  readonly hasManifest: boolean;
   readonly downloadActive: boolean;
   readonly canResumeTrack?: boolean;
 }
@@ -25,14 +25,14 @@ interface DownloadControlFlags {
 export function downloadControlState(
   input: DownloadControlInput,
 ): DownloadControlFlags {
-  const canChooseQuality = input.hasPlaylist && !input.downloadActive;
+  const canChooseQuality = input.hasManifest && !input.downloadActive;
 
   return Object.freeze({
     analyzeDisabled: input.busy,
     cancelHidden: !input.downloadActive,
     concurrencyDisabled: input.downloadActive,
     downloadDisabled:
-      input.busy || (!input.hasPlaylist && !input.canResumeTrack),
+      input.busy || (!input.hasManifest && !input.canResumeTrack),
     filenameDisabled: input.downloadActive,
     outputDisabled: input.downloadActive,
     qualityDisabled: !canChooseQuality,

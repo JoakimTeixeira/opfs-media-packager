@@ -1,10 +1,10 @@
 import { test, assert } from "vitest";
 import {
-  COURSE_ORIGIN,
-  type ApiLesson,
+  TRACK_ORIGIN,
+  type ApiTopic,
   stringField,
   EXT_ID,
-  probeLessons,
+  probeTopics,
 } from "./__mocks__/headless-track-scan-types.ts";
 import {
   harness,
@@ -15,44 +15,44 @@ import {
 test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame for sidebar lessons, and aborts cleanly when navigate-course-sidebar fails", async () => {
   harness.reset();
   const sourceTabId = 48;
-  const playlistUrl = `${COURSE_ORIGIN}/c/sample-course/sections/1/lessons/10`;
-  const linkedEventUrl = `${COURSE_ORIGIN}/c/events/sample-event-1`;
+  const manifestUrl = `${TRACK_ORIGIN}/c/sample-course/sections/1/lessons/10`;
+  const linkedEventUrl = `${TRACK_ORIGIN}/c/events/sample-event-1`;
   const linkedMp4Url = "https://assets.example.net/sample-event-1.mp4";
   const sidebar104Url = "https://media.example.net/lesson-104/playlist.m3u8";
   const sidebar901Url = "https://media.example.net/lesson-901/playlist.m3u8";
 
-  const lessons: readonly ApiLesson[] = [
+  const lessons: readonly ApiTopic[] = [
     {
       id: "current-topic",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.1 Introdução",
       folderPath: ["(Track) Sample Course", "1. Introdução"],
       navigationIndex: -1,
     },
     {
       id: "btn-0",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.3 O que vai ser construido",
       folderPath: ["(Track) Sample Course", "1. Introdução"],
       navigationIndex: 0,
     },
     {
       id: "btn-1",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.4 Notas recursos exemplos",
       folderPath: ["(Track) Sample Course", "1. Introdução"],
       navigationIndex: 1,
     },
     {
       id: "btn-2",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "9.1 Introdução",
       folderPath: ["(Track) Sample Course", "9. Modulo Evolutivo"],
       navigationIndex: 2,
     },
     {
       id: "btn-3",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "10.1 Aula Inacessivel",
       folderPath: ["(Track) Sample Course", "10. Pronto para Producao"],
       navigationIndex: 3,
@@ -61,20 +61,20 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
 
   harness.tabs.set(sourceTabId, {
     id: sourceTabId,
-    url: playlistUrl,
+    url: manifestUrl,
     title: "Sample Course",
   });
 
   await harness.chromeMock.storage.session.set({
     [`detections:${sourceTabId}`]: {
-      pageUrl: playlistUrl,
+      pageUrl: manifestUrl,
       streams: [
         {
           key: "https://media.example.net/lesson-101/",
           url: "https://media.example.net/lesson-101/playlist.m3u8",
           host: "media.example.net",
           title: "1.1 Introdução",
-          sourceUrl: playlistUrl,
+          sourceUrl: manifestUrl,
           kind: "master",
           qualityOptions: [
             {
@@ -114,7 +114,7 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
 
   const probeState = {
     linkedFrameId: 201,
-    courseFrameId: 202,
+    trackFrameId: 202,
     openedUrls: [] as string[],
     closedProbeIds: [] as string[],
     probeLessonFrames: [] as number[],
@@ -132,7 +132,7 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
         id: EXT_ID,
         tab: { id: tabId },
         frameId: options.frameId ?? 0,
-        url: playlistUrl,
+        url: manifestUrl,
       };
 
       queueMicrotask(async () => {
@@ -140,7 +140,7 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
           {
             type: "track-topics-probe-done",
             requestId,
-            unresolvedIndices: probeLessons(message).map(
+            unresolvedIndices: probeTopics(message).map(
               (probeItem) => probeItem.topicIndex,
             ),
             unresolvedLinks: { 1: linkedEventUrl },
@@ -160,7 +160,7 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
 
       const frameId = isLinked
         ? probeState.linkedFrameId
-        : probeState.courseFrameId;
+        : probeState.trackFrameId;
 
       probeState.openedUrls.push(targetUrl);
 
@@ -192,7 +192,7 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
 
     if (
       message.type === "navigate-track-sidebar" &&
-      options.frameId === probeState.courseFrameId
+      options.frameId === probeState.trackFrameId
     ) {
       probeState.navigatedSections.push(stringField(message, "topicSection"));
       const navIndex = message.topicIndex;
@@ -202,7 +202,7 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
       queueMicrotask(() => {
         harness.emitWebRequest({
           tabId,
-          frameId: probeState.courseFrameId,
+          frameId: probeState.trackFrameId,
           parentFrameId: 0,
           statusCode: 200,
           url: navIndex === 1 ? sidebar104Url : sidebar901Url,
@@ -257,7 +257,7 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Sample Course", items: lessons },
+      outline: { title: "Sample Course", topics: lessons },
     },
     extSender,
   );
@@ -269,7 +269,7 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
   assert.strictEqual(scan.status, "ready");
   assert.strictEqual(scan.nextTopicIndex, 5);
   assert.deepStrictEqual(probeState.probeLessonFrames, [0]);
-  assert.deepStrictEqual(probeState.openedUrls, [linkedEventUrl, playlistUrl]);
+  assert.deepStrictEqual(probeState.openedUrls, [linkedEventUrl, manifestUrl]);
   assert.strictEqual(probeState.closedProbeIds.length, 2);
 
   assert.deepStrictEqual(probeState.navigatedSections, [

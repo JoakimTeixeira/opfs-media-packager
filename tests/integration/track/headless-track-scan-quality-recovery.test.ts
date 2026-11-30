@@ -1,6 +1,6 @@
 import { test, assert } from "vitest";
 import {
-  COURSE_ORIGIN,
+  TRACK_ORIGIN,
   stringField,
   EXT_ID,
   type MessageSender,
@@ -11,26 +11,26 @@ import { harness, extSender } from "./__mocks__/headless-track-scan-setup.ts";
 test("list-detections recovers empty quality options via course page fallback and course-outline never downgrades 21 lessons to 2", async () => {
   harness.reset();
   const tabId = 44;
-  const playlistUrl = `${COURSE_ORIGIN}/c/ai/sections/98/lessons/3727`;
+  const topicUrl = `${TRACK_ORIGIN}/c/ai/sections/98/lessons/3727`;
   const manifestUrl = "https://cdn.example.net/asset-44/hls/playlist.m3u8";
 
   harness.tabs.set(tabId, {
     id: tabId,
-    url: playlistUrl,
+    url: topicUrl,
     title: "IA First Dev",
   });
 
   // Seed a stream whose initial inspection failed and left 0 quality options.
   await harness.chromeMock.storage.session.set({
     [`detections:${tabId}`]: {
-      pageUrl: playlistUrl,
+      pageUrl: topicUrl,
       streams: [
         {
           key: "https://cdn.example.net/asset-44/hls/",
           url: manifestUrl,
           host: "cdn.example.net",
           title: "Introdução ao Curso de Exemplo",
-          sourceUrl: playlistUrl,
+          sourceUrl: topicUrl,
           kind: "media",
           qualityOptions: [],
           subtitles: [],
@@ -66,7 +66,7 @@ test("list-detections recovers empty quality options via course page fallback an
               ].join("\n"),
             },
           },
-          { id: EXT_ID, tab: { id }, frameId: 0, url: playlistUrl },
+          { id: EXT_ID, tab: { id }, frameId: 0, url: topicUrl },
         );
       });
 
@@ -80,19 +80,19 @@ test("list-detections recovers empty quality options via course page fallback an
     id: EXT_ID,
     tab: { id: tabId },
     frameId: 0,
-    url: playlistUrl,
+    url: topicUrl,
   };
 
-  // Publish full 21-lesson outline, then attempt to overwrite with a partial 2-lesson outline on the same URL.
+  // Publish full 21-topic outline, then attempt to overwrite with a partial 2-topic outline on the same URL.
   await harness.sendRuntimeMessage(
     {
       type: "track-outline",
       outline: {
         title: "IA First Dev",
-        items: Array.from({ length: 21 }, (_, sidebarIndex) => ({
+        topics: Array.from({ length: 21 }, (_, sidebarIndex) => ({
           id: `sidebar-${sidebarIndex}`,
-          url: playlistUrl,
-          fileTitle: `1.${sidebarIndex + 1} Lesson ${sidebarIndex + 1}`,
+          url: topicUrl,
+          fileTitle: `1.${sidebarIndex + 1} Topic ${sidebarIndex + 1}`,
           folderPath: ["1. IA First Dev", "1. Module"],
           navigationIndex: sidebarIndex === 0 ? -1 : sidebarIndex - 1,
         })),
@@ -106,9 +106,9 @@ test("list-detections recovers empty quality options via course page fallback an
       type: "track-outline",
       outline: {
         title: "IA First Dev",
-        items: Array.from({ length: 2 }, (_, strayIndex) => ({
+        topics: Array.from({ length: 2 }, (_, strayIndex) => ({
           id: `stray-${strayIndex}`,
-          url: `${COURSE_ORIGIN}/c/ai/sections/98/lessons/${strayIndex + 1}`,
+          url: `${TRACK_ORIGIN}/c/ai/sections/98/lessons/${strayIndex + 1}`,
           fileTitle: `1.${strayIndex + 1} Stray ${strayIndex + 1}`,
           folderPath: ["1. IA First Dev", "1. Section"],
         })),
@@ -125,10 +125,10 @@ test("list-detections recovers empty quality options via course page fallback an
       readonly kind: string;
       readonly qualityOptions: readonly DiscoveredQualityOption[];
     }[];
-    readonly trackOutline?: { readonly items: readonly unknown[] };
+    readonly trackOutline?: { readonly topics: readonly unknown[] };
   };
 
-  assert.strictEqual(listed?.trackOutline?.items?.length, 21);
+  assert.strictEqual(listed?.trackOutline?.topics?.length, 21);
   assert.strictEqual(listed?.streams?.[0]?.kind, "master");
 
   assert.deepStrictEqual(

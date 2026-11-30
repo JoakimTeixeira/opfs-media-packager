@@ -6,7 +6,7 @@ import {
 } from "./__mocks__/headless-track-scan-types.ts";
 import {
   harness,
-  makeApiLessons,
+  makeApiTopics,
   extSender,
   waitForScanReady,
 } from "./__mocks__/headless-track-scan-setup.ts";
@@ -14,7 +14,7 @@ import {
 test("Stops immediately on rateLimited:true without escalating to Tier 1.5 hidden iframes or Tier 2 popup windows", async () => {
   harness.reset();
   const sourceTabId = 15;
-  const lessons = makeApiLessons(10);
+  const lessons = makeApiTopics(10);
 
   harness.tabs.set(sourceTabId, {
     id: sourceTabId,
@@ -85,7 +85,7 @@ test("Stops immediately on rateLimited:true without escalating to Tier 1.5 hidde
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Rate Limited Course", items: lessons },
+      outline: { title: "Rate Limited Course", topics: lessons },
     },
     extSender,
   );

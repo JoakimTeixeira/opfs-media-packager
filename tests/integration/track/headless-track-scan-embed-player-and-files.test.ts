@@ -5,15 +5,12 @@ import {
   extSender,
   waitForScanReady,
 } from "./__mocks__/headless-track-scan-setup.ts";
-import {
-  COURSE_ORIGIN,
-  EXT_ID,
-} from "./__mocks__/headless-track-scan-types.ts";
+import { TRACK_ORIGIN, EXT_ID } from "./__mocks__/headless-track-scan-types.ts";
 
 test("should resolve embedded video players with separate HLS audio, VTT subtitles, and attached documents across single-page and Tier 1 playlist flows", async () => {
   harness.reset();
   const sourceTabId = 77;
-  const pageUrl = `${COURSE_ORIGIN}/c/sample-track/sections/700/lessons/2001`;
+  const pageUrl = `${TRACK_ORIGIN}/c/sample-track/sections/700/lessons/2001`;
   const embedUrl = "https://player.vimeo.com/video/900001001?app_id=990001";
 
   harness.tabs.set(sourceTabId, {
@@ -156,7 +153,7 @@ test("should resolve embedded video players with separate HLS audio, VTT subtitl
   assert.strictEqual(detections?.documents?.files?.[0]?.kind, "pptx");
 
   // 2. Tier 1 headless playlist scan: item 0 seeded from active tab, item 1 probed via Tier 1 embedUrl + files.
-  const secondLessonUrl = `${COURSE_ORIGIN}/c/sample-track/sections/700/lessons/2002`;
+  const secondTopicUrl = `${TRACK_ORIGIN}/c/sample-track/sections/700/lessons/2002`;
 
   harness.setTabMessageHandler(async (_tabId, message) => {
     if (message.type === "probe-track-topics") {
@@ -173,7 +170,7 @@ test("should resolve embedded video players with separate HLS audio, VTT subtitl
               url: "",
               mediaUrl: "",
               embedUrl,
-              sourceUrl: secondLessonUrl,
+              sourceUrl: secondTopicUrl,
               documents: {
                 markdown: "# Sample Lesson Two\n",
                 images: [],
@@ -216,7 +213,7 @@ test("should resolve embedded video players with separate HLS audio, VTT subtitl
       sourceTabId,
       outline: {
         title: "Sample Track",
-        items: [
+        topics: [
           {
             id: "2001",
             url: pageUrl,
@@ -225,7 +222,7 @@ test("should resolve embedded video players with separate HLS audio, VTT subtitl
           },
           {
             id: "2002",
-            url: secondLessonUrl,
+            url: secondTopicUrl,
             fileTitle: "1.2 Lesson Two",
             folderPath: ["(Track) Sample Track", "1. Module One"],
           },

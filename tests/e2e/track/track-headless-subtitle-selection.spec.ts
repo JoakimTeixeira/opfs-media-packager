@@ -12,7 +12,7 @@ test("should display subtitle language (never generic Subtitle) and filter selec
         title: "Distributed Systems",
         status: "ready",
         nextTopicIndex: 3,
-        items: [
+        topics: [
           {
             id: "1",
             url: "https://training.example/courses/a?conteudo=1",

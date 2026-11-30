@@ -1,14 +1,11 @@
 import { test, assert } from "vitest";
 import { harness, extSender } from "./__mocks__/headless-track-scan-setup.ts";
-import {
-  COURSE_ORIGIN,
-  EXT_ID,
-} from "./__mocks__/headless-track-scan-types.ts";
+import { TRACK_ORIGIN, EXT_ID } from "./__mocks__/headless-track-scan-types.ts";
 
 test("should unwrap Iframely Vimeo share wrappers into direct embed streams and fall back cleanly to the share page", async () => {
   harness.reset();
   const sourceTabId = 88;
-  const pageUrl = `${COURSE_ORIGIN}/c/wrapped-track/sections/710/lessons/2101`;
+  const pageUrl = `${TRACK_ORIGIN}/c/wrapped-track/sections/710/lessons/2101`;
 
   const shareUrl =
     "https://vimeo.com/share/7e6826d4-4fc6-4d46-9f46-8ce56403e5ba";
