@@ -707,13 +707,14 @@ async function setState(
   state: TabDetectionState,
 ): Promise<void> {
   await chrome.storage.session.set({ [stateKey(tabId)]: state });
+  const streamCount = mergeDetectedStreams(state.streams).length;
 
   await chrome.action.setBadgeText({
     tabId,
-    text: state.streams.length ? String(state.streams.length) : "",
+    text: streamCount ? String(streamCount) : "",
   });
 
-  if (state.streams.length) {
+  if (streamCount > 0) {
     await chrome.action.setBadgeBackgroundColor({ tabId, color: "#2563eb" });
   }
 }
@@ -4777,6 +4778,31 @@ async function capturedInHiddenFrame(
   return true;
 }
 
+function updatedPlaylistStream(
+  existing: ProbedStream,
+  detectedUrl: string,
+  metadata: HlsMasterMetadata,
+  qualityOptions: readonly VideoQualityOption[],
+): ProbedStream {
+  const mergedQualityOptions = uniqueQualityOptions([
+    ...existing.qualityOptions,
+    ...qualityOptions,
+  ]);
+
+  const mergedSubtitles = [...existing.subtitles, ...metadata.subtitles].filter(
+    (track, index, all) =>
+      all.findIndex((item) => item.url === track.url) === index,
+  );
+
+  return {
+    ...existing,
+    url: metadata.isMaster ? detectedUrl : existing.url,
+    kind: metadata.isMaster ? "master" : existing.kind,
+    qualityOptions: mergedQualityOptions,
+    subtitles: mergedSubtitles,
+  };
+}
+
 async function recordPlaylist(
   details: chrome.webRequest.OnCompletedDetails,
 ): Promise<void> {
@@ -4832,8 +4858,14 @@ async function recordPlaylist(
     ].filter(isPresent),
   );
 
+  const currentTab = await chrome.tabs.get(details.tabId).catch(() => tab);
+
+  if (tab?.url && currentTab?.url && currentTab.url !== tab.url) return;
+
+  const activePageUrl = currentTab?.url || tab?.url || "";
+
   const latestState = await enqueueDetection(() =>
-    synchronizePageState(details.tabId, tab?.url || ""),
+    synchronizePageState(details.tabId, activePageUrl),
   );
 
   const latestExisting = latestState.streams.find(
@@ -4841,26 +4873,12 @@ async function recordPlaylist(
   );
 
   if (latestExisting) {
-    const mergedQualityOptions = uniqueQualityOptions([
-      ...latestExisting.qualityOptions,
-      ...qualityOptions,
-    ]);
-
-    const mergedSubtitles = [
-      ...latestExisting.subtitles,
-      ...metadata.subtitles,
-    ].filter(
-      (track, index, all) =>
-        all.findIndex((item) => item.url === track.url) === index,
+    const updated = updatedPlaylistStream(
+      latestExisting,
+      detectedUrl,
+      metadata,
+      qualityOptions,
     );
-
-    const updated: ProbedStream = {
-      ...latestExisting,
-      url: metadata.isMaster ? detectedUrl : latestExisting.url,
-      kind: metadata.isMaster ? "master" : latestExisting.kind,
-      qualityOptions: mergedQualityOptions,
-      subtitles: mergedSubtitles,
-    };
 
     const nextStreams = [
       updated,
@@ -5110,7 +5128,28 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   ]);
 });
 
+async function handleTabUrlChange(
+  tabId: number,
+  nextUrl: string,
+): Promise<void> {
+  if (!safeMediaUrl(nextUrl) || Boolean(await getTabProbe(tabId))) return;
+
+  await enqueueDetection(() => synchronizePageState(tabId, nextUrl));
+
+  if (!isTrackPage(nextUrl)) return;
+
+  await ensureMainWorldProbeInjected(tabId);
+
+  await chrome.tabs
+    .sendMessage(tabId, { type: "collect-track-outline" }, { frameId: 0 })
+    .catch(() => {});
+}
+
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (typeof changeInfo.url === "string" && changeInfo.url) {
+    handleTabUrlChange(tabId, changeInfo.url).catch(() => {});
+  }
+
   if (changeInfo.status === "complete") {
     triggerProbeNavigation(tabId).catch(() => {});
   }
@@ -6281,20 +6320,29 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
     },
     "page-location"(message, sender, sendResponse) {
       const tabId = sender.tab?.id;
-      const url = message.url;
+
+      const safeUrl =
+        typeof message.url === "string" ? safeMediaUrl(message.url) : null;
 
       if (
         tabId === undefined ||
         sender.id !== chrome.runtime.id ||
         sender.frameId !== 0 ||
-        typeof url !== "string" ||
-        url !== sender.url
+        !safeUrl ||
+        !sender.url ||
+        originOfUrl(safeUrl) !== originOfUrl(sender.url)
       ) {
         return false;
       }
 
-      enqueueDetection(() => synchronizePageState(tabId, url))
-        .then(() => sendResponse({ ok: true }))
+      enqueueDetection(() => synchronizePageState(tabId, safeUrl))
+        .then(async () => {
+          if (isTrackPage(safeUrl)) {
+            await ensureMainWorldProbeInjected(tabId);
+          }
+
+          sendResponse({ ok: true });
+        })
         .catch(() => sendResponse({ ok: false }));
 
       return true;
@@ -6631,26 +6679,27 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
 
       const key = outlineKey(tabId);
 
-      chrome.storage.session
-        .get(key)
-        .then((stored) => {
-          const existing = externalRecord(stored[key]);
+      enqueueDetection(async () => {
+        await synchronizePageState(tabId, pageUrl);
+        const stored = await chrome.storage.session.get(key);
+        const existing = externalRecord(stored[key]);
 
-          const existingCount = Array.isArray(existing?.items)
-            ? existing.items.length
-            : 0;
+        const existingCount = Array.isArray(existing?.items)
+          ? existing.items.length
+          : 0;
 
-          if (
-            existing &&
-            existing.pageUrl === pageUrl &&
-            existingCount > items.length
-          ) {
-            return;
-          }
+        if (
+          existing &&
+          existing.pageUrl === pageUrl &&
+          existingCount > items.length
+        ) {
+          return;
+        }
 
-          return chrome.storage.session.set({ [key]: outline });
-        })
-        .then(() => sendResponse({ ok: true }));
+        return chrome.storage.session.set({ [key]: outline });
+      })
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }));
 
       return true;
     },
