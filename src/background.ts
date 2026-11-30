@@ -1,5 +1,5 @@
 import {
-  playlistKind,
+  hlsManifestKind,
   subtitleKind,
   languageLabel,
   languageInUrl,
@@ -8,7 +8,7 @@ import {
   base64FromBytes,
   transcriptMetadataFields,
   directQualityOption,
-  playlistMetadata,
+  hlsManifestMetadata,
 } from "./background-media.ts";
 import { knownSubtitleTracksFromPage } from "../lib/security/page-subtitles.ts";
 import { languageInText } from "../lib/subtitles/subtitle-language.ts";
@@ -42,7 +42,7 @@ import {
 } from "../lib/media/hls-master.ts";
 import {
   numericQualityOptions,
-  masterUrlForDetectedPlaylist,
+  masterUrlForDetectedManifest,
 } from "../lib/media/player-adapters.ts";
 import {
   usableTrackTopics,
@@ -77,7 +77,7 @@ import {
 } from "../lib/media/stream-identity.ts";
 import { isSupplementaryLinkedPostUrl } from "../lib/materials/linked-video.ts";
 import { mergeDetectedStreams } from "../lib/media/stream-collection.ts";
-import { playlistMediaAuthorizationRule } from "../lib/media/media-authorization.ts";
+import { manifestMediaAuthorizationRule } from "../lib/media/media-authorization.ts";
 import {
   embedPlayerAuthorizationRule,
   extractNestedEmbedPlayerUrl,
@@ -165,7 +165,7 @@ interface TabDetectionState {
 interface TrackScan {
   readonly id: string;
   readonly title: string;
-  readonly items: readonly TrackTopic[];
+  readonly topics: readonly TrackTopic[];
   readonly discovered: readonly DiscoveredTopicStream[];
   readonly nextTopicIndex: number;
   readonly currentTopicIndex: number | null;
@@ -346,7 +346,7 @@ interface HiddenIframeScanResult {
 interface WorkerTabProbe {
   readonly scanId: string;
   readonly workerWindowId: number | null;
-  readonly playlistUrl: string;
+  readonly trackUrl: string;
   readonly unresolvedLinks: Record<string, string>;
   readonly queue: readonly number[];
   readonly queuePos: number;
@@ -370,7 +370,7 @@ interface WorkerTabProbe {
 
 const stateKey = (tabId: number): string => `detections:${tabId}`;
 const outlineKey = (tabId: number): string => `track-outline:${tabId}`;
-const playlistKey = (scanId: string): string => `track-scan:${scanId}`;
+const trackScanKey = (scanId: string): string => `track-scan:${scanId}`;
 const probeKey = (tabId: number): string => `track-probe:${tabId}`;
 const mediaAuthorizationRuleId = 910001;
 const pageMediaRequests = new Map<string, PendingPageMediaRequest>();
@@ -438,7 +438,7 @@ function errorMessage(error: unknown, fallback = ""): string {
     : fallback;
 }
 
-// A playlist probe is one hidden tab used to open a item and observe its video
+// A track probe is one hidden tab used to open a topic and observe its video
 // request without interrupting the tab where the viewer is studying.
 
 function isOwnBlobUrl(
@@ -744,7 +744,7 @@ async function authorizeMediaUrl(
   sourceUrl: string,
   ruleId = mediaAuthorizationRuleId,
 ): Promise<void> {
-  const rule = playlistMediaAuthorizationRule(
+  const rule = manifestMediaAuthorizationRule(
     mediaUrl,
     sourceUrl,
     chrome.runtime.id,
@@ -783,7 +783,7 @@ function uniqueQualityOptions(
 
 /**
  * Refreshes saved master URLs and recovers quality options for any detected
- * stream whose initial playlist inspection returned an empty quality list.
+ * stream whose initial manifest inspection returned an empty quality list.
  */
 async function refreshStoredQualityOptions(
   tabId: number,
@@ -792,7 +792,7 @@ async function refreshStoredQualityOptions(
 
   const streams = await Promise.all(
     state.streams.map(async (stream): Promise<ProbedStream> => {
-      const adjacentMaster = masterUrlForDetectedPlaylist(stream.url);
+      const adjacentMaster = masterUrlForDetectedManifest(stream.url);
       const missingQualities = stream.qualityOptions.length === 0;
 
       if (
@@ -805,7 +805,7 @@ async function refreshStoredQualityOptions(
       const sourceUrl = state.pageUrl || stream.sourceUrl;
 
       try {
-        const { playlistUrl, metadata } = await inspectAuthorizedPlaylist(
+        const { manifestUrl, metadata } = await inspectAuthorizedManifest(
           stream.url,
           sourceUrl,
           mediaAuthorizationRuleId,
@@ -815,7 +815,7 @@ async function refreshStoredQualityOptions(
         const probedOptions =
           metadata.isMaster && metadata.qualityOptions.length
             ? []
-            : await findAvailableQualityOptions(playlistUrl, sourceUrl);
+            : await findAvailableQualityOptions(manifestUrl, sourceUrl);
 
         const nextOptions = uniqueQualityOptions([
           ...metadata.qualityOptions,
@@ -832,7 +832,7 @@ async function refreshStoredQualityOptions(
 
         return {
           ...stream,
-          url: metadata.isMaster ? playlistUrl : stream.url,
+          url: metadata.isMaster ? manifestUrl : stream.url,
           kind: metadata.isMaster ? "master" : stream.kind,
           qualityOptions: nextOptions,
           subtitles: [...stream.subtitles, ...metadata.subtitles].filter(
@@ -866,13 +866,13 @@ async function refreshStoredQualityOptions(
 }
 
 async function getTrackScan(scanId: string): Promise<TrackScan | null> {
-  const stored = await chrome.storage.session.get(playlistKey(scanId));
+  const stored = await chrome.storage.session.get(trackScanKey(scanId));
 
-  return (stored[playlistKey(scanId)] as TrackScan | undefined) || null;
+  return (stored[trackScanKey(scanId)] as TrackScan | undefined) || null;
 }
 
 async function setTrackScan(scan: TrackScan): Promise<void> {
-  await chrome.storage.session.set({ [playlistKey(scan.id)]: scan });
+  await chrome.storage.session.set({ [trackScanKey(scan.id)]: scan });
 }
 
 async function getTabProbe(tabId: number): Promise<WorkerTabProbe | null> {
@@ -883,7 +883,7 @@ async function getTabProbe(tabId: number): Promise<WorkerTabProbe | null> {
 
 /**
  * Serializes immutable updates to one TrackScan so parallel headless workers
- * never overwrite each other's discovered items.
+ * never overwrite each other's discovered topics.
  */
 function updateTrackScan(
   scanId: string,
@@ -916,7 +916,7 @@ function incrementCheckedTopicCount(scanId: string): Promise<TrackScan | null> {
     Object.freeze({
       ...current,
       nextTopicIndex: Math.min(
-        current.items.length,
+        current.topics.length,
         current.nextTopicIndex + 1,
       ),
     }),
@@ -932,7 +932,7 @@ function markTrackScanReady(
       ...current,
       status: "ready" as const,
       rateLimited: Boolean(rateLimited),
-      nextTopicIndex: current.items.length,
+      nextTopicIndex: current.topics.length,
       currentTopicIndex: null,
     }),
   );
@@ -950,16 +950,16 @@ function uniqueSubtitles(tracks: readonly SubtitleTrack[]): SubtitleTrack[] {
  * Inspects either the adjacent master manifest or the detected manifest URL,
  * falling back to the detected URL itself when no sibling `playlist.m3u8` exists.
  */
-async function inspectAuthorizedPlaylist(
+async function inspectAuthorizedManifest(
   candidateUrl: string,
   sourceUrl: string,
   ruleId = mediaAuthorizationRuleId,
   sourceTabId: number | null = null,
 ): Promise<{
-  readonly playlistUrl: string;
+  readonly manifestUrl: string;
   readonly metadata: HlsMasterMetadata;
 }> {
-  const masterUrl = masterUrlForDetectedPlaylist(candidateUrl);
+  const masterUrl = masterUrlForDetectedManifest(candidateUrl);
 
   const targets =
     masterUrl && masterUrl !== candidateUrl
@@ -970,10 +970,10 @@ async function inspectAuthorizedPlaylist(
     await authorizeMediaUrl(targetUrl, sourceUrl, ruleId).catch(() => {});
 
     try {
-      const metadata = await inspectPlaylist(targetUrl, sourceUrl);
+      const metadata = await inspectManifest(targetUrl, sourceUrl);
 
       if (metadata.isMaster || targetUrl === candidateUrl) {
-        return Object.freeze({ playlistUrl: targetUrl, metadata });
+        return Object.freeze({ manifestUrl: targetUrl, metadata });
       }
     } catch {
       // Fall back to the detected manifest URL before giving up.
@@ -982,20 +982,20 @@ async function inspectAuthorizedPlaylist(
 
   if (validTabId(sourceTabId) && isTrackPage(sourceUrl)) {
     try {
-      const metadata = await inspectPlaylist(
+      const metadata = await inspectManifest(
         candidateUrl,
         sourceUrl,
         sourceTabId,
       );
 
-      return Object.freeze({ playlistUrl: candidateUrl, metadata });
+      return Object.freeze({ manifestUrl: candidateUrl, metadata });
     } catch {
       // Fall back to empty metadata when the signed-in tab cannot fetch it either.
     }
   }
 
   return Object.freeze({
-    playlistUrl: candidateUrl,
+    manifestUrl: candidateUrl,
     metadata: Object.freeze({
       isMaster: false,
       qualityOptions: Object.freeze([]),
@@ -1077,7 +1077,7 @@ async function resolveExtraSubtitleList(
 }
 
 /**
- * Normalizes a raw stream URL (playlist, direct video, or directory) into a
+ * Normalizes a raw stream URL (manifest, direct video, or directory) into a
  * full ProbedStream by inspecting its HLS master/variants and known subtitles.
  */
 async function buildProbedStream(
@@ -1121,7 +1121,7 @@ async function buildProbedStream(
     ? base
     : `${base}/playlist.m3u8`;
 
-  const { playlistUrl, metadata } = await inspectAuthorizedPlaylist(
+  const { manifestUrl, metadata } = await inspectAuthorizedManifest(
     candidateUrl,
     sourceUrl,
     ruleId,
@@ -1135,7 +1135,7 @@ async function buildProbedStream(
   const playerQualityOptions =
     metadata.isMaster && metadata.qualityOptions.length
       ? []
-      : await findAvailableQualityOptions(playlistUrl, sourceUrl);
+      : await findAvailableQualityOptions(manifestUrl, sourceUrl);
 
   const qualityOptions = uniqueQualityOptions(
     [
@@ -1153,9 +1153,9 @@ async function buildProbedStream(
   );
 
   return Object.freeze({
-    key: streamIdentity(playlistUrl) || playlistUrl,
-    url: playlistUrl,
-    host: new URL(playlistUrl).host,
+    key: streamIdentity(manifestUrl) || manifestUrl,
+    url: manifestUrl,
+    host: new URL(manifestUrl).host,
     title: "Track stream",
     sourceUrl,
     kind: metadata.isMaster ? ("master" as const) : ("media" as const),
@@ -1536,7 +1536,7 @@ async function storeDiscoveredTopic(
   },
 ): Promise<void> {
   await updateTrackScan(scanId, (scan) => {
-    const item = scan.items?.[topicIndex];
+    const item = scan.topics?.[topicIndex];
 
     if (!item || scan.status !== "scanning") return null;
 
@@ -1594,7 +1594,7 @@ async function storeDiscoveredTopic(
         entry,
       ],
       nextTopicIndex: countChecked
-        ? Math.min(scan.items.length, scan.nextTopicIndex + 1)
+        ? Math.min(scan.topics.length, scan.nextTopicIndex + 1)
         : scan.nextTopicIndex,
     });
   });
@@ -1680,7 +1680,7 @@ async function storeProbedStream(
     }),
   });
 
-  const isApiTrack = isApiTrackPage(probe.playlistUrl || stream.sourceUrl);
+  const isApiTrack = isApiTrackPage(probe.trackUrl || stream.sourceUrl);
 
   scheduleWorkerEarlyAdvance(
     tabId,
@@ -2188,7 +2188,7 @@ async function ensureMainWorldProbeInjected(tabId: number): Promise<boolean> {
 }
 
 /**
- * Runs a headless parallel probe inside a signed-in playlist tab (or hidden
+ * Runs a headless parallel probe inside a signed-in track tab (or hidden
  * same-origin iframe) via page-track-probe.js (0 new tabs opened).
  */
 async function probeTrackTopicsInTab(
@@ -2237,10 +2237,10 @@ async function probeTrackTopicsInTab(
 
   const payload = topicIndices.map((topicIndex) => ({
     topicIndex,
-    id: scan.items[topicIndex].id,
-    title: scan.items[topicIndex].fileTitle,
-    sectionTitle: scan.items[topicIndex].folderPath.at(-1) || "",
-    url: scan.items[topicIndex].url,
+    id: scan.topics[topicIndex].id,
+    title: scan.topics[topicIndex].fileTitle,
+    sectionTitle: scan.topics[topicIndex].folderPath.at(-1) || "",
+    url: scan.topics[topicIndex].url,
   }));
 
   const attemptResult = await new Promise<TrackProbeAttemptResult>(
@@ -2322,7 +2322,7 @@ async function probeTrackTopicsInTab(
         job: ProbeJob,
         slotRuleId: number,
       ): Promise<void> => {
-        const topicTitleText = scan.items[job.topicIndex]?.fileTitle || "";
+        const topicTitleText = scan.topics[job.topicIndex]?.fileTitle || "";
 
         const built = await resolveProbeJobStream(
           job,
@@ -2486,7 +2486,7 @@ async function probeTrackTopicsInTab(
               typeof index === "number" &&
               Number.isInteger(index) &&
               index >= 0 &&
-              index < scan.items.length,
+              index < scan.topics.length,
           );
 
           probeState.unresolvedLinks = Object.fromEntries(
@@ -2600,7 +2600,7 @@ async function seedCurrentTopicFromTab(
 
   if (!activeStream || !sourceState) return new Set();
 
-  const currentIdx = scan.items.findIndex(
+  const currentIdx = scan.topics.findIndex(
     (item) =>
       item.navigationIndex === -1 ||
       (sourceState.pageUrl && item.url === sourceState.pageUrl),
@@ -2620,7 +2620,7 @@ async function seedCurrentTopicFromTab(
           resolveExtraSubtitle(
             track,
             sourceState.pageUrl || "",
-            scan.items[currentIdx]?.fileTitle || scan.title || "",
+            scan.topics[currentIdx]?.fileTitle || scan.title || "",
             sourceTabId,
           ),
         ),
@@ -2681,13 +2681,13 @@ function topicTargetUrl(
 ): string {
   return (
     safeMediaUrl(unresolvedLinks[String(topicIndex)]) ||
-    scan.items[topicIndex]?.url ||
+    scan.topics[topicIndex]?.url ||
     ""
   );
 }
 
 /**
- * Splits pending item indices into same-origin (eligible for invisible
+ * Splits pending topic indices into same-origin (eligible for invisible
  * offscreen iframe scanning) and cross-origin buckets.
  */
 function partitionSameOriginTopics(
@@ -3365,10 +3365,10 @@ async function probeLinkedUrlsInHiddenFrames(options: {
 }
 
 /**
- * Steps through one sidebar-button item inside an already-open invisible
+ * Steps through one sidebar-button topic inside an already-open invisible
  * iframe, arming the observer before triggering navigation so no early stream
  * event is missed. Linked videos always open in a temporary sibling iframe so
- * the primary iframe keeps the playlist sidebar intact.
+ * the primary iframe keeps the track sidebar intact.
  */
 async function stepSidebarTopicInHiddenFrame(
   step: StepSidebarTopicInput,
@@ -3456,7 +3456,7 @@ async function stepSidebarTopicsInHiddenFrame(
   for (const [stepIndex, topicIndex] of context.topicIndices.entries()) {
     if (stepIndex > 0) await pauseMs(550);
 
-    const item = context.scan.items[topicIndex];
+    const item = context.scan.topics[topicIndex];
 
     const linkedUrls = resolveTopicLinkedUrls(
       context.unresolvedLinks,
@@ -3491,10 +3491,10 @@ async function runParallelHiddenIframeQueue(
   context: ParallelHiddenIframeContext,
 ): Promise<void> {
   const queue = [...context.topicIndices];
-  const isTrack = isTrackPage(context.scan.items[0]?.url || "");
+  const isTrack = isTrackPage(context.scan.topics[0]?.url || "");
   const concurrency = isTrack ? 1 : HIDDEN_IFRAME_CONCURRENCY;
   const workerCount = Math.min(concurrency, Math.max(queue.length, 1));
-  const firstTopicOrigin = originOfUrl(context.scan.items[0]?.url || "");
+  const firstTopicOrigin = originOfUrl(context.scan.topics[0]?.url || "");
 
   await Promise.all(
     Array.from({ length: workerCount }, async () => {
@@ -3502,7 +3502,7 @@ async function runParallelHiddenIframeQueue(
         const topicIndex = queue.shift();
 
         if (topicIndex === undefined) break;
-        const item = context.scan.items[topicIndex];
+        const item = context.scan.topics[topicIndex];
 
         const linkedUrls = resolveTopicLinkedUrls(
           context.unresolvedLinks,
@@ -3683,7 +3683,7 @@ async function stepSidebarAndLinkedTopics(options: {
   const linkedCursor = { count: 0 };
 
   for (const topicIndex of options.topicIndices) {
-    const item = options.scan.items[topicIndex];
+    const item = options.scan.topics[topicIndex];
 
     const linkedUrls = resolveTopicLinkedUrls(
       options.unresolvedLinks,
@@ -3765,9 +3765,9 @@ async function stepSidebarAndLinkedTopics(options: {
 
 /**
  * Tier 1.5 — Runs completely invisible desktop-sized offscreen same-origin
- * iframes inside the signed-in playlist tab (0 new Chrome tabs, 0 windows, 0
- * blinks). Captures the live API template on the first item to escalate
- * remaining items to parallel fetch, or steps invisibly across hidden iframes.
+ * iframes inside the signed-in track tab (0 new Chrome tabs, 0 windows, 0
+ * blinks). Captures the live API template on the first topic to escalate
+ * remaining topics to parallel fetch, or steps invisibly across hidden iframes.
  */
 async function runHiddenIframeScan(
   scanId: string,
@@ -3801,14 +3801,14 @@ async function runHiddenIframeScan(
     unresolvedLinks,
     unresolvedLinkLists,
     firstIndex,
-    scan.items[firstIndex]?.url || "",
+    scan.topics[firstIndex]?.url || "",
   );
 
   const firstLinkedUrl = firstLinks[0] || "";
   const remainingFirstLinks = firstLinks.slice(1);
   const latestScan = (await getTrackScan(scanId)) || scan;
 
-  const isSidebarButtons = scan.items.some((item) =>
+  const isSidebarButtons = scan.topics.some((item) =>
     Number.isSafeInteger(item.navigationIndex),
   );
 
@@ -3822,8 +3822,8 @@ async function runHiddenIframeScan(
     scanId,
     sourceTabId,
     topicIndex: firstIndex,
-    item: scan.items[firstIndex],
-    targetUrl: firstLinkedUrl || scan.items[firstIndex].url,
+    item: scan.topics[firstIndex],
+    targetUrl: firstLinkedUrl || scan.topics[firstIndex].url,
     isLinkedVideo: Boolean(firstLinkedUrl),
     navigateSidebar: !firstLinkedUrl,
     previousStreamKey: initialSeededKey,
@@ -3839,7 +3839,7 @@ async function runHiddenIframeScan(
     sourceTabId,
     sourceOrigin,
     topicIndex: firstIndex,
-    item: scan.items[firstIndex],
+    item: scan.topics[firstIndex],
     outcome: firstRun.outcome,
     remainingLinkedUrls: remainingFirstLinks,
     previousStreamKey: initialSeededKey,
@@ -3915,7 +3915,7 @@ async function runHiddenIframeScan(
       scanId,
       sourceTabId,
       sourceOrigin,
-      trackPageUrl: sourceTab?.url || scan.items[0].url,
+      trackPageUrl: sourceTab?.url || scan.topics[0].url,
       scan,
       topicIndices: nextPartition.sameOrigin,
       unresolvedLinks: mergedLinks,
@@ -3970,7 +3970,7 @@ async function runHeadlessTrackScan(
   if (!scan || scan.status !== "scanning") return;
   const resolved = await seedCurrentTopicFromTab(scanId, scan, sourceTabId);
 
-  const initialRemaining = scan.items
+  const initialRemaining = scan.topics
     .map((_, index) => index)
     .filter((index) => !resolved.has(index));
 
@@ -4068,7 +4068,7 @@ async function openMinimizedWorkerTab(startUrl: string): Promise<{
 }
 
 /**
- * Opens ONE minimized popup window for items that require live JS execution,
+ * Opens ONE minimized popup window for topics that require live JS execution,
  * re-tries parallel API probing once page-track-probe.js loads, and otherwise
  * steps rapidly in-place with early-exit as soon as each stream arrives.
  */
@@ -4086,7 +4086,7 @@ async function startMinimizedWorkerScan(
   }
 
   const firstIndex = unresolvedIndices[0];
-  const firstTopic = scan.items[firstIndex];
+  const firstTopic = scan.topics[firstIndex];
   const firstLinkedUrl = safeMediaUrl(unresolvedLinks[String(firstIndex)]);
 
   const opened = await openMinimizedWorkerTab(firstLinkedUrl || firstTopic.url);
@@ -4099,7 +4099,7 @@ async function startMinimizedWorkerScan(
 
   const { workerWindowId, workerTabId } = opened;
 
-  const isSidebarButtons = scan.items.some((item) =>
+  const isSidebarButtons = scan.topics.some((item) =>
     Number.isSafeInteger(item.navigationIndex),
   );
 
@@ -4116,7 +4116,7 @@ async function startMinimizedWorkerScan(
   const initialProbe: WorkerTabProbe = Object.freeze({
     scanId,
     workerWindowId,
-    playlistUrl: scan.items[0]?.url || firstTopic.url,
+    trackUrl: scan.topics[0]?.url || firstTopic.url,
     unresolvedLinks,
     queue: unresolvedIndices,
     queuePos: 0,
@@ -4295,7 +4295,7 @@ async function tryFollowLinkedVideoInWorker(
 }
 
 /**
- * Fans out remaining distinct-URL items across up to WORKER_TAB_CONCURRENCY
+ * Fans out remaining distinct-URL topics across up to WORKER_TAB_CONCURRENCY
  * tabs inside the same minimized popup window. Returns the subset owned by the
  * calling worker tab.
  */
@@ -4308,7 +4308,7 @@ async function fanoutDistinctUrlWorkers(
 ): Promise<number[]> {
   if (
     probe.isSidebarButtons ||
-    isTrackPage(probe.playlistUrl) ||
+    isTrackPage(probe.trackUrl) ||
     probe.fanoutStarted ||
     remaining.length <= 1 ||
     probe.workerWindowId === null
@@ -4329,7 +4329,7 @@ async function fanoutDistinctUrlWorkers(
 
   for (const shardQueue of buckets.slice(1)) {
     const shardFirstIndex = shardQueue[0];
-    const shardTopic = scan.items[shardFirstIndex];
+    const shardTopic = scan.topics[shardFirstIndex];
 
     const shardLinkedUrl = safeMediaUrl(
       unresolvedLinks[String(shardFirstIndex)],
@@ -4353,7 +4353,7 @@ async function fanoutDistinctUrlWorkers(
     const shardProbe: WorkerTabProbe = Object.freeze({
       scanId: probe.scanId,
       workerWindowId: probe.workerWindowId,
-      playlistUrl: probe.playlistUrl,
+      trackUrl: probe.trackUrl,
       unresolvedLinks,
       queue: shardQueue,
       queuePos: 0,
@@ -4388,7 +4388,7 @@ async function fanoutDistinctUrlWorkers(
 }
 
 /**
- * Dispatches navigation for the next item in a minimized worker tab using
+ * Dispatches navigation for the next topic in a minimized worker tab using
  * early returns so each branch stays flat and readable.
  */
 async function dispatchNextWorkerStep(
@@ -4410,7 +4410,7 @@ async function dispatchNextWorkerStep(
 
   if (returningFromLinkedPage) {
     await chrome.tabs
-      .update(tabId, { url: probe.playlistUrl || nextTopic.url })
+      .update(tabId, { url: probe.trackUrl || nextTopic.url })
       .catch(() => {});
 
     await chrome.alarms.create(`track-navigate:${tabId}`, {
@@ -4458,7 +4458,7 @@ async function attachWorkerDomSubtitles(
     return;
   }
 
-  const topicText = scan.items[probe.topicIndex]?.fileTitle || "";
+  const topicText = scan.topics[probe.topicIndex]?.fileTitle || "";
   const tab = await chrome.tabs.get(tabId).catch(() => null);
 
   const resolvedTracks = (
@@ -4499,7 +4499,7 @@ async function attachWorkerDomDocuments(
   }
 
   const tab = await chrome.tabs.get(tabId).catch(() => null);
-  const topicUrl = scan.items[probe.topicIndex]?.url || "";
+  const topicUrl = scan.topics[probe.topicIndex]?.url || "";
 
   await storeDiscoveredTopic(
     probe.scanId,
@@ -4539,9 +4539,9 @@ async function escalateWorkerProbeQueue(
 }
 
 /**
- * Advances a minimized worker tab to the next unresolved item, escalating
- * back to parallel headless API probing after the first item loads if the
- * playlist exposes a JSON API.
+ * Advances a minimized worker tab to the next unresolved topic, escalating
+ * back to parallel headless API probing after the first topic loads if the
+ * track exposes a JSON API.
  */
 async function advanceWorkerProbe(tabId: number): Promise<void> {
   clearWorkerEarlyAdvance(tabId);
@@ -4598,7 +4598,7 @@ async function advanceWorkerProbe(tabId: number): Promise<void> {
   );
 
   const nextTopicIndex = ownedQueue[0];
-  const nextTopic = scan.items[nextTopicIndex];
+  const nextTopic = scan.topics[nextTopicIndex];
   const nextLinkedUrl = safeMediaUrl(unresolvedLinks[String(nextTopicIndex)]);
   const rawNextNavIndex = nextTopic.navigationIndex;
 
@@ -4682,14 +4682,14 @@ async function fetchMediaResponse(
   return null;
 }
 
-async function inspectPlaylist(
+async function inspectManifest(
   url: string,
   sourceUrl = "",
   sourceTabId: number | null = null,
 ): Promise<HlsMasterMetadata> {
   const safeUrl = safeMediaUrl(url);
 
-  if (!safeUrl) throw new Error("Unsafe playlist URL.");
+  if (!safeUrl) throw new Error("Unsafe manifest URL.");
 
   const response = await fetchMediaResponse(safeUrl, sourceUrl, "GET");
 
@@ -4697,7 +4697,7 @@ async function inspectPlaylist(
     const resolvedUrl =
       (response.url ? safeMediaUrl(response.url) : null) || safeUrl;
 
-    return playlistMetadata(await response.text(), resolvedUrl);
+    return hlsManifestMetadata(await response.text(), resolvedUrl);
   }
 
   if (validTabId(sourceTabId) && isTrackPage(sourceUrl)) {
@@ -4714,11 +4714,11 @@ async function inspectPlaylist(
       pageResponse.status < 300 &&
       pageResponse.body
     ) {
-      return playlistMetadata(pageResponse.body, safeUrl);
+      return hlsManifestMetadata(pageResponse.body, safeUrl);
     }
   }
 
-  throw new Error("Playlist request failed.");
+  throw new Error("Manifest request failed.");
 }
 
 async function probeVariant(
@@ -4741,11 +4741,11 @@ async function probeVariant(
 }
 
 async function findAvailableQualityOptions(
-  playlistUrl: string,
+  manifestUrl: string,
   sourceUrl: string,
 ): Promise<VideoQualityOption[]> {
   const available = await Promise.all(
-    numericQualityOptions(playlistUrl).map(async (candidate) =>
+    numericQualityOptions(manifestUrl).map(async (candidate) =>
       (await probeVariant(candidate.url, sourceUrl)) ? candidate : null,
     ),
   );
@@ -4778,7 +4778,7 @@ async function capturedInHiddenFrame(
   return true;
 }
 
-function updatedPlaylistStream(
+function updatedManifestStream(
   existing: ProbedStream,
   detectedUrl: string,
   metadata: HlsMasterMetadata,
@@ -4803,10 +4803,10 @@ function updatedPlaylistStream(
   };
 }
 
-async function recordPlaylist(
+async function recordManifest(
   details: chrome.webRequest.OnCompletedDetails,
 ): Promise<void> {
-  const isHls = playlistKind(details.url);
+  const isHls = hlsManifestKind(details.url);
 
   const isDirect =
     Boolean(safeMediaUrl(details.url)) && isDirectVideoUrl(details.url);
@@ -4826,8 +4826,8 @@ async function recordPlaylist(
 
   const tab = await chrome.tabs.get(details.tabId).catch(() => null);
 
-  const { playlistUrl: detectedUrl, metadata } =
-    await inspectAuthorizedPlaylist(
+  const { manifestUrl: detectedUrl, metadata } =
+    await inspectAuthorizedManifest(
       details.url,
       tab?.url || "",
       mediaAuthorizationRuleId,
@@ -4873,7 +4873,7 @@ async function recordPlaylist(
   );
 
   if (latestExisting) {
-    const updated = updatedPlaylistStream(
+    const updated = updatedManifestStream(
       latestExisting,
       detectedUrl,
       metadata,
@@ -5106,7 +5106,7 @@ async function collectActiveTabSubtitles(
 
 chrome.webRequest.onCompleted.addListener(
   (details) => {
-    recordPlaylist(details).catch(() => {});
+    recordManifest(details).catch(() => {});
   },
   { urls: ["<all_urls>"] },
 );
@@ -5239,8 +5239,8 @@ function topicsFromOutline(
   outlineRecord: ExternalRecord | null,
   limit?: number,
 ): readonly TrackTopic[] {
-  const rawTopics = Array.isArray(outlineRecord?.items)
-    ? outlineRecord.items
+  const rawTopics = Array.isArray(outlineRecord?.topics)
+    ? outlineRecord.topics
     : [];
 
   const validTopics = rawTopics.filter((item): item is TrackTopicInput =>
@@ -5298,7 +5298,7 @@ function handleOpenTrackDownload(
       await chrome.storage.session.set({
         [`track-download:${trackDownloadId}`]: {
           title: scan.title,
-          items: queuedTopics,
+          topics: queuedTopics,
           sourceTabId: scan.sourceTabId ?? null,
           completedTopicIndices: [],
           trackDownloadMode,
@@ -6668,12 +6668,12 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
       }
 
       const outlineRecord = externalRecord(message.outline);
-      const items = topicsFromOutline(outlineRecord, 500);
+      const topics = topicsFromOutline(outlineRecord, 500);
       const pageUrl = typeof sender.url === "string" ? sender.url : "";
 
       const outline = {
         title: boundedText(outlineRecord?.title, 240) || "Track",
-        items,
+        topics,
         pageUrl,
       };
 
@@ -6684,14 +6684,14 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
         const stored = await chrome.storage.session.get(key);
         const existing = externalRecord(stored[key]);
 
-        const existingCount = Array.isArray(existing?.items)
-          ? existing.items.length
+        const existingCount = Array.isArray(existing?.topics)
+          ? existing.topics.length
           : 0;
 
         if (
           existing &&
           existing.pageUrl === pageUrl &&
-          existingCount > items.length
+          existingCount > topics.length
         ) {
           return;
         }
@@ -6705,9 +6705,9 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
     },
     "start-track-scan"(message, _sender, sendResponse) {
       const outlineRecord = externalRecord(message.outline);
-      const items = topicsFromOutline(outlineRecord);
+      const topics = topicsFromOutline(outlineRecord);
 
-      if (!items.length) {
+      if (!topics.length) {
         sendResponse({
           error: "No topic links were found on this track page.",
         });
@@ -6724,7 +6724,7 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
       const scan: TrackScan = {
         id: crypto.randomUUID(),
         title: typeof rawTitle === "string" && rawTitle ? rawTitle : "Track",
-        items,
+        topics,
         discovered: [],
         nextTopicIndex: 0,
         currentTopicIndex: null,

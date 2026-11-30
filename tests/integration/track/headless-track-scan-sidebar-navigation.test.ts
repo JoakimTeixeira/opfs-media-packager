@@ -1,9 +1,9 @@
 import { test, assert } from "vitest";
 import {
-  COURSE_ORIGIN,
-  type ApiLesson,
+  TRACK_ORIGIN,
+  type ApiTopic,
   stringField,
-  probeLessons,
+  probeTopics,
   EXT_ID,
 } from "./__mocks__/headless-track-scan-types.ts";
 import {
@@ -15,35 +15,35 @@ import {
 test("Tier 1.5 steps invisibly through sidebar lessons, skips seeded stream on firstRun, probes linked video in temp sibling iframe, and keeps sidebar intact", async () => {
   harness.reset();
   const sourceTabId = 13;
-  const playlistUrl = `${COURSE_ORIGIN}/c/engineering/sections/1/lessons/10`;
-  const linkedPostUrl = `${COURSE_ORIGIN}/c/posts/live-session`;
+  const manifestUrl = `${TRACK_ORIGIN}/c/engineering/sections/1/lessons/10`;
+  const linkedPostUrl = `${TRACK_ORIGIN}/c/posts/live-session`;
   const activeStreamUrl = "https://media.example.net/active-0/playlist.m3u8";
 
-  const lessons: readonly ApiLesson[] = [
+  const lessons: readonly ApiTopic[] = [
     {
       id: "current-topic",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.1 Active Lesson",
       folderPath: ["Playlist", "Module 1"],
       navigationIndex: -1,
     },
     {
       id: "btn-0",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.2 Intro",
       folderPath: ["Playlist", "Module 1"],
       navigationIndex: 0,
     },
     {
       id: "btn-1",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.3 Linked Lesson",
       folderPath: ["Playlist", "Module 1"],
       navigationIndex: 1,
     },
     {
       id: "btn-2",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.4 After Linked",
       folderPath: ["Playlist", "Module 1"],
       navigationIndex: 2,
@@ -52,21 +52,21 @@ test("Tier 1.5 steps invisibly through sidebar lessons, skips seeded stream on f
 
   harness.tabs.set(sourceTabId, {
     id: sourceTabId,
-    url: playlistUrl,
+    url: manifestUrl,
     title: "Playlist",
   });
 
   // Seed lesson 0 as already detected in the active tab.
   await harness.chromeMock.storage.session.set({
     [`detections:${sourceTabId}`]: {
-      pageUrl: playlistUrl,
+      pageUrl: manifestUrl,
       streams: [
         {
           key: "https://media.example.net/active-0/",
           url: activeStreamUrl,
           host: "media.example.net",
           title: "1.1 Active Lesson",
-          sourceUrl: playlistUrl,
+          sourceUrl: manifestUrl,
           kind: "master",
           qualityOptions: [
             {
@@ -109,7 +109,7 @@ test("Tier 1.5 steps invisibly through sidebar lessons, skips seeded stream on f
           {
             type: "track-topics-probe-done",
             requestId: stringField(message, "requestId"),
-            unresolvedIndices: probeLessons(message).map(
+            unresolvedIndices: probeTopics(message).map(
               (probeItem) => probeItem.topicIndex,
             ),
             unresolvedLinks: { 2: linkedPostUrl },
@@ -118,7 +118,7 @@ test("Tier 1.5 steps invisibly through sidebar lessons, skips seeded stream on f
             id: EXT_ID,
             tab: { id: tabId },
             frameId: options.frameId ?? 0,
-            url: playlistUrl,
+            url: manifestUrl,
           },
         );
       });
@@ -204,7 +204,7 @@ test("Tier 1.5 steps invisibly through sidebar lessons, skips seeded stream on f
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Sidebar Course", items: lessons },
+      outline: { title: "Sidebar Course", topics: lessons },
     },
     extSender,
   );

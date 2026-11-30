@@ -1,6 +1,6 @@
 import { test, expect } from "../support/extension.ts";
 import {
-  type RecordedCourseMessage,
+  type RecordedTrackMessage,
   type MockChromeWindow,
   contentScript,
   type RuntimeMessageHandler,
@@ -12,11 +12,11 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
   const page = await sharedBrowser.newPage();
 
   try {
-    const childMessages: RecordedCourseMessage[] = [];
+    const childMessages: RecordedTrackMessage[] = [];
 
     await page.exposeFunction(
       "__childMessage",
-      (recordedMessage: RecordedCourseMessage) =>
+      (recordedMessage: RecordedTrackMessage) =>
         childMessages.push(recordedMessage),
     );
 

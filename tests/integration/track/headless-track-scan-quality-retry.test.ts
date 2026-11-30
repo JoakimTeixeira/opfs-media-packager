@@ -1,9 +1,9 @@
 import { test, assert } from "vitest";
 import {
-  COURSE_ORIGIN,
-  type ApiLesson,
+  TRACK_ORIGIN,
+  type ApiTopic,
   stringField,
-  probeLessons,
+  probeTopics,
   EXT_ID,
 } from "./__mocks__/headless-track-scan-types.ts";
 import { realSetTimeout } from "./__mocks__/headless-track-scan-harness.ts";
@@ -16,15 +16,15 @@ import {
 test("Tier 1.5 preserves all 3 quality options across wildcard-CORS credentials:omit retry and trailing rendition playlist", async () => {
   harness.reset();
   const sourceTabId = 43;
-  const playlistUrl = `${COURSE_ORIGIN}/c/ai/sections/1/lessons/10`;
+  const manifestUrl = `${TRACK_ORIGIN}/c/ai/sections/1/lessons/10`;
   const masterUrl = "https://cdn.example.net/video-99/master.m3u8";
   const renditionUrl = "https://cdn.example.net/video-99/rendition-0.m3u8";
-  const transcriptUrl = `${COURSE_ORIGIN}/media_transcripts/99.vtt`;
+  const transcriptUrl = `${TRACK_ORIGIN}/media_transcripts/99.vtt`;
 
-  const lessons: readonly ApiLesson[] = [
+  const lessons: readonly ApiTopic[] = [
     {
       id: "btn-0",
-      url: playlistUrl,
+      url: manifestUrl,
       fileTitle: "1.1 Fundamentos",
       folderPath: ["Playlist", "Module 1"],
       navigationIndex: 0,
@@ -33,7 +33,7 @@ test("Tier 1.5 preserves all 3 quality options across wildcard-CORS credentials:
 
   harness.tabs.set(sourceTabId, {
     id: sourceTabId,
-    url: playlistUrl,
+    url: manifestUrl,
     title: "Playlist",
   });
 
@@ -102,7 +102,7 @@ test("Tier 1.5 preserves all 3 quality options across wildcard-CORS credentials:
           {
             type: "track-topics-probe-done",
             requestId: stringField(message, "requestId"),
-            unresolvedIndices: probeLessons(message).map(
+            unresolvedIndices: probeTopics(message).map(
               (probeItem) => probeItem.topicIndex,
             ),
             unresolvedLinks: {},
@@ -111,7 +111,7 @@ test("Tier 1.5 preserves all 3 quality options across wildcard-CORS credentials:
             id: EXT_ID,
             tab: { id: tabId },
             frameId: options.frameId ?? 0,
-            url: playlistUrl,
+            url: manifestUrl,
           },
         );
       });
@@ -126,7 +126,7 @@ test("Tier 1.5 preserves all 3 quality options across wildcard-CORS credentials:
             type: "hidden-probe-frame-ready",
             probeId: stringField(message, "probeId"),
           },
-          { id: EXT_ID, tab: { id: tabId }, frameId: 77, url: playlistUrl },
+          { id: EXT_ID, tab: { id: tabId }, frameId: 77, url: manifestUrl },
         );
       });
 
@@ -160,7 +160,7 @@ test("Tier 1.5 preserves all 3 quality options across wildcard-CORS credentials:
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Wildcard CORS Course", items: lessons },
+      outline: { title: "Wildcard CORS Course", topics: lessons },
     },
     extSender,
   );

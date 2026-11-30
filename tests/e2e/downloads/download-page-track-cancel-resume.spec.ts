@@ -72,7 +72,7 @@ test("should preserve changed dropdown settings across retries and resume the fu
       },
     );
 
-    const courseId = "e2e-resume-cadence";
+    const trackId = "e2e-resume-cadence";
 
     await setupPage.evaluate(async (id) => {
       const mkLesson = (index: number, name: string) => ({
@@ -108,14 +108,14 @@ test("should preserve changed dropdown settings across retries and resume the fu
           subtitleDownloadPreference: "include",
           segmentConcurrency: 3,
           completedTopicIndices: [],
-          items: [
+          topics: [
             mkLesson(0, "1.1 First"),
             mkLesson(1, "1.2 Second"),
             mkLesson(2, "1.3 Third"),
           ],
         },
       });
-    }, courseId);
+    }, trackId);
 
     const downloadPage = await context.newPage();
 
@@ -125,7 +125,7 @@ test("should preserve changed dropdown settings across retries and resume the fu
       await cdp.send("Browser.setDownloadBehavior", { behavior: "default" });
 
       await downloadPage.goto(
-        `chrome-extension://${extensionId}/src/index.html?track=${courseId}`,
+        `chrome-extension://${extensionId}/src/index.html?track=${trackId}`,
       );
 
       await expect(downloadPage.locator("#cancel")).toBeVisible({
@@ -187,7 +187,7 @@ test("should preserve changed dropdown settings across retries and resume the fu
               completedTopicIndices?: number[];
             }
           | undefined;
-      }, courseId);
+      }, trackId);
 
       expect(storedCourse?.outputFormat).toBe("mkv");
       expect(storedCourse?.segmentConcurrency).toBe(1);

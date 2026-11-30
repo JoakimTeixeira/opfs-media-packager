@@ -17,18 +17,18 @@ const renditionMaster = `#EXTM3U
 `;
 
 test("should integrate a referrer-aware master response into a quality ladder", async () => {
-  const lessonUrl =
+  const topicUrl =
     "https://training.example/courses/course/lessons/1?chapter=1";
 
   const mediaUrl = "https://media.example.net/course/master.m3u8";
 
   const requestInit = createMediaRequest({
     mediaUrl,
-    sourcePageUrl: lessonUrl,
+    sourcePageUrl: topicUrl,
   });
 
   assert.strictEqual(requestInit.referrerPolicy, "unsafe-url");
-  assert.strictEqual(requestInit.referrer, lessonUrl);
+  assert.strictEqual(requestInit.referrer, topicUrl);
 
   const respond = (init: RequestInit): Response => {
     const referrer = init.referrer ?? "";
@@ -38,7 +38,7 @@ test("should integrate a referrer-aware master response into a quality ladder", 
         ? referrer
         : `${new URL(referrer).origin}/`;
 
-    if (effectiveReferrer !== lessonUrl) {
+    if (effectiveReferrer !== topicUrl) {
       return new Response("Forbidden", { status: 403 });
     }
 
@@ -49,7 +49,7 @@ test("should integrate a referrer-aware master response into a quality ladder", 
   };
 
   const originOnly = respond({
-    referrer: lessonUrl,
+    referrer: topicUrl,
     referrerPolicy: "strict-origin-when-cross-origin",
   });
 

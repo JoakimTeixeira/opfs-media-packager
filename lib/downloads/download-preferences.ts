@@ -62,7 +62,7 @@ export function outputFormatOrDefault(value: ExternalValue): OutputFormat {
 const VALID_TRACK_DOWNLOAD_MODES: ReadonlySet<ExternalValue> =
   new Set<TrackDownloadMode>(["all", "videos", "documents"]);
 
-/** Selects what a playlist batch download includes from a saved value. */
+/** Selects what a track batch download includes from a saved value. */
 export function trackDownloadModeOrDefault(
   value: ExternalValue,
 ): TrackDownloadMode {
@@ -75,9 +75,9 @@ const VALID_TRACK_QUALITIES: ReadonlySet<string> =
   new Set<TrackQualityPreference>(["best", "1080", "720", "480", "smallest"]);
 
 /**
- * Selects the quality preference used when downloading every item in a
- * playlist. A quality is the video height such as 720p. "Best" picks the
- * highest quality available for each item.
+ * Selects the quality preference used when downloading every topic in a
+ * track. A quality is the video height such as 720p. "Best" picks the
+ * highest quality available for each topic.
  */
 export function trackQualityPreferenceOrDefault(
   value: string,
@@ -89,7 +89,7 @@ export function trackQualityPreferenceOrDefault(
 
 /**
  * Extracts a numeric quality height preference (e.g. "720") from a visible
- * quality dropdown label such as "720p (1280×720)" when updating playlist plans.
+ * quality dropdown label such as "720p (1280×720)" when updating track plans.
  */
 export function trackQualityPreferenceFromLabel(label: string): string {
   const match = /^(\d{3,4})p(?:\b|\s|\(|$)/i.exec(label.trim());
@@ -97,7 +97,7 @@ export function trackQualityPreferenceFromLabel(label: string): string {
   return match ? match[1] : "";
 }
 
-/** Selects whether playlist downloads include a detected subtitle file. */
+/** Selects whether track downloads include a detected subtitle file. */
 export function subtitleDownloadPreferenceOrDefault(
   value: string,
 ): SubtitleDownloadPreference {
@@ -123,7 +123,7 @@ export const SEGMENT_CONCURRENCY_OPTIONS: readonly PreferenceOption[] =
 
 /**
  * Renders a reusable download-preference select without duplicating labels or
- * option values across the individual and playlist download pages.
+ * option values across the individual and track download pages.
  */
 export function renderPreferenceOptions(
   select: HTMLSelectElement,

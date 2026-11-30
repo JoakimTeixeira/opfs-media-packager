@@ -1,7 +1,7 @@
 import { test, assert } from "vitest";
 import {
-  COURSE_ORIGIN,
-  type ApiLesson,
+  TRACK_ORIGIN,
+  type ApiTopic,
   stringField,
   EXT_ID,
 } from "./__mocks__/headless-track-scan-types.ts";
@@ -14,13 +14,13 @@ import {
 test("Tier 1.5 probes multiple linked posts sequentially, keeps parent Markdown & images intact, and appends distinct extraVideos and extraNotes", async () => {
   harness.reset();
   const sourceTabId = 46;
-  const lesson0Url = `${COURSE_ORIGIN}/c/sample-course/sections/1/lessons/10`;
-  const lesson1Url = `${COURSE_ORIGIN}/c/sample-course/sections/1/lessons/20`;
-  const post1Url = `${COURSE_ORIGIN}/c/events/reading-group`;
-  const post2Url = `${COURSE_ORIGIN}/c/community/sample-lesson`;
-  const post3Url = `${COURSE_ORIGIN}/c/notes/pattern-notes`;
+  const lesson0Url = `${TRACK_ORIGIN}/c/sample-course/sections/1/lessons/10`;
+  const lesson1Url = `${TRACK_ORIGIN}/c/sample-course/sections/1/lessons/20`;
+  const post1Url = `${TRACK_ORIGIN}/c/events/reading-group`;
+  const post2Url = `${TRACK_ORIGIN}/c/community/sample-lesson`;
+  const post3Url = `${TRACK_ORIGIN}/c/notes/pattern-notes`;
 
-  const lessons: readonly ApiLesson[] = [
+  const lessons: readonly ApiTopic[] = [
     {
       id: "10",
       url: lesson0Url,
@@ -103,7 +103,7 @@ test("Tier 1.5 probes multiple linked posts sequentially, keeps parent Markdown 
     [93, "Pattern Notes"],
   ]);
 
-  const playlistByUrl = new Map<string, { frameId: number; url: string }>([
+  const manifestByUrl = new Map<string, { frameId: number; url: string }>([
     [
       post1Url,
       {
@@ -229,7 +229,7 @@ test("Tier 1.5 probes multiple linked posts sequentially, keeps parent Markdown 
           { id: EXT_ID, tab: { id: tabId }, frameId, url: targetUrl },
         );
 
-        const playlist = playlistByUrl.get(targetUrl);
+        const playlist = manifestByUrl.get(targetUrl);
 
         if (playlist) {
           harness.emitWebRequest({
@@ -264,7 +264,7 @@ test("Tier 1.5 probes multiple linked posts sequentially, keeps parent Markdown 
     {
       type: "start-track-scan",
       sourceTabId,
-      outline: { title: "Sample Track", items: lessons },
+      outline: { title: "Sample Track", topics: lessons },
     },
     extSender,
   );

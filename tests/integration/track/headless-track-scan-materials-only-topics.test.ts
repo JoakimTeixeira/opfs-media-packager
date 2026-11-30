@@ -1,7 +1,7 @@
 import { test, assert } from "vitest";
 import {
   harness,
-  makeApiLessons,
+  makeApiTopics,
   extSender,
 } from "./__mocks__/headless-track-scan-setup.ts";
 
@@ -13,7 +13,7 @@ test("open-course-download includes materials-only and subtitle-only lessons in 
     [`track-scan:${scanId}`]: {
       id: scanId,
       title: "Mixed Content",
-      lessons: makeApiLessons(3),
+      lessons: makeApiTopics(3),
       discovered: [
         {
           topicIndex: 0,
@@ -73,7 +73,7 @@ test("open-course-download includes materials-only and subtitle-only lessons in 
   );
 
   assert.deepStrictEqual(
-    videosTaken?.trackDownload?.items.map((item) => item.topicIndex),
+    videosTaken?.trackDownload?.topics.map((item) => item.topicIndex),
     [1],
   );
 
@@ -98,7 +98,7 @@ test("open-course-download includes materials-only and subtitle-only lessons in 
   );
 
   assert.deepStrictEqual(
-    materialsTaken?.trackDownload?.items.map((item) => item.topicIndex),
+    materialsTaken?.trackDownload?.topics.map((item) => item.topicIndex),
     [0],
   );
 
@@ -119,7 +119,7 @@ test("open-course-download includes materials-only and subtitle-only lessons in 
   );
 
   assert.deepStrictEqual(
-    allTaken?.trackDownload?.items.map((item) => item.topicIndex),
+    allTaken?.trackDownload?.topics.map((item) => item.topicIndex),
     [0, 1],
   );
 });

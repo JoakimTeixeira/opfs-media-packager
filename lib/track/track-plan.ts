@@ -18,7 +18,7 @@ export interface UsableTrackTopic {
 
 export interface TrackOutline {
   readonly title: string;
-  readonly items: readonly UsableTrackTopic[];
+  readonly topics: readonly UsableTrackTopic[];
 }
 
 /**

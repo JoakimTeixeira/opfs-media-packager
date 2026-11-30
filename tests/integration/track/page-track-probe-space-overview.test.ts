@@ -80,9 +80,9 @@ test("should publish outline from course overview /c/<slug> pages, synthesize le
   const outlineMessage = posted.find(
     (entry) => entry.type === "track-outline",
   ) as
-    { readonly outline?: { readonly items: readonly unknown[] } } | undefined;
+    { readonly outline?: { readonly topics: readonly unknown[] } } | undefined;
 
-  assert.strictEqual(outlineMessage?.outline?.items.length, 2);
+  assert.strictEqual(outlineMessage?.outline?.topics.length, 2);
 
   // Batch probe works straight from /c/<slug> without a prior lesson API observation.
   const batch = await sandbox.runBatchProbe([
