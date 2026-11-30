@@ -2160,12 +2160,14 @@ async function recordTabTrackStream(
   const pageUrl = tab?.url || safeMediaUrl(stream?.sourceUrl) || "";
 
   if (embedUrl && !baseUrl) {
+    const pageHeading = await fetchActiveTabHeading(tabId);
+
     const built = await resolveEmbedPlayerStream(
       embedUrl,
       pageUrl,
       extraSubtitles,
       mediaAuthorizationRuleId,
-      tab?.title || "",
+      pageHeading || cleanLinkedTitle(tab?.title || ""),
       tabId,
     );
 
@@ -4874,11 +4876,43 @@ async function capturedInHiddenFrame(
   return true;
 }
 
+async function fetchActiveTabHeading(tabId: number): Promise<string> {
+  const headingResponse = externalRecord(
+    await chrome.tabs
+      .sendMessage(tabId, { type: "get-page-heading" }, { frameId: 0 })
+      .catch(() => null),
+  );
+
+  return typeof headingResponse?.title === "string"
+    ? boundedText(headingResponse.title, 240).trim()
+    : "";
+}
+
+function isGenericStreamTitle(title: string, tabTitle: string): boolean {
+  const trimmed = title.trim();
+
+  if (
+    !trimmed ||
+    trimmed === "Detected HLS manifest" ||
+    trimmed === "Track stream"
+  ) {
+    return true;
+  }
+
+  const cleanedTab = tabTitle ? cleanLinkedTitle(tabTitle) : "";
+
+  return Boolean(
+    (tabTitle && trimmed === tabTitle.trim()) ||
+    (cleanedTab && trimmed === cleanedTab),
+  );
+}
+
 function updatedManifestStream(
   existing: ProbedStream,
   detectedUrl: string,
   metadata: HlsMasterMetadata,
   qualityOptions: readonly VideoQualityOption[],
+  upgradedTitle = "",
 ): ProbedStream {
   const mergedQualityOptions = uniqueQualityOptions([
     ...existing.qualityOptions,
@@ -4892,6 +4926,7 @@ function updatedManifestStream(
 
   return {
     ...existing,
+    ...(upgradedTitle ? { title: upgradedTitle } : {}),
     url: metadata.isMaster ? detectedUrl : existing.url,
     kind: metadata.isMaster ? "master" : existing.kind,
     qualityOptions: mergedQualityOptions,
@@ -4968,12 +5003,22 @@ async function recordManifest(
     (item) => (streamIdentity(item.url) || item.key || item.url) === key,
   );
 
+  const activeTabTitle = currentTab?.title || tab?.title || "";
+
   if (latestExisting) {
+    const upgradedTitle = isGenericStreamTitle(
+      latestExisting.title,
+      activeTabTitle,
+    )
+      ? await fetchActiveTabHeading(details.tabId)
+      : "";
+
     const updated = updatedManifestStream(
       latestExisting,
       detectedUrl,
       metadata,
       qualityOptions,
+      upgradedTitle,
     );
 
     const nextStreams = [
@@ -4993,23 +5038,17 @@ async function recordManifest(
     return;
   }
 
-  const headingResponse = externalRecord(
-    await chrome.tabs
-      .sendMessage(details.tabId, { type: "get-page-heading" })
-      .catch(() => null),
-  );
-
-  const pageHeading =
-    typeof headingResponse?.title === "string"
-      ? boundedText(headingResponse.title, 240).trim()
-      : "";
+  const pageHeading = await fetchActiveTabHeading(details.tabId);
 
   const item: ProbedStream = {
     key,
     url: detectedUrl,
     host: new URL(details.url).host,
-    title: pageHeading || tab?.title || "Detected HLS manifest",
-    sourceUrl: tab?.url || "",
+    title:
+      pageHeading ||
+      cleanLinkedTitle(activeTabTitle) ||
+      "Detected HLS manifest",
+    sourceUrl: activePageUrl,
     kind: metadata.isMaster ? "master" : "media",
     qualityOptions,
     subtitles: metadata.subtitles,
@@ -6372,17 +6411,38 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
 
           await enqueueDetection(() => synchronizePageState(tabId, pageUrl));
 
-          const [state, stored, domDocumentsResponse] = await Promise.all([
-            refreshStoredQualityOptions(tabId),
-            chrome.storage.session.get(outlineKey(tabId)),
-            chrome.tabs
-              .sendMessage(
-                tabId,
-                { type: "extract-topic-documents" },
-                { frameId: 0 },
+          const [state, stored, domDocumentsResponse, pageHeading] =
+            await Promise.all([
+              refreshStoredQualityOptions(tabId),
+              chrome.storage.session.get(outlineKey(tabId)),
+              chrome.tabs
+                .sendMessage(
+                  tabId,
+                  { type: "extract-topic-documents" },
+                  { frameId: 0 },
+                )
+                .catch(() => null),
+              fetchActiveTabHeading(tabId),
+            ]);
+
+          const upgradedStreams = pageHeading
+            ? state.streams.map((stream) =>
+                isGenericStreamTitle(stream.title, tab.title || "") &&
+                stream.title !== pageHeading
+                  ? Object.freeze({ ...stream, title: pageHeading })
+                  : stream,
               )
-              .catch(() => null),
-          ]);
+            : state.streams;
+
+          const streamsChanged = upgradedStreams.some(
+            (stream, index) => stream !== state.streams[index],
+          );
+
+          if (streamsChanged) {
+            await enqueueDetection(() =>
+              setState(tabId, { ...state, streams: upgradedStreams }),
+            );
+          }
 
           const pageTracks = await collectActiveTabSubtitles(
             tabId,
@@ -6402,6 +6462,7 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
 
           return {
             ...state,
+            streams: upgradedStreams,
             subtitles: uniqueSubtitles([...state.subtitles, ...pageTracks]),
             ...(mergedDocuments ? { documents: mergedDocuments } : {}),
             trackOutline: stored[outlineKey(tabId)] || null,
