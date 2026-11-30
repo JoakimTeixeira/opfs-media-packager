@@ -56,6 +56,11 @@ export {
 } from "./topic-asset-urls.ts";
 export { prefixedDocumentFilename } from "./topic-asset-filenames.ts";
 export {
+  extractQuizMarkdown,
+  formatQuizMarkdown,
+  type QuizQuestionInput,
+} from "./topic-quiz-markdown.ts";
+export {
   countTopicCompanionDocuments,
   summarizeTopicCompanionDocuments,
   isTopicDownloadableForMode,

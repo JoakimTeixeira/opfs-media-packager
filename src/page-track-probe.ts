@@ -9,6 +9,7 @@ import {
   countTopicCompanionDocuments,
   emptyTopicCompanionDocuments,
   extractFeaturedMediaEmbed,
+  extractQuizMarkdown,
   extractTopicCompanionDocumentsFromLinksAndHtml,
   extractTopicCompanionDocumentsFromRichText,
   extractTopicFileAttachments,
@@ -715,6 +716,7 @@ interface PageMediaResponse {
     "serialized_rich_text_body",
     "featured_media",
     "featured_media_embed",
+    "quiz",
   ];
 
   function recordHasGenericTopicKey(record: Record<string, unknown>): boolean {
@@ -754,6 +756,39 @@ interface PageMediaResponse {
     return null;
   }
 
+  function withQuizMarkdown(
+    base: TopicCompanionDocuments | null,
+    quizMarkdown: string,
+  ): TopicCompanionDocuments | null {
+    if (!quizMarkdown) return base;
+
+    if (!base) {
+      return Object.freeze({
+        ...emptyTopicCompanionDocuments(),
+        markdown: quizMarkdown,
+      });
+    }
+
+    const combinedMarkdown = base.markdown.trim()
+      ? `${base.markdown.trimEnd()}\n\n${quizMarkdown}`
+      : quizMarkdown;
+
+    return Object.freeze({ ...base, markdown: combinedMarkdown });
+  }
+
+  function extractBodyHtmlField(payload: Record<string, unknown>): string {
+    const item = isObjectRecord(payload.lesson) ? payload.lesson : null;
+    const post = isObjectRecord(payload.post) ? payload.post : null;
+
+    return (
+      firstStringField(payload, ["body_html", "body_trix_content"]) ||
+      (item
+        ? firstStringField(item, ["body_html", "body_trix_content"])
+        : "") ||
+      (post ? firstStringField(post, ["body_html", "body_trix_content"]) : "")
+    );
+  }
+
   function extractDocumentsFromPayload(
     payload: unknown,
     title: string,
@@ -761,9 +796,8 @@ interface PageMediaResponse {
   ): TopicCompanionDocuments | null {
     if (!isObjectRecord(payload)) return null;
 
-    const item = isObjectRecord(payload.lesson) ? payload.lesson : null;
-    const post = isObjectRecord(payload.post) ? payload.post : null;
     const resolvedTitle = title.trim() || extractPropsTitle(payload);
+    const quizMarkdown = extractQuizMarkdown(payload, resolvedTitle);
     const embeddedVideo = extractFeaturedMediaEmbed(payload, pageUrl);
 
     const markdownEmbeddedVideo =
@@ -783,15 +817,12 @@ interface PageMediaResponse {
         },
       );
 
-      if (countTopicCompanionDocuments(richDocuments) > 0) return richDocuments;
+      if (countTopicCompanionDocuments(richDocuments) > 0) {
+        return withQuizMarkdown(richDocuments, quizMarkdown);
+      }
     }
 
-    const bodyHtml =
-      firstStringField(payload, ["body_html", "body_trix_content"]) ||
-      (item
-        ? firstStringField(item, ["body_html", "body_trix_content"])
-        : "") ||
-      (post ? firstStringField(post, ["body_html", "body_trix_content"]) : "");
+    const bodyHtml = extractBodyHtmlField(payload);
 
     if (bodyHtml) {
       const htmlDocuments = extractTopicCompanionDocumentsFromLinksAndHtml({
@@ -801,20 +832,25 @@ interface PageMediaResponse {
         embeddedVideo: markdownEmbeddedVideo,
       });
 
-      if (countTopicCompanionDocuments(htmlDocuments) > 0) return htmlDocuments;
+      if (countTopicCompanionDocuments(htmlDocuments) > 0) {
+        return withQuizMarkdown(htmlDocuments, quizMarkdown);
+      }
     }
 
-    if (!markdownEmbeddedVideo) return null;
-
-    const videoOnlyDocuments = withEmbeddedVideoMarkdown(
-      emptyTopicCompanionDocuments(),
-      markdownEmbeddedVideo,
-      resolvedTitle,
-    );
-
-    return countTopicCompanionDocuments(videoOnlyDocuments) > 0
-      ? videoOnlyDocuments
+    const videoOnlyDocuments = markdownEmbeddedVideo
+      ? withEmbeddedVideoMarkdown(
+          emptyTopicCompanionDocuments(),
+          markdownEmbeddedVideo,
+          resolvedTitle,
+        )
       : null;
+
+    const usableVideoDocs =
+      videoOnlyDocuments && countTopicCompanionDocuments(videoOnlyDocuments) > 0
+        ? videoOnlyDocuments
+        : null;
+
+    return withQuizMarkdown(usableVideoDocs, quizMarkdown);
   }
 
   const DIRECT_VIDEO_RECORD_KEYS: readonly string[] = [
