@@ -30,6 +30,7 @@ import {
   type TopicMarkdownNote,
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
+import { topicNumberPrefix } from "../lib/materials/topic-asset-filenames.ts";
 import {
   buildPdfFromJpegPages,
   jpegDimensions,
@@ -45,6 +46,7 @@ import {
   masterUrlForDetectedManifest,
 } from "../lib/media/player-adapters.ts";
 import {
+  normalizeTopicTitleKey,
   usableTrackTopics,
   type TrackTopicInput,
   type UsableTrackTopic,
@@ -4907,6 +4909,78 @@ function isGenericStreamTitle(title: string, tabTitle: string): boolean {
   );
 }
 
+function normalizedOutlineUrl(rawUrl: string): string {
+  const safe = safeMediaUrl(rawUrl);
+
+  if (!safe) return "";
+
+  try {
+    const parsed = new URL(safe);
+
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+function prefixFromMatchedTopic(topic: ExternalRecord | undefined): string {
+  return typeof topic?.fileTitle === "string"
+    ? topicNumberPrefix(topic.fileTitle)
+    : "";
+}
+
+function outlineTopicPrefixForPage(
+  trackOutline: ExternalValue,
+  pageUrl: string,
+  heading: string,
+): string {
+  const outlineRecord = externalRecord(trackOutline);
+
+  const rawTopics = Array.isArray(outlineRecord?.topics)
+    ? outlineRecord.topics
+    : [];
+
+  if (!rawTopics.length) return "";
+
+  const topicRecords = rawTopics
+    .map((candidate) => externalRecord(candidate))
+    .filter(isPresent);
+
+  const activeMatch = topicRecords.find(
+    (topic) => topic.navigationIndex === -1,
+  );
+
+  if (activeMatch) return prefixFromMatchedTopic(activeMatch);
+
+  const targetNormalizedUrl = normalizedOutlineUrl(pageUrl);
+
+  const urlMatches = targetNormalizedUrl
+    ? topicRecords.filter(
+        (topic) =>
+          typeof topic.url === "string" &&
+          normalizedOutlineUrl(topic.url) === targetNormalizedUrl,
+      )
+    : [];
+
+  if (urlMatches.length === 1) return prefixFromMatchedTopic(urlMatches[0]);
+
+  const headingKey = heading ? normalizeTopicTitleKey(heading) : "";
+
+  const headingMatches = headingKey
+    ? topicRecords.filter(
+        (topic) =>
+          typeof topic.fileTitle === "string" &&
+          normalizeTopicTitleKey(topic.fileTitle) === headingKey,
+      )
+    : [];
+
+  if (headingMatches.length === 1) {
+    return prefixFromMatchedTopic(headingMatches[0]);
+  }
+
+  return "";
+}
+
 function updatedManifestStream(
   existing: ProbedStream,
   detectedUrl: string,
@@ -6425,14 +6499,31 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
               fetchActiveTabHeading(tabId),
             ]);
 
-          const upgradedStreams = pageHeading
-            ? state.streams.map((stream) =>
-                isGenericStreamTitle(stream.title, tab.title || "") &&
-                stream.title !== pageHeading
-                  ? Object.freeze({ ...stream, title: pageHeading })
-                  : stream,
-              )
-            : state.streams;
+          const trackOutline = stored[outlineKey(tabId)] || null;
+
+          const outlinePrefix = outlineTopicPrefixForPage(
+            trackOutline,
+            pageUrl,
+            pageHeading,
+          );
+
+          const upgradedStreams = state.streams.map((stream) => {
+            const resolvedTitle =
+              pageHeading && isGenericStreamTitle(stream.title, tab.title || "")
+                ? pageHeading
+                : stream.title;
+
+            const prefixedTitle =
+              outlinePrefix &&
+              !topicNumberPrefix(resolvedTitle) &&
+              !isGenericStreamTitle(resolvedTitle, tab.title || "")
+                ? `${outlinePrefix}${resolvedTitle}`
+                : resolvedTitle;
+
+            return prefixedTitle && prefixedTitle !== stream.title
+              ? Object.freeze({ ...stream, title: prefixedTitle })
+              : stream;
+          });
 
           const streamsChanged = upgradedStreams.some(
             (stream, index) => stream !== state.streams[index],
@@ -6465,7 +6556,7 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
             streams: upgradedStreams,
             subtitles: uniqueSubtitles([...state.subtitles, ...pageTracks]),
             ...(mergedDocuments ? { documents: mergedDocuments } : {}),
-            trackOutline: stored[outlineKey(tabId)] || null,
+            trackOutline,
           };
         })
         .then((payload) => sendResponse(payload))
