@@ -1,6 +1,7 @@
 import {
   trackRootFolderName,
   normalizeTopicTitleKey,
+  stripTrailingSiteSuffixes,
   type TrackOutline,
   type UsableTrackTopic as TrackOutlineTopic,
 } from "../lib/track/track-plan.ts";
@@ -241,6 +242,9 @@ function activeTopicRoot(): Element | null {
   );
 }
 
+const BACK_NAVIGATION_HEADING_PATTERN =
+  /^(?:voltar(?:\s+(?:para|ao|a|às|aos)\b|\s*$)|back(?:\s+to\b|\s*$))/i;
+
 function firstNonEmptyHeading(
   root: ParentNode,
   selectors: readonly string[],
@@ -249,7 +253,9 @@ function firstNonEmptyHeading(
     for (const element of root.querySelectorAll(selector)) {
       const heading = cleanText(element.textContent || "");
 
-      if (heading) return heading;
+      if (heading && !BACK_NAVIGATION_HEADING_PATTERN.test(heading)) {
+        return heading;
+      }
     }
   }
 
@@ -281,10 +287,12 @@ function currentPageHeading(): string {
     if (element.closest("aside, nav, header, [role=complementary]")) continue;
     const heading = cleanText(element.textContent || "");
 
-    if (heading) return heading;
+    if (heading && !BACK_NAVIGATION_HEADING_PATTERN.test(heading)) {
+      return heading;
+    }
   }
 
-  return cleanText(document.title.replace(/\s+[|·]\s+[^|·]{2,60}$/, ""));
+  return stripTrailingSiteSuffixes(document.title);
 }
 
 function handleProbeTrackTopicsMessage(
@@ -2233,11 +2241,10 @@ function overviewSectionTitle(
 }
 
 function overviewTrackTitle(): string {
-  const heading = document.querySelector(
-    "main h1, [role=main] h1, h1",
-  )?.textContent;
-
-  const cleaned = cleanText(heading || "");
+  const cleaned = firstNonEmptyHeading(document, [
+    "main h1, [role=main] h1",
+    "h1",
+  ]);
 
   if (cleaned && isSectionHeadingText(cleaned)) return cleaned;
 
