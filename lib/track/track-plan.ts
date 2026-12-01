@@ -108,3 +108,47 @@ export function normalizeTopicTitleKey(value: string): string {
     .trim()
     .toLowerCase();
 }
+
+const TRAILING_SITE_SUFFIX_PATTERN = /\s+[|·]\s+([^|·]{2,60})$/;
+
+function isBrandVariantPair(left: string, right: string): boolean {
+  if (left === right) return true;
+
+  if (right.length >= 4 && left.startsWith(right)) return true;
+
+  return left.length >= 4 && right.startsWith(left);
+}
+
+/**
+ * Strips one trailing site suffix (such as `"| Academy"`) and removes a
+ * duplicate or layered brand suffix (such as `"| Dev Club | Dev club"` or
+ * `"| LearnPro | Learn"`) while preserving legitimate separators in titles.
+ */
+export function stripTrailingSiteSuffixes(rawTitle: string): string {
+  const cleaned = rawTitle.replace(/\s+/g, " ").trim();
+
+  if (!cleaned) return "";
+
+  const firstMatch = TRAILING_SITE_SUFFIX_PATTERN.exec(cleaned);
+
+  if (!firstMatch) return cleaned;
+
+  const withoutFirst = cleaned.slice(0, firstMatch.index).trim();
+
+  if (!withoutFirst) return cleaned;
+
+  const secondMatch = TRAILING_SITE_SUFFIX_PATTERN.exec(withoutFirst);
+
+  if (!secondMatch) return withoutFirst;
+
+  const withoutSecond = withoutFirst.slice(0, secondMatch.index).trim();
+
+  if (!withoutSecond) return withoutFirst;
+
+  return isBrandVariantPair(
+    secondMatch[1].trim().toLowerCase(),
+    firstMatch[1].trim().toLowerCase(),
+  )
+    ? withoutSecond
+    : withoutFirst;
+}

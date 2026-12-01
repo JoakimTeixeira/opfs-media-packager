@@ -1,9 +1,12 @@
+import type { Browser } from "@playwright/test";
 import { test, expect } from "../support/extension.ts";
 import { contentScript } from "./support/track-page.ts";
 
-test("get-page-heading skips empty heading nodes and returns the visible topic title instead of document.title", async ({
-  sharedBrowser,
-}) => {
+async function queryPageHeading(
+  sharedBrowser: Browser,
+  targetUrl: string,
+  htmlBody: string,
+): Promise<string> {
   const page = await sharedBrowser.newPage();
 
   try {
@@ -11,25 +14,11 @@ test("get-page-heading skips empty heading nodes and returns the visible topic t
       route.fulfill({
         status: 200,
         contentType: "text/html; charset=utf-8",
-        body: `<!doctype html><html>
-          <head><title>AI Workshop Recording | Academy</title></head>
-          <body>
-            <header><h1>Workshop Navigation Header</h1></header>
-            <aside><h2>Sidebar Section Title</h2></aside>
-            <main>
-              <h1>   </h1>
-              <h2></h2>
-              <h2>Subagent, Multi Agent and Agent Teams</h2>
-              <article><h2>References</h2></article>
-            </main>
-          </body>
-        </html>`,
+        body: htmlBody,
       }),
     );
 
-    await page.goto(
-      "https://training.example/c/ai-workshop-recording/sections/9102/lessons/34105",
-    );
+    await page.goto(targetUrl);
 
     await page.addScriptTag({
       content: `
@@ -45,7 +34,7 @@ test("get-page-heading skips empty heading nodes and returns the visible topic t
 
     await page.addScriptTag({ content: contentScript });
 
-    const response = await page.evaluate(() => {
+    return await page.evaluate(() => {
       const listeners = (
         window as unknown as {
           readonly __pageHeadingListeners: ((
@@ -68,9 +57,66 @@ test("get-page-heading skips empty heading nodes and returns the visible topic t
 
       return replyBox.title;
     });
-
-    expect(response).toBe("Subagent, Multi Agent and Agent Teams");
   } finally {
     await page.close();
   }
+}
+
+test("get-page-heading skips empty heading nodes and returns the visible topic title instead of document.title", async ({
+  sharedBrowser,
+}) => {
+  const heading = await queryPageHeading(
+    sharedBrowser,
+    "https://training.example/c/ai-workshop-recording/sections/9102/lessons/34105",
+    `<!doctype html><html>
+      <head><title>AI Workshop Recording | Academy</title></head>
+      <body>
+        <header><h1>Workshop Navigation Header</h1></header>
+        <aside><h2>Sidebar Section Title</h2></aside>
+        <main>
+          <h1>   </h1>
+          <h2></h2>
+          <h2>Subagent, Multi Agent and Agent Teams</h2>
+          <article><h2>References</h2></article>
+        </main>
+      </body>
+    </html>`,
+  );
+
+  expect(heading).toBe("Subagent, Multi Agent and Agent Teams");
+});
+
+test("get-page-heading skips back-navigation h1 headings and strips duplicate layered site suffixes from document.title", async ({
+  sharedBrowser,
+}) => {
+  const postHeading = await queryPageHeading(
+    sharedBrowser,
+    "https://training.example/c/weekly-classes/database-scaling-part-1",
+    `<!doctype html><html>
+      <head><title>Weekly Classes | Dev Club | Dev club</title></head>
+      <body>
+        <main>
+          <h1>Voltar para Aulas Semanais</h1>
+          <h1>Database Scaling: Query Plan to Read Replica</h1>
+        </main>
+      </body>
+    </html>`,
+  );
+
+  expect(postHeading).toBe("Database Scaling: Query Plan to Read Replica");
+
+  const titleFallbackHeading = await queryPageHeading(
+    sharedBrowser,
+    "https://training.example/c/mcp-fundamentals/sections/1250/lessons/4837",
+    `<!doctype html><html>
+      <head><title>MCP Fundamentals | Dev Club | Dev club</title></head>
+      <body>
+        <main>
+          <h1>Voltar</h1>
+        </main>
+      </body>
+    </html>`,
+  );
+
+  expect(titleFallbackHeading).toBe("MCP Fundamentals");
 });

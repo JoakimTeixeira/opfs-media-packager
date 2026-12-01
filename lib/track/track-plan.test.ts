@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   trackRootFolderName,
   normalizeTopicTitleKey,
+  stripTrailingSiteSuffixes,
   usableTrackTopics,
 } from "./track-plan.ts";
 import { sanitizeFilenameStem } from "../shared/filename.ts";
@@ -143,5 +144,41 @@ test("should normalize raw and filename-sanitized topic and section titles ident
   assert.equal(
     normalizeTopicTitleKey("9. Estruturas de Evolução de Modelo"),
     "estruturas de evolucao de modelo",
+  );
+});
+
+test("should strip single and duplicate or layered trailing site suffixes while keeping internal pipes", () => {
+  assert.equal(stripTrailingSiteSuffixes("   "), "");
+
+  assert.equal(
+    stripTrailingSiteSuffixes("Standalone Topic"),
+    "Standalone Topic",
+  );
+
+  assert.equal(stripTrailingSiteSuffixes("MCP Basics | Academy"), "MCP Basics");
+
+  assert.equal(
+    stripTrailingSiteSuffixes("MCP Basics | Dev Club | Dev club"),
+    "MCP Basics",
+  );
+
+  assert.equal(
+    stripTrailingSiteSuffixes("Technical Track | LearnPro | Learn"),
+    "Technical Track",
+  );
+
+  assert.equal(
+    stripTrailingSiteSuffixes("Short Track | Learn | LearnPro"),
+    "Short Track",
+  );
+
+  assert.equal(
+    stripTrailingSiteSuffixes("Expert | Onboarding Checklist | Dev Club"),
+    "Expert | Onboarding Checklist",
+  );
+
+  assert.equal(
+    stripTrailingSiteSuffixes("3rd Edition | Downtown | Learn"),
+    "3rd Edition | Downtown",
   );
 });

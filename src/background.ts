@@ -47,6 +47,7 @@ import {
 } from "../lib/media/player-adapters.ts";
 import {
   normalizeTopicTitleKey,
+  stripTrailingSiteSuffixes,
   usableTrackTopics,
   type TrackTopicInput,
   type UsableTrackTopic,
@@ -1352,7 +1353,7 @@ function cleanLinkedTitle(rawTitle: string): string {
 
   if (!cleaned) return "";
 
-  return cleaned.replace(/\s+[|·]\s+[^|·]{2,60}$/, "").trim() || cleaned;
+  return stripTrailingSiteSuffixes(cleaned) || cleaned;
 }
 
 /**
