@@ -241,7 +241,7 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
 
       return {
         documents: {
-          markdown: "# Normal Sidebar Lesson\n",
+          markdown: "Normal sidebar lesson notes.\n",
           images: [],
           pdfs: [],
           diagrams: [],

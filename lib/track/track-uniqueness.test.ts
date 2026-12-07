@@ -4,6 +4,7 @@ import {
   collectOtherTopicStreamKeys,
   isDuplicateDocumentsForOtherTopic,
   isDuplicateStreamForOtherTopic,
+  isMismatchedTopicMarkdownTitle,
   type DiscoveredTopicIdentity,
 } from "./track-uniqueness.ts";
 
@@ -165,4 +166,59 @@ test("isDuplicateDocumentsForOtherTopic detects duplicate non-trivial markdown w
 
   assert.equal(isDuplicateDocumentsForOtherTopic(discovered, 4, {}), false);
   assert.equal(isDuplicateDocumentsForOtherTopic(discovered, 4, null), false);
+});
+
+test("isMismatchedTopicMarkdownTitle detects headings belonging to a different video while allowing matching or generic titles", () => {
+  assert.equal(
+    isMismatchedTopicMarkdownTitle(
+      "2.3 Subagent, Multi Agent and Agent Teams",
+      {
+        markdown: "# Fluxos Subagent, Multi Agent e times de Agentes\n\nNotas.",
+      },
+    ),
+    false,
+  );
+
+  assert.equal(
+    isMismatchedTopicMarkdownTitle("1.1 O que vai ser construído", {
+      markdown: "# 1.1 O que vai ser construido #\n\nConteudo.",
+    }),
+    false,
+  );
+
+  assert.equal(
+    isMismatchedTopicMarkdownTitle("2.2 Aula Somente Nota", {
+      markdown: "# Nota da aula\n\nDetalhes.",
+    }),
+    false,
+  );
+
+  assert.equal(
+    isMismatchedTopicMarkdownTitle(
+      "2.3 Subagent, Multi Agent and Agent Teams",
+      {
+        markdown: "# Spec Driven Architecture and MCP Rules\n\nConteudo 1.1.",
+      },
+    ),
+    true,
+  );
+
+  assert.equal(
+    isMismatchedTopicMarkdownTitle(
+      "2.3 Subagent, Multi Agent and Agent Teams",
+      {
+        markdown: "## Referências\n\n- Link",
+      },
+    ),
+    false,
+  );
+
+  assert.equal(
+    isMismatchedTopicMarkdownTitle("Detected HLS manifest", {
+      markdown: "# Spec Driven Architecture and MCP Rules\n",
+    }),
+    false,
+  );
+
+  assert.equal(isMismatchedTopicMarkdownTitle("2.3 Topic", null), false);
 });

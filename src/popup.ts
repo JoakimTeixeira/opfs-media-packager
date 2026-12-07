@@ -6,9 +6,13 @@ import {
 } from "../lib/materials/topic-assets.ts";
 import {
   DEFAULT_OUTPUT_FORMAT,
+  DEFAULT_TRACK_DOWNLOAD_MODE,
   OUTPUT_FORMAT_OPTIONS,
+  TRACK_DOWNLOAD_MODE_OPTIONS,
   outputFormatOrDefault,
   renderPreferenceOptions,
+  trackDownloadModeOrDefault,
+  type TrackDownloadMode,
 } from "../lib/downloads/download-preferences.ts";
 import type { VideoQualityOption } from "../lib/media/hls-master.ts";
 import { icon } from "../lib/shared/icons.ts";
@@ -34,7 +38,9 @@ interface PopupState {
   readonly subtitles?: readonly SubtitleTrackCandidate[];
   readonly documents?: TopicCompanionDocuments | null;
   readonly trackOutline?: TrackOutline | null;
+  readonly pageTitle?: string;
   readonly preferredOutput?: string;
+  readonly preferredDownloadMode?: TrackDownloadMode;
   readonly preferredQualityLabel: string;
 }
 
@@ -50,6 +56,10 @@ const list = requireElement<HTMLElement>("#list");
 const site = requireElement<HTMLElement>("#site");
 const clear = requireElement<HTMLButtonElement>("#clear");
 const popupStatus = requireElement<HTMLElement>("#popup-status");
+
+const userSelection: { downloadMode: TrackDownloadMode | null } = {
+  downloadMode: null,
+};
 
 const [tab] = await chrome.tabs.query({
   active: true,
@@ -98,10 +108,98 @@ function preferredQualityIndex(
   return index < 0 ? 0 : index;
 }
 
+async function sendOpenDownload(
+  downloadPayload: Record<string, unknown>,
+  button: HTMLButtonElement,
+  failureMessage: string,
+): Promise<void> {
+  const result = (await chrome.runtime
+    .sendMessage({
+      type: "open-download",
+      download: downloadPayload,
+    })
+    .catch(() => ({ ok: false }))) as
+    { ok?: boolean; error?: string } | undefined;
+
+  if (!result?.ok) {
+    button.disabled = false;
+    announce(failureMessage);
+
+    return;
+  }
+
+  window.close();
+}
+
+function renderDocumentsOnlyRow(
+  state: PopupState,
+  documentsCount: number,
+  documentSummary: readonly string[],
+): HTMLElement {
+  const row = document.createElement("article");
+
+  row.className = "item";
+  const header = document.createElement("div");
+
+  header.className = "stream-header";
+  header.append(node("span", "DOCS", "badge"));
+  const copy = document.createElement("div");
+
+  copy.className = "copy";
+  const titleText = state.pageTitle || "Companion documents";
+
+  copy.append(
+    node("div", titleText, "title"),
+    node(
+      "div",
+      documentSummary.length
+        ? documentSummary.join(" · ")
+        : `${documentsCount} companion document${documentsCount === 1 ? "" : "s"}`,
+      "host",
+    ),
+  );
+
+  header.append(copy);
+  const button = node("button", "Download documents", "download");
+
+  button.prepend(icon("download", ["icon"]));
+
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+
+    await chrome.storage.local.set({ trackDownloadMode: "documents" });
+
+    await sendOpenDownload(
+      {
+        url: "",
+        selectedQualityUrl: "",
+        title: titleText,
+        sourceUrl: activePageUrl,
+        sourceTabId: tabId,
+        downloadMode: "documents",
+        documents: state.documents,
+        autoStart: true,
+      },
+      button,
+      "Could not open the companion documents download. Refresh the page and try again.",
+    );
+  });
+
+  const controls = document.createElement("div");
+
+  controls.className = "controls";
+  controls.append(button);
+  row.append(header, controls);
+
+  return row;
+}
+
 function render(state: PopupState): void {
   list.replaceChildren();
   const streams = uniqueStreams(state.streams || []);
   const trackDetected = Boolean(state.trackOutline?.topics?.length);
+  const documentsCount = countTopicCompanionDocuments(state.documents);
+  const documentSummary = summarizeTopicCompanionDocuments(state.documents);
 
   if (trackDetected && state.trackOutline) {
     const trackOutline = state.trackOutline;
@@ -158,6 +256,14 @@ function render(state: PopupState): void {
   }
 
   if (!streams.length) {
+    if (documentsCount > 0) {
+      list.append(
+        renderDocumentsOnlyRow(state, documentsCount, documentSummary),
+      );
+
+      return;
+    }
+
     if (!trackDetected) {
       list.append(
         node("p", "No HLS manifest detected in this tab yet.", "empty"),
@@ -180,8 +286,6 @@ function render(state: PopupState): void {
     const copy = document.createElement("div");
 
     copy.className = "copy";
-
-    const documentSummary = summarizeTopicCompanionDocuments(state.documents);
 
     copy.append(
       node("div", stream.title, "title"),
@@ -238,8 +342,6 @@ function render(state: PopupState): void {
       quality.append(new Option(qualityOption.label, String(index)));
     });
 
-    quality.disabled = !qualityOptions.length;
-
     quality.value = String(
       preferredQualityIndex(qualityOptions, state.preferredQualityLabel),
     );
@@ -266,66 +368,102 @@ function render(state: PopupState): void {
     output.setAttribute("aria-label", "Output format");
     renderPreferenceOptions(output, OUTPUT_FORMAT_OPTIONS);
     output.value = outputFormatOrDefault(state.preferredOutput);
+
+    const downloadMode =
+      documentsCount > 0 ? document.createElement("select") : null;
+
+    if (downloadMode) {
+      downloadMode.className = "download-mode";
+      downloadMode.setAttribute("aria-label", "What to download");
+      renderPreferenceOptions(downloadMode, TRACK_DOWNLOAD_MODE_OPTIONS);
+
+      downloadMode.value = trackDownloadModeOrDefault(
+        state.preferredDownloadMode,
+      );
+    }
+
     const button = node("button", "Download", "download");
 
-    button.disabled = !qualityOptions.length;
     button.prepend(icon("download", ["icon"]));
 
+    const syncModeControls = (): void => {
+      const documentsOnly = downloadMode?.value === "documents";
+
+      quality.disabled = documentsOnly || !qualityOptions.length;
+      subtitle.disabled = documentsOnly;
+      output.disabled = documentsOnly;
+      button.disabled = documentsOnly ? false : !qualityOptions.length;
+    };
+
+    syncModeControls();
+
+    downloadMode?.addEventListener("change", () => {
+      const nextMode = trackDownloadModeOrDefault(downloadMode.value);
+
+      userSelection.downloadMode = nextMode;
+      chrome.storage.local.set({ trackDownloadMode: nextMode }).catch(() => {});
+      syncModeControls();
+    });
+
     button.addEventListener("click", async () => {
-      if (!qualityOptions.length) return;
+      const selectedMode: TrackDownloadMode = downloadMode
+        ? trackDownloadModeOrDefault(downloadMode.value)
+        : "all";
+
+      const qualityOption = qualityOptions[Number(quality.value)] || null;
+
+      if (selectedMode !== "documents" && !qualityOption) return;
       button.disabled = true;
-      const qualityOption = qualityOptions[Number(quality.value)];
 
       const track =
-        subtitles.find((item) => item.url === subtitle.value) || null;
+        selectedMode === "documents"
+          ? null
+          : subtitles.find((item) => item.url === subtitle.value) || null;
 
       await chrome.storage.local.set({
-        preferredOutput: output.value,
-        preferredQualityLabel: qualityOption.label,
+        ...(downloadMode ? { trackDownloadMode: selectedMode } : {}),
+        ...(selectedMode !== "documents" && qualityOption
+          ? {
+              preferredOutput: output.value,
+              preferredQualityLabel: qualityOption.label,
+            }
+          : {}),
       });
 
-      const result = (await chrome.runtime
-        .sendMessage({
-          type: "open-download",
-          download: {
-            url: qualityOption.url,
-            title: stream.title,
-            // Detection state can outlive a player navigation. The current tab
-            // is the signed-in page that the user explicitly opened this popup
-            // from, so it is the authoritative authorization context.
-            sourceUrl: activePageUrl || stream.sourceUrl,
-            sourceTabId: tabId,
-            selectedQualityUrl: qualityOption.url,
-            selectedLabel: qualityOption.label,
-            qualityOptions,
-            subtitle: track,
-            ...(countTopicCompanionDocuments(state.documents) > 0
-              ? { documents: state.documents }
-              : {}),
-            outputFormat: output.value,
-            autoStart: true,
-          },
-        })
-        .catch(() => ({ ok: false }))) as
-        { ok?: boolean; error?: string } | undefined;
-
-      if (!result?.ok) {
-        button.disabled = false;
-
-        announce(
-          "Could not open the download. Refresh the video page and try again.",
-        );
-
-        return;
-      }
-
-      window.close();
+      await sendOpenDownload(
+        {
+          url: selectedMode === "documents" ? "" : qualityOption?.url || "",
+          title: stream.title,
+          // Detection state can outlive a player navigation. The current tab
+          // is the signed-in page that the user explicitly opened this popup
+          // from, so it is the authoritative authorization context.
+          sourceUrl: activePageUrl || stream.sourceUrl,
+          sourceTabId: tabId,
+          selectedQualityUrl:
+            selectedMode === "documents" ? "" : qualityOption?.url || "",
+          selectedLabel:
+            selectedMode === "documents" ? "" : qualityOption?.label || "",
+          qualityOptions: selectedMode === "documents" ? [] : qualityOptions,
+          subtitle: track,
+          downloadMode: selectedMode,
+          ...(selectedMode !== "videos" && documentsCount > 0
+            ? { documents: state.documents }
+            : {}),
+          outputFormat: output.value,
+          autoStart: true,
+        },
+        button,
+        "Could not open the download. Refresh the video page and try again.",
+      );
     });
 
     const controls = document.createElement("div");
 
     controls.className = "controls";
+
+    if (downloadMode) controls.append(downloadMode);
     controls.append(quality, subtitle, output, button);
+    row.append(header);
     row.append(controls);
     streamList.append(row);
   });
@@ -354,6 +492,7 @@ async function refreshPopup(): Promise<void> {
     >,
     chrome.storage.local.get({
       preferredOutput: DEFAULT_OUTPUT_FORMAT,
+      trackDownloadMode: DEFAULT_TRACK_DOWNLOAD_MODE,
       preferredQualityLabel: "",
       renditionPreference: "",
       qualityPreference: "",
@@ -376,6 +515,9 @@ async function refreshPopup(): Promise<void> {
   render({
     ...state,
     preferredOutput: String(settings.preferredOutput || DEFAULT_OUTPUT_FORMAT),
+    preferredDownloadMode:
+      userSelection.downloadMode ??
+      trackDownloadModeOrDefault(settings.trackDownloadMode),
     preferredQualityLabel,
   });
 }

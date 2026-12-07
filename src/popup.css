@@ -184,7 +184,8 @@ main {
 }
 .quality,
 .subtitle,
-.output {
+.output,
+.download-mode {
   background: #182337;
   border: 1px solid #40516d;
   border-radius: 6px;
@@ -193,6 +194,9 @@ main {
   font-size: 12px;
   min-width: 0;
   padding: 7px;
+}
+.download-mode {
+  grid-column: 1 / -1;
 }
 .download {
   align-items: center;

@@ -56,6 +56,7 @@ import {
   collectOtherTopicStreamKeys,
   isDuplicateDocumentsForOtherTopic,
   isDuplicateStreamForOtherTopic,
+  isMismatchedTopicMarkdownTitle,
 } from "../lib/track/track-uniqueness.ts";
 import { createMediaRequest } from "../lib/media/media-request.ts";
 import {
@@ -1541,6 +1542,26 @@ function scanWithCheckedAdvance(
     : null;
 }
 
+function hasInvalidPassiveDocuments(
+  scan: TrackScan,
+  topicIndex: number,
+  expectedTitle: string,
+  documents: TopicCompanionDocuments | undefined,
+  linkedPostMode: boolean | undefined,
+): boolean {
+  if (!documents) return false;
+
+  if (
+    isDuplicateDocumentsForOtherTopic(scan.discovered, topicIndex, documents)
+  ) {
+    return true;
+  }
+
+  return (
+    !linkedPostMode && isMismatchedTopicMarkdownTitle(expectedTitle, documents)
+  );
+}
+
 /**
  * Stores a discovered stream for a specific item index inside a scan,
  * preserving previously discovered master URLs, subtitles, qualities, and
@@ -1573,21 +1594,23 @@ async function storeDiscoveredTopic(
 
     if (duplicateStream) return scanWithCheckedAdvance(scan, countChecked);
 
-    const duplicateDocuments =
+    const invalidDocuments =
       enforceUniqueAcrossTopics &&
-      isDuplicateDocumentsForOtherTopic(
-        scan.discovered,
+      hasInvalidPassiveDocuments(
+        scan,
         topicIndex,
+        item.fileTitle,
         stream.documents,
+        options?.linkedPostMode,
       );
 
-    if (duplicateDocuments && !stream.url) {
+    if (invalidDocuments && !stream.url) {
       return scanWithCheckedAdvance(scan, countChecked);
     }
 
     const { documents: _ignoredDocuments, ...streamWithoutDocuments } = stream;
 
-    const effectiveStream: ProbedStream = duplicateDocuments
+    const effectiveStream: ProbedStream = invalidDocuments
       ? Object.freeze(streamWithoutDocuments)
       : stream;
 
@@ -2022,7 +2045,7 @@ async function resolveEmbedPlayerStream(
     ...extraSubtitleUrls,
   ];
 
-  const effectiveTitle = parsed.title || fallbackText;
+  const resolvedTitle = parsed.title || fallbackText;
 
   if (parsed.hlsUrl) {
     const hlsStream = await buildProbedStream(
@@ -2030,13 +2053,13 @@ async function resolveEmbedPlayerStream(
       sourceUrl,
       combinedSubtitles,
       ruleId,
-      effectiveTitle,
+      resolvedTitle,
       sourceTabId,
     );
 
     if (hlsStream) {
-      return parsed.title
-        ? Object.freeze({ ...hlsStream, title: parsed.title })
+      return resolvedTitle
+        ? Object.freeze({ ...hlsStream, title: resolvedTitle })
         : hlsStream;
     }
   }
@@ -2046,7 +2069,7 @@ async function resolveEmbedPlayerStream(
   const subtitles = await resolveExtraSubtitleList(
     combinedSubtitles,
     sourceUrl,
-    effectiveTitle,
+    resolvedTitle,
     sourceTabId,
   );
 
@@ -2056,7 +2079,7 @@ async function resolveEmbedPlayerStream(
     key: streamIdentity(bestUrl) || bestUrl,
     url: bestUrl,
     host: new URL(bestUrl).host,
-    title: parsed.title || "Track stream",
+    title: resolvedTitle || "Track stream",
     sourceUrl,
     kind: "direct" as const,
     qualityOptions: parsed.progressiveOptions,
@@ -2175,7 +2198,16 @@ async function recordTabTrackStream(
     );
 
     if (built) {
-      await storeActiveTabProbedStream(tabId, pageUrl, built, documents);
+      const preferredTitle = pageHeading || built.title;
+
+      await storeActiveTabProbedStream(
+        tabId,
+        pageUrl,
+        preferredTitle !== built.title
+          ? Object.freeze({ ...built, title: preferredTitle })
+          : built,
+        documents,
+      );
     }
 
     return;
@@ -2958,16 +2990,20 @@ async function finalizeMissingStreamHiddenFrame(
 
   const scan = domDocuments ? await getTrackScan(context.scanId) : null;
 
-  const effectiveDocuments =
-    domDocuments &&
-    (!scan ||
-      !isDuplicateDocumentsForOtherTopic(
+  const invalidDomDocuments =
+    Boolean(domDocuments) &&
+    ((scan !== null &&
+      isDuplicateDocumentsForOtherTopic(
         scan.discovered,
         context.topicIndex,
         domDocuments,
-      ))
-      ? domDocuments
-      : null;
+      )) ||
+      (!context.linkedPostMode &&
+        !context.isLinkedVideo &&
+        isMismatchedTopicMarkdownTitle(context.item.fileTitle, domDocuments)));
+
+  const effectiveDocuments =
+    domDocuments && !invalidDomDocuments ? domDocuments : null;
 
   const linkedTitle = await fetchFramePageHeading(
     context.sourceTabId,
@@ -4924,24 +4960,18 @@ function normalizedOutlineUrl(rawUrl: string): string {
   }
 }
 
-function prefixFromMatchedTopic(topic: ExternalRecord | undefined): string {
-  return typeof topic?.fileTitle === "string"
-    ? topicNumberPrefix(topic.fileTitle)
-    : "";
-}
-
-function outlineTopicPrefixForPage(
+function matchedOutlineTopic(
   trackOutline: ExternalValue,
   pageUrl: string,
   heading: string,
-): string {
+): ExternalRecord | null {
   const outlineRecord = externalRecord(trackOutline);
 
   const rawTopics = Array.isArray(outlineRecord?.topics)
     ? outlineRecord.topics
     : [];
 
-  if (!rawTopics.length) return "";
+  if (!rawTopics.length) return null;
 
   const topicRecords = rawTopics
     .map((candidate) => externalRecord(candidate))
@@ -4951,7 +4981,7 @@ function outlineTopicPrefixForPage(
     (topic) => topic.navigationIndex === -1,
   );
 
-  if (activeMatch) return prefixFromMatchedTopic(activeMatch);
+  if (activeMatch) return activeMatch;
 
   const targetNormalizedUrl = normalizedOutlineUrl(pageUrl);
 
@@ -4963,7 +4993,7 @@ function outlineTopicPrefixForPage(
       )
     : [];
 
-  if (urlMatches.length === 1) return prefixFromMatchedTopic(urlMatches[0]);
+  if (urlMatches.length === 1) return urlMatches[0];
 
   const headingKey = heading ? normalizeTopicTitleKey(heading) : "";
 
@@ -4975,11 +5005,7 @@ function outlineTopicPrefixForPage(
       )
     : [];
 
-  if (headingMatches.length === 1) {
-    return prefixFromMatchedTopic(headingMatches[0]);
-  }
-
-  return "";
+  return headingMatches.length === 1 ? headingMatches[0] : null;
 }
 
 function updatedManifestStream(
@@ -6502,17 +6528,37 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
 
           const trackOutline = stored[outlineKey(tabId)] || null;
 
-          const outlinePrefix = outlineTopicPrefixForPage(
+          const matchedTopic = matchedOutlineTopic(
             trackOutline,
             pageUrl,
             pageHeading,
           );
 
+          const outlineTitle =
+            typeof matchedTopic?.fileTitle === "string"
+              ? matchedTopic.fileTitle
+              : "";
+
+          const outlinePrefix = outlineTitle
+            ? topicNumberPrefix(outlineTitle)
+            : "";
+
+          const resolvedPageHeading =
+            pageHeading && !isGenericStreamTitle(pageHeading, tab.title || "")
+              ? pageHeading
+              : "";
+
+          const authoritativeTitle = outlineTitle || resolvedPageHeading;
+
           const upgradedStreams = state.streams.map((stream) => {
-            const resolvedTitle =
-              pageHeading && isGenericStreamTitle(stream.title, tab.title || "")
-                ? pageHeading
-                : stream.title;
+            const shouldReplaceTitle =
+              Boolean(authoritativeTitle) &&
+              (state.streams.length === 1 ||
+                isGenericStreamTitle(stream.title, tab.title || ""));
+
+            const resolvedTitle = shouldReplaceTitle
+              ? authoritativeTitle
+              : stream.title;
 
             const prefixedTitle =
               outlinePrefix &&
@@ -6552,11 +6598,22 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
             domDocuments,
           );
 
+          const activePageTitle =
+            upgradedStreams[0]?.title || authoritativeTitle || pageHeading;
+
+          const verifiedDocuments =
+            mergedDocuments &&
+            activePageTitle &&
+            isMismatchedTopicMarkdownTitle(activePageTitle, mergedDocuments)
+              ? undefined
+              : mergedDocuments;
+
           return {
             ...state,
             streams: upgradedStreams,
             subtitles: uniqueSubtitles([...state.subtitles, ...pageTracks]),
-            ...(mergedDocuments ? { documents: mergedDocuments } : {}),
+            ...(verifiedDocuments ? { documents: verifiedDocuments } : {}),
+            ...(activePageTitle ? { pageTitle: activePageTitle } : {}),
             trackOutline,
           };
         })
@@ -6641,7 +6698,7 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
       chrome.storage.session
         .set({ [`download-request:${downloadRequestId}`]: storedDownload })
         .then(async () => {
-          await authorizeDownloadMedia(download);
+          if (download.url) await authorizeDownloadMedia(download);
 
           await chrome.tabs.create({
             url: chrome.runtime.getURL(
