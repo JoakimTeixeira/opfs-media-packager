@@ -1,4 +1,4 @@
-import { readdir, rm } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test, expect } from "../support/extension.ts";
 import { generateTinyTsSegment } from "./support/download-actions.ts";
@@ -188,6 +188,139 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
       const thirdRunFiles = await readdir(trackDir);
 
       expect(thirdRunFiles).toContain("1.1 Intro.vtt");
+
+      // Individual document re-download skips already-saved images without creating "(1)" copies,
+      // and when Chrome uniquifies a filename, Markdown points to Chrome's actual saved name.
+      await setupPage.evaluate(
+        async ({ origin }) => {
+          await chrome.storage.session.set({
+            "download-request:single-dup-1": {
+              url: "",
+              selectedQualityUrl: "",
+              title: "1.4 Repeat Docs",
+              downloadMode: "documents",
+              documents: {
+                markdown: `# 1.4 Repeat Docs\n\n![](${origin}/redirect-img?X-Amz-Signature=one)\n`,
+                images: [
+                  {
+                    kind: "image",
+                    url: `${origin}/redirect-img?X-Amz-Signature=one`,
+                    filename: "diagram.png",
+                    contentType: "image/png",
+                  },
+                ],
+                pdfs: [],
+                diagrams: [],
+                slides: [],
+              },
+            },
+            "download-request:single-dup-2": {
+              url: "",
+              selectedQualityUrl: "",
+              title: "1.4 Repeat Docs",
+              downloadMode: "documents",
+              documents: {
+                markdown: `# 1.4 Repeat Docs\n\n![](${origin}/redirect-img?X-Amz-Signature=two)\n`,
+                images: [
+                  {
+                    kind: "image",
+                    url: `${origin}/redirect-img?X-Amz-Signature=two`,
+                    filename: "diagram.png",
+                    contentType: "image/png",
+                  },
+                ],
+                pdfs: [],
+                diagrams: [],
+                slides: [],
+              },
+            },
+            "download-request:single-uniq-1": {
+              url: "",
+              selectedQualityUrl: "",
+              title: "1.5 Uniquify Docs",
+              downloadMode: "documents",
+              documents: {
+                markdown: `# 1.5 Uniquify Docs\n\n![](${origin}/redirect-img?X-Amz-Signature=three)\n`,
+                images: [
+                  {
+                    kind: "image",
+                    url: `${origin}/redirect-img?X-Amz-Signature=three`,
+                    filename: "diagram.png",
+                    contentType: "image/png",
+                  },
+                ],
+                pdfs: [],
+                diagrams: [],
+                slides: [],
+              },
+            },
+          });
+        },
+        { origin: baseUrl },
+      );
+
+      const singleDir = join(downloadsDir, "HLS Videos");
+
+      await downloadPage.goto(
+        `chrome-extension://${extensionId}/src/index.html?download-request=single-dup-1`,
+      );
+
+      await expect(downloadPage.locator("#message")).toHaveText(
+        "Companion documents finished",
+        { timeout: 15000 },
+      );
+
+      const hitsAfterFirstSingle = server.hitCount("image");
+
+      const firstSingleMarkdown = await readFile(
+        join(singleDir, "1.4 Repeat Docs.md"),
+        "utf8",
+      );
+
+      expect(firstSingleMarkdown).toContain("— Baixado como `1.4 diagram.png`");
+
+      await downloadPage.goto(
+        `chrome-extension://${extensionId}/src/index.html?download-request=single-dup-2`,
+      );
+
+      await expect(downloadPage.locator("#message")).toHaveText(
+        "Companion documents finished",
+        { timeout: 15000 },
+      );
+
+      expect(server.hitCount("image")).toBe(hitsAfterFirstSingle);
+
+      const singleFilesAfterRepeat = await readdir(singleDir);
+
+      expect(singleFilesAfterRepeat).not.toContain("1.4 diagram (1).png");
+      expect(singleFilesAfterRepeat).not.toContain("1.4 Repeat Docs (1).md");
+
+      await writeFile(
+        join(singleDir, "1.5 diagram.png"),
+        "existing-placeholder",
+      );
+
+      await downloadPage.goto(
+        `chrome-extension://${extensionId}/src/index.html?download-request=single-uniq-1`,
+      );
+
+      await expect(downloadPage.locator("#message")).toHaveText(
+        "Companion documents finished",
+        { timeout: 15000 },
+      );
+
+      const singleFilesAfterUniq = await readdir(singleDir);
+
+      expect(singleFilesAfterUniq).toContain("1.5 diagram (1).png");
+
+      const uniquifiedMarkdown = await readFile(
+        join(singleDir, "1.5 Uniquify Docs.md"),
+        "utf8",
+      );
+
+      expect(uniquifiedMarkdown).toContain(
+        "— Baixado como `1.5 diagram (1).png`",
+      );
     } finally {
       await downloadPage.close().catch(() => {});
       await server.close();

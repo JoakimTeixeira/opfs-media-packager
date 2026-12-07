@@ -115,6 +115,42 @@ test("should annotate Markdown inline links and non-inline attachments with down
     "[Diagrama](https://app.excalidraw.com/l/room/1) — Baixado como `1.2 Diagrama.svg`\n",
   );
 
+  // Empty-alt Markdown images and URLs containing the target filename still annotate inline.
+  const imageMarkdown =
+    "![](https://assets.example/diagram.png?X-Amz-Signature=abc)\n";
+
+  const annotatedImage = annotateMarkdownWithDownloadedArtifacts(
+    imageMarkdown,
+    [
+      {
+        kind: "image",
+        url: "https://assets.example/diagram.png?X-Amz-Signature=def",
+        filename: "diagram.png",
+      },
+    ],
+    canonicalDocumentUrlKey,
+  );
+
+  assert.equal(
+    annotatedImage,
+    "![](https://assets.example/diagram.png?X-Amz-Signature=abc) — Baixado como `diagram.png`\n",
+  );
+
+  assert.equal(
+    annotateMarkdownWithDownloadedArtifacts(
+      annotatedImage,
+      [
+        {
+          kind: "image",
+          url: "https://assets.example/diagram.png?X-Amz-Signature=def",
+          filename: "diagram.png",
+        },
+      ],
+      canonicalDocumentUrlKey,
+    ),
+    annotatedImage,
+  );
+
   assert.equal(cleanTopicMarkdown(""), "");
 
   assert.equal(

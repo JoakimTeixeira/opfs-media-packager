@@ -100,6 +100,76 @@ function stripTrailingPathSlash(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
 
+const VOLATILE_ASSET_QUERY_PARAM_EXACT = new Set([
+  "expires",
+  "signature",
+  "key-pair-id",
+  "policy",
+  "token",
+  "width",
+  "w",
+  "h",
+  "height",
+  "q",
+  "quality",
+  "auto",
+  "fit",
+  "format",
+  "dpr",
+  "fbclid",
+  "gclid",
+]);
+
+function stripQueryParams(
+  searchParams: URLSearchParams,
+  shouldRemove: (paramName: string) => boolean,
+): void {
+  for (const key of [...searchParams.keys()]) {
+    if (shouldRemove(key.toLowerCase())) {
+      searchParams.delete(key);
+    }
+  }
+}
+
+function isVolatileAssetQueryParam(name: string): boolean {
+  return (
+    name.startsWith("x-amz-") ||
+    name.startsWith("utm_") ||
+    VOLATILE_ASSET_QUERY_PARAM_EXACT.has(name)
+  );
+}
+
+function isTrackingQueryParam(name: string): boolean {
+  return (
+    name.startsWith("utm_") ||
+    name === "ref" ||
+    name === "fbclid" ||
+    name === "gclid"
+  );
+}
+
+function normalizeActiveStorageBlobMode(pathname: string): string {
+  return pathname.replace(
+    /\/rails\/active_storage\/blobs\/(?:redirect|proxy)\//,
+    "/rails/active_storage/blobs/",
+  );
+}
+
+const NON_STATIC_DOCUMENT_KINDS: ReadonlySet<string> = new Set([
+  "diagram",
+  "slides",
+  "note",
+  "video",
+]);
+
+function normalizeSlidesParams(parsed: URL): void {
+  const slideParam = parsed.searchParams.get("slide");
+
+  if (slideParam !== null && /^\d+$/.test(slideParam)) {
+    parsed.searchParams.delete("slide");
+  }
+}
+
 /**
  * Normalizes a topic document URL into a stable canonical key so identical
  * assets across topics (representations vs. blobs, trailing slashes, slide
@@ -113,31 +183,26 @@ export function canonicalDocumentUrlKey(
 
   if (!safe) return rawUrl.trim();
 
-  const normalized =
-    kind !== "diagram" &&
-    kind !== "slides" &&
-    kind !== "note" &&
-    kind !== "video"
-      ? activeStorageBlobUrl(safe) || safe
-      : safe;
-
+  const isStaticAsset = !NON_STATIC_DOCUMENT_KINDS.has(kind);
+  const normalized = isStaticAsset ? activeStorageBlobUrl(safe) || safe : safe;
   const parsed = new URL(normalized);
 
   parsed.pathname = stripTrailingPathSlash(parsed.pathname);
 
+  if (isStaticAsset) {
+    parsed.pathname = normalizeActiveStorageBlobMode(parsed.pathname);
+    stripQueryParams(parsed.searchParams, isVolatileAssetQueryParam);
+  }
+
   if (kind === "slides") {
-    const slideParam = parsed.searchParams.get("slide");
-
-    if (slideParam !== null && /^\d+$/.test(slideParam)) {
-      parsed.searchParams.delete("slide");
-    }
-
+    normalizeSlidesParams(parsed);
     parsed.hash = "";
 
     return parsed.href;
   }
 
   if (kind === "diagram") {
+    stripQueryParams(parsed.searchParams, isTrackingQueryParam);
     if (parsed.hash.length <= 1) parsed.hash = "";
 
     return parsed.href;
