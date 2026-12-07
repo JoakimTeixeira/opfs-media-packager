@@ -11,6 +11,7 @@ import {
   trackQualityPreferenceOrDefault,
   outputFormatOrDefault,
   renderPreferenceOptions,
+  segmentConcurrencyOrDefault,
   subtitleDownloadPreferenceOrDefault,
   type TrackDownloadMode,
 } from "./download-preferences.ts";
@@ -44,6 +45,11 @@ test("should normalize output, course quality, download mode, and subtitle prefe
   assert.equal(trackQualityPreferenceFromLabel("1080p (1920×1080)"), "1080");
   assert.equal(trackQualityPreferenceFromLabel("720p"), "720");
   assert.equal(trackQualityPreferenceFromLabel("1200 kbps"), "");
+  assert.equal(segmentConcurrencyOrDefault(6), 6);
+  assert.equal(segmentConcurrencyOrDefault(0), 1);
+  assert.equal(segmentConcurrencyOrDefault(99), 10);
+  assert.equal(segmentConcurrencyOrDefault(undefined), 3);
+  assert.equal(segmentConcurrencyOrDefault("8"), 3);
 });
 
 test("should share stable output, course download mode, and concurrency preferences", () => {

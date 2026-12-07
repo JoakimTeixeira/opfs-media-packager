@@ -1,4 +1,4 @@
-import { DEFAULT_SEGMENT_CONCURRENCY } from "./segments.ts";
+import { DEFAULT_SEGMENT_CONCURRENCY, clampConcurrency } from "./segments.ts";
 import type { ExternalValue } from "../security/external-values.ts";
 
 export type OutputFormat = "mp4" | "mkv";
@@ -102,6 +102,13 @@ export function subtitleDownloadPreferenceOrDefault(
   value: string,
 ): SubtitleDownloadPreference {
   return value === "none" ? "none" : DEFAULT_SUBTITLE_DOWNLOAD_PREFERENCE;
+}
+
+/** Selects parallel segment concurrency (1–10) from a saved or external value. */
+export function segmentConcurrencyOrDefault(value: ExternalValue): number {
+  return clampConcurrency(
+    typeof value === "number" ? value : DEFAULT_SEGMENT_CONCURRENCY,
+  );
 }
 
 const SEGMENT_CONCURRENCY_LABELS: Readonly<Record<string, string>> =

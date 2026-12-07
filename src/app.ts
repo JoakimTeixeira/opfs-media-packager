@@ -162,6 +162,7 @@ interface HandoffDownloadRequest {
   readonly sourceTabId?: number | null;
   readonly qualityOptions?: readonly VideoQualityOption[];
   readonly downloadMode?: TrackDownloadMode;
+  readonly segmentConcurrency?: number;
   readonly outputFormat?: string;
   readonly autoStart?: boolean;
   readonly subtitle?: KnownSubtitleTrack | null;
@@ -4682,6 +4683,12 @@ if (downloadRequestId) {
         );
 
         container.value = chosenFormat;
+
+        if (typeof handoffDownload.segmentConcurrency === "number") {
+          concurrency.value = String(
+            clampConcurrency(handoffDownload.segmentConcurrency),
+          );
+        }
 
         filename.value = mediaFilename(
           handoffDownload.title || "video",
