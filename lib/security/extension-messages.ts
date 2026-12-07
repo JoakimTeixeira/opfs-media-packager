@@ -1,6 +1,7 @@
 import { isApiTrackPage, isTrackPage } from "../track/track-adapters.ts";
 import {
   outputFormatOrDefault,
+  segmentConcurrencyOrDefault,
   trackDownloadModeOrDefault,
   type OutputFormat,
   type TrackDownloadMode,
@@ -28,6 +29,7 @@ export interface ValidatedDownloadRequest {
   readonly selectedLabel: string;
   readonly qualityOptions: readonly VideoQualityOption[];
   readonly downloadMode: TrackDownloadMode;
+  readonly segmentConcurrency: number;
   readonly outputFormat: OutputFormat;
   readonly autoStart: boolean;
   readonly subtitle: ValidatedSubtitleTrack | null;
@@ -193,6 +195,7 @@ export function validatedDownloadRequest(
       record.qualityOptions || record.renditions,
     ),
     downloadMode,
+    segmentConcurrency: segmentConcurrencyOrDefault(record.segmentConcurrency),
     outputFormat: outputFormatOrDefault(record.outputFormat),
     autoStart: record.autoStart === true,
     subtitle,
