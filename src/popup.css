@@ -185,6 +185,7 @@ main {
 .quality,
 .subtitle,
 .output,
+.concurrency,
 .download-mode {
   background: #182337;
   border: 1px solid #40516d;
@@ -205,6 +206,7 @@ main {
   display: inline-flex;
   font-size: 12px;
   gap: 5px;
+  grid-column: 1 / -1;
   justify-content: center;
 }
 .empty {

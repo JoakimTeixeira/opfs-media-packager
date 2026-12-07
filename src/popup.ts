@@ -8,12 +8,15 @@ import {
   DEFAULT_OUTPUT_FORMAT,
   DEFAULT_TRACK_DOWNLOAD_MODE,
   OUTPUT_FORMAT_OPTIONS,
+  SEGMENT_CONCURRENCY_OPTIONS,
   TRACK_DOWNLOAD_MODE_OPTIONS,
   outputFormatOrDefault,
   renderPreferenceOptions,
+  segmentConcurrencyOrDefault,
   trackDownloadModeOrDefault,
   type TrackDownloadMode,
 } from "../lib/downloads/download-preferences.ts";
+import { DEFAULT_SEGMENT_CONCURRENCY } from "../lib/downloads/segments.ts";
 import type { VideoQualityOption } from "../lib/media/hls-master.ts";
 import { icon } from "../lib/shared/icons.ts";
 import { mergeDetectedStreams } from "../lib/media/stream-collection.ts";
@@ -41,6 +44,7 @@ interface PopupState {
   readonly pageTitle?: string;
   readonly preferredOutput?: string;
   readonly preferredDownloadMode?: TrackDownloadMode;
+  readonly preferredSegmentConcurrency?: number;
   readonly preferredQualityLabel: string;
 }
 
@@ -57,8 +61,12 @@ const site = requireElement<HTMLElement>("#site");
 const clear = requireElement<HTMLButtonElement>("#clear");
 const popupStatus = requireElement<HTMLElement>("#popup-status");
 
-const userSelection: { downloadMode: TrackDownloadMode | null } = {
+const userSelection: {
+  downloadMode: TrackDownloadMode | null;
+  segmentConcurrency: number | null;
+} = {
   downloadMode: null,
+  segmentConcurrency: null,
 };
 
 const [tab] = await chrome.tabs.query({
@@ -369,6 +377,19 @@ function render(state: PopupState): void {
     renderPreferenceOptions(output, OUTPUT_FORMAT_OPTIONS);
     output.value = outputFormatOrDefault(state.preferredOutput);
 
+    const concurrency = document.createElement("select");
+
+    concurrency.className = "concurrency";
+    concurrency.setAttribute("aria-label", "Parallel segments");
+
+    SEGMENT_CONCURRENCY_OPTIONS.forEach((option) => {
+      concurrency.append(new Option(`Parallel: ${option.label}`, option.value));
+    });
+
+    concurrency.value = String(
+      segmentConcurrencyOrDefault(state.preferredSegmentConcurrency),
+    );
+
     const downloadMode =
       documentsCount > 0 ? document.createElement("select") : null;
 
@@ -392,10 +413,23 @@ function render(state: PopupState): void {
       quality.disabled = documentsOnly || !qualityOptions.length;
       subtitle.disabled = documentsOnly;
       output.disabled = documentsOnly;
+      concurrency.disabled = documentsOnly;
       button.disabled = documentsOnly ? false : !qualityOptions.length;
     };
 
     syncModeControls();
+
+    concurrency.addEventListener("change", () => {
+      const nextConcurrency = segmentConcurrencyOrDefault(
+        Number(concurrency.value),
+      );
+
+      userSelection.segmentConcurrency = nextConcurrency;
+
+      chrome.storage.local
+        .set({ segmentConcurrency: nextConcurrency })
+        .catch(() => {});
+    });
 
     downloadMode?.addEventListener("change", () => {
       const nextMode = trackDownloadModeOrDefault(downloadMode.value);
@@ -420,12 +454,17 @@ function render(state: PopupState): void {
           ? null
           : subtitles.find((item) => item.url === subtitle.value) || null;
 
+      const selectedConcurrency = segmentConcurrencyOrDefault(
+        Number(concurrency.value),
+      );
+
       await chrome.storage.local.set({
         ...(downloadMode ? { trackDownloadMode: selectedMode } : {}),
         ...(selectedMode !== "documents" && qualityOption
           ? {
               preferredOutput: output.value,
               preferredQualityLabel: qualityOption.label,
+              segmentConcurrency: selectedConcurrency,
             }
           : {}),
       });
@@ -446,6 +485,7 @@ function render(state: PopupState): void {
           qualityOptions: selectedMode === "documents" ? [] : qualityOptions,
           subtitle: track,
           downloadMode: selectedMode,
+          segmentConcurrency: selectedConcurrency,
           ...(selectedMode !== "videos" && documentsCount > 0
             ? { documents: state.documents }
             : {}),
@@ -462,7 +502,7 @@ function render(state: PopupState): void {
     controls.className = "controls";
 
     if (downloadMode) controls.append(downloadMode);
-    controls.append(quality, subtitle, output, button);
+    controls.append(quality, subtitle, output, concurrency, button);
     row.append(header);
     row.append(controls);
     streamList.append(row);
@@ -493,6 +533,7 @@ async function refreshPopup(): Promise<void> {
     chrome.storage.local.get({
       preferredOutput: DEFAULT_OUTPUT_FORMAT,
       trackDownloadMode: DEFAULT_TRACK_DOWNLOAD_MODE,
+      segmentConcurrency: DEFAULT_SEGMENT_CONCURRENCY,
       preferredQualityLabel: "",
       renditionPreference: "",
       qualityPreference: "",
@@ -518,6 +559,9 @@ async function refreshPopup(): Promise<void> {
     preferredDownloadMode:
       userSelection.downloadMode ??
       trackDownloadModeOrDefault(settings.trackDownloadMode),
+    preferredSegmentConcurrency:
+      userSelection.segmentConcurrency ??
+      segmentConcurrencyOrDefault(settings.segmentConcurrency),
     preferredQualityLabel,
   });
 }

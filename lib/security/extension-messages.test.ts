@@ -259,6 +259,7 @@ test("should validate the download request once at the privileged boundary", () 
       selectedLabel: "",
       qualityOptions: [],
       downloadMode: "all",
+      segmentConcurrency: 3,
       outputFormat: "mp4",
       autoStart: false,
       subtitle: null,
@@ -345,6 +346,25 @@ test("should validate the download request once at the privileged boundary", () 
       downloadMode: "all",
     }),
     null,
+  );
+
+  assert.equal(
+    validatedDownloadRequest({
+      url: "https://cdn.example/master.m3u8",
+      selectedQualityUrl: "https://cdn.example/720p/video.m3u8",
+      downloadMode: "videos",
+      segmentConcurrency: 6,
+    })?.segmentConcurrency,
+    6,
+  );
+
+  assert.equal(
+    validatedDownloadRequest({
+      url: "https://cdn.example/master.m3u8",
+      selectedQualityUrl: "https://cdn.example/720p/video.m3u8",
+      segmentConcurrency: 99,
+    })?.segmentConcurrency,
+    10,
   );
 
   assert.equal(

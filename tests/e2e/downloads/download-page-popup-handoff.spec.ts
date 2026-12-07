@@ -66,7 +66,9 @@ test("should start a popup handoff automatically before surfacing a playlist fai
 test("popup offers individual download modes, saves companion-documents-only mode, and preserves video title and container extension", async ({
   extensionFixture,
 }) => {
-  const { context, downloadsDir, extensionId } = extensionFixture;
+  const { context, downloadsDir, extensionId, serviceWorker } =
+    extensionFixture;
+
   const popup = await context.newPage();
   const openedPages: Page[] = [];
 
@@ -83,7 +85,10 @@ test("popup offers individual download modes, saves companion-documents-only mod
     });
 
     await popup.evaluate(async (currentTabId) => {
-      await chrome.storage.local.remove("trackDownloadMode");
+      await chrome.storage.local.remove([
+        "trackDownloadMode",
+        "segmentConcurrency",
+      ]);
 
       await chrome.storage.session.set({
         [`detections:${currentTabId}`]: {
@@ -129,6 +134,24 @@ test("popup offers individual download modes, saves companion-documents-only mod
       "Companion documents only (Markdown, images, PDFs, diagrams, slides)",
     ]);
 
+    const parallelSelect = popup.locator(
+      'select[aria-label="Parallel segments"]',
+    );
+
+    await expect(parallelSelect).toBeVisible();
+    await expect(parallelSelect).toHaveValue("3");
+    await parallelSelect.selectOption("6");
+
+    await expect
+      .poll(() =>
+        popup.evaluate(
+          async () =>
+            (await chrome.storage.local.get("segmentConcurrency"))
+              .segmentConcurrency,
+        ),
+      )
+      .toBe(6);
+
     await modeSelect.selectOption("documents");
 
     await expect(
@@ -142,6 +165,13 @@ test("popup offers individual download modes, saves companion-documents-only mod
     await expect(
       popup.locator('select[aria-label="Output format"]'),
     ).toBeDisabled();
+
+    await expect(parallelSelect).toBeDisabled();
+
+    await modeSelect.selectOption("videos");
+    await expect(parallelSelect).toBeEnabled();
+    await modeSelect.selectOption("documents");
+    await expect(parallelSelect).toBeDisabled();
 
     const cdp = await context.newCDPSession(popup);
 
@@ -196,6 +226,7 @@ test("popup offers individual download modes, saves companion-documents-only mod
           autoStart: false,
           downloadMode: "videos",
           outputFormat: "mkv",
+          segmentConcurrency: 6,
           qualityOptions: [
             {
               label: "720p",
@@ -226,9 +257,16 @@ test("popup offers individual download modes, saves companion-documents-only mod
     await expect(mkvPage.locator("#filename")).toHaveValue(
       "2.3 Fluxos Subagent.mkv",
     );
+
+    await expect(mkvPage.locator("#concurrency")).toHaveValue("6");
   } finally {
-    await popup
-      .evaluate(() => chrome.storage.local.remove("trackDownloadMode"))
+    await serviceWorker
+      .evaluate(() =>
+        chrome.storage.local.remove([
+          "trackDownloadMode",
+          "segmentConcurrency",
+        ]),
+      )
       .catch(() => {});
 
     for (const openedPage of openedPages) {
