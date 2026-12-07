@@ -1,8 +1,11 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
-const [harnessPath, testPath, coveragePath, outputPath] = process.argv.slice(2);
+const [harnessPath, testPath, coveragePath, outputPath, sourceRootArg] =
+  process.argv.slice(2);
+
+const sourceRoot = sourceRootArg || process.cwd();
 
 if (![harnessPath, testPath, coveragePath, outputPath].every(Boolean)) {
   throw new Error(
@@ -92,6 +95,78 @@ const badge = (label: string, message: string, color: string) => ({
   color,
 });
 
+const IGNORED_SOURCE_DIRECTORIES = new Set([
+  "node_modules",
+  "vendor",
+  "dist",
+  "coverage",
+  "reports",
+  "test-results",
+  ".git",
+  ".stryker-tmp",
+  ".agents",
+  ".github",
+]);
+
+const TYPESCRIPT_EXTENSIONS = new Set([".ts", ".mts", ".cts"]);
+const JAVASCRIPT_EXTENSIONS = new Set([".js", ".mjs", ".cjs"]);
+
+async function collectLanguageByteTotals(
+  directory: string,
+): Promise<{ readonly tsBytes: number; readonly jsBytes: number }> {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const totals = { tsBytes: 0, jsBytes: 0 };
+
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (IGNORED_SOURCE_DIRECTORIES.has(entry.name)) continue;
+
+      const nested = await collectLanguageByteTotals(
+        path.join(directory, entry.name),
+      );
+
+      totals.tsBytes += nested.tsBytes;
+      totals.jsBytes += nested.jsBytes;
+      continue;
+    }
+
+    const extension = path.extname(entry.name).toLowerCase();
+
+    if (
+      !TYPESCRIPT_EXTENSIONS.has(extension) &&
+      !JAVASCRIPT_EXTENSIONS.has(extension)
+    ) {
+      continue;
+    }
+
+    const fileStats = await stat(path.join(directory, entry.name));
+
+    if (TYPESCRIPT_EXTENSIONS.has(extension)) {
+      totals.tsBytes += fileStats.size;
+      continue;
+    }
+
+    totals.jsBytes += fileStats.size;
+  }
+
+  return totals;
+}
+
+async function measureTypeScriptPercentage(rootDir: string): Promise<number> {
+  const { tsBytes, jsBytes } = await collectLanguageByteTotals(rootDir);
+  const totalBytes = tsBytes + jsBytes;
+
+  return totalBytes > 0 ? Math.round((tsBytes / totalBytes) * 1000) / 10 : 0;
+}
+
+function formatPercentage(percentage: number): string {
+  return Number.isInteger(percentage)
+    ? `${percentage}%`
+    : `${percentage.toFixed(1)}%`;
+}
+
+const typeScriptPercentage = await measureTypeScriptPercentage(sourceRoot);
+
 const badges = {
   "harness.json": badge(
     "harness",
@@ -112,6 +187,12 @@ const badges = {
     "branch coverage",
     `${branchCoverage}%`,
     branchCoverage >= 96 ? "brightgreen" : "red",
+  ),
+  "node.json": badge("node", `v${process.versions.node}`, "brightgreen"),
+  "typescript.json": badge(
+    "TypeScript",
+    formatPercentage(typeScriptPercentage),
+    "3178c6",
   ),
 };
 
