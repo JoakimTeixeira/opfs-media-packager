@@ -234,7 +234,7 @@ function annotateMarkdownLine(
   ) => string,
 ): string {
   return line.replace(
-    /\[[^\]\n]+\]\((https?:\/\/[^\s)]+)\)/g,
+    /!?\[[^\]\n]*\]\((https?:\/\/[^\s)]+)\)/g,
     (fullLink, href: string) => {
       const match = findMatchingAnnotation(href, lookup, normalizeUrl);
 
@@ -242,7 +242,9 @@ function annotateMarkdownLine(
 
       match.matchedInline = true;
 
-      if (line.includes(match.artifact.filename)) return fullLink;
+      if (line.includes(`\`${artifactDisplayPath(match.artifact)}\``)) {
+        return fullLink;
+      }
 
       return `${fullLink}${artifactInlineSuffix(match.artifact)}`;
     },
