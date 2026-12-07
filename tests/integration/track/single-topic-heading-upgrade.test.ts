@@ -204,3 +204,95 @@ test("list-detections preserves the 1.1 outline prefix so companion diagrams ann
     `Veja [Diagramas mostrados na aula](${diagramUrl}) — Baixado como \`1.1 Diagramas mostrados na aula.svg\`.\n`,
   );
 });
+
+test("list-detections overrides opaque single-stream titles from the outline and discards mismatched Markdown headings", async () => {
+  harness.reset();
+  const tabId = 90;
+
+  const pageUrl =
+    "https://training.example/c/ai-workshop-recording/sections/9102/lessons/34105";
+
+  harness.tabs.set(tabId, {
+    id: tabId,
+    url: pageUrl,
+    title: "AI Workshop Recording | Academy",
+  });
+
+  harness.setTabMessageHandler(async (_id, message) => {
+    if (message.type === "get-page-heading") {
+      return { title: "Fluxos Subagent, Multi Agent e times de Agentes" };
+    }
+
+    if (message.type === "extract-topic-documents") {
+      return {
+        documents: {
+          markdown:
+            "# Context Engineering and MCP Rules\n\nStale companion notes from topic 1.1.",
+          images: [],
+          pdfs: [],
+          diagrams: [],
+          slides: [],
+        },
+      };
+    }
+
+    return {};
+  });
+
+  await harness.chromeMock.storage.session.set({
+    [`track-outline:${tabId}`]: {
+      title: "AI Workshop Recording",
+      topics: [
+        {
+          id: "34105",
+          url: pageUrl,
+          fileTitle: "2.3 Fluxos Subagent, Multi Agent e times de Agentes",
+          folderPath: ["(Workshop) AI Workshop Recording", "2. Advanced"],
+        },
+      ],
+    },
+    [`detections:${tabId}`]: {
+      pageUrl,
+      streams: [
+        {
+          key: "https://media.example.net/topic-2-3/",
+          url: "https://media.example.net/topic-2-3/playlist.m3u8",
+          host: "media.example.net",
+          title: "raw_export_session_23_final.mp4",
+          sourceUrl: pageUrl,
+          kind: "master",
+          qualityOptions: [
+            {
+              url: "https://media.example.net/topic-2-3/720p/video.m3u8",
+              label: "720p",
+            },
+          ],
+          subtitles: [],
+          detectedAt: Date.now(),
+        },
+      ],
+      subtitles: [],
+    },
+  });
+
+  const response = (await harness.sendRuntimeMessage(
+    { type: "list-detections", tabId },
+    extSender,
+  )) as {
+    readonly pageTitle?: string;
+    readonly streams?: readonly { readonly title: string }[];
+    readonly documents?: unknown;
+  };
+
+  assert.strictEqual(
+    response?.streams?.[0]?.title,
+    "2.3 Fluxos Subagent, Multi Agent e times de Agentes",
+  );
+
+  assert.strictEqual(
+    response?.pageTitle,
+    "2.3 Fluxos Subagent, Multi Agent e times de Agentes",
+  );
+
+  assert.strictEqual(response?.documents, undefined);
+});

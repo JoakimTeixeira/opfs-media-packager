@@ -1,7 +1,9 @@
 import { isApiTrackPage, isTrackPage } from "../track/track-adapters.ts";
 import {
   outputFormatOrDefault,
+  trackDownloadModeOrDefault,
   type OutputFormat,
+  type TrackDownloadMode,
 } from "../downloads/download-preferences.ts";
 import {
   externalRecord,
@@ -25,6 +27,7 @@ export interface ValidatedDownloadRequest {
   readonly sourceTabId: number | null;
   readonly selectedLabel: string;
   readonly qualityOptions: readonly VideoQualityOption[];
+  readonly downloadMode: TrackDownloadMode;
   readonly outputFormat: OutputFormat;
   readonly autoStart: boolean;
   readonly subtitle: ValidatedSubtitleTrack | null;
@@ -158,17 +161,22 @@ export function validatedDownloadRequest(
   const record = objectRecord(candidate);
 
   if (!record) return null;
-  const url = safeMediaUrl(record.url);
+  const downloadMode = trackDownloadModeOrDefault(record.downloadMode);
+  const url = safeMediaUrl(record.url) || "";
 
   // The last two properties are read only from saved requests created by
   // earlier releases. New requests always send selectedQualityUrl.
-  const selectedQualityUrl = safeMediaUrl(
-    record.selectedQualityUrl ||
-      record.selectedRendition ||
-      record.selectedVariant,
-  );
+  const selectedQualityUrl =
+    safeMediaUrl(
+      record.selectedQualityUrl ||
+        record.selectedRendition ||
+        record.selectedVariant,
+    ) || "";
 
-  if (!url || !selectedQualityUrl) return null;
+  if (downloadMode !== "documents" && (!url || !selectedQualityUrl)) {
+    return null;
+  }
+
   const subtitle = validatedRequestSubtitle(record.subtitle);
 
   if (subtitle === undefined) return null;
@@ -184,6 +192,7 @@ export function validatedDownloadRequest(
     qualityOptions: availableQualityOptions(
       record.qualityOptions || record.renditions,
     ),
+    downloadMode,
     outputFormat: outputFormatOrDefault(record.outputFormat),
     autoStart: record.autoStart === true,
     subtitle,

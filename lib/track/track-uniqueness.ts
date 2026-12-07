@@ -1,3 +1,5 @@
+import { normalizeTopicTitleKey } from "./track-plan.ts";
+
 export interface TopicVideoIdentity {
   readonly key: string;
   readonly url?: string;
@@ -72,4 +74,73 @@ export function isDuplicateDocumentsForOtherTopic(
       entry.topicIndex !== topicIndex &&
       (entry.documents?.markdown || "").trim() === normalized,
   );
+}
+
+const GENERIC_EXPECTED_TITLE_KEYS: ReadonlySet<string> = new Set([
+  "",
+  "topic",
+  "video",
+  "track stream",
+  "detected hls manifest",
+  "companion documents",
+]);
+
+function leadingMarkdownTitle(markdown: string): string {
+  const firstLine = markdown
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+
+  if (!firstLine) return "";
+
+  const match = /^#\s+(.+?)\s*#*$/.exec(firstLine);
+
+  return match ? match[1].trim() : "";
+}
+
+function significantTitleTokens(normalizedKey: string): readonly string[] {
+  return normalizedKey.split(" ").filter((token) => token.length >= 3);
+}
+
+/**
+ * Reports whether Markdown's leading `# Heading` conflicts with the expected
+ * topic or video title, indicating stale DOM content from another video.
+ */
+export function isMismatchedTopicMarkdownTitle(
+  expectedTitle: string,
+  documents: TopicDocumentsIdentity | null | undefined,
+): boolean {
+  const markdownTitle = leadingMarkdownTitle(documents?.markdown || "");
+
+  if (!markdownTitle) return false;
+
+  const expectedKey = normalizeTopicTitleKey(expectedTitle);
+  const markdownKey = normalizeTopicTitleKey(markdownTitle);
+
+  if (!markdownKey || GENERIC_EXPECTED_TITLE_KEYS.has(expectedKey)) {
+    return false;
+  }
+
+  if (
+    markdownKey === expectedKey ||
+    markdownKey.includes(expectedKey) ||
+    expectedKey.includes(markdownKey)
+  ) {
+    return false;
+  }
+
+  const expectedTokens = significantTitleTokens(expectedKey);
+  const markdownTokens = significantTitleTokens(markdownKey);
+
+  if (!expectedTokens.length || !markdownTokens.length) return false;
+
+  const [shorter, longer] =
+    expectedTokens.length <= markdownTokens.length
+      ? [expectedTokens, markdownTokens]
+      : [markdownTokens, expectedTokens];
+
+  const longerSet = new Set(longer);
+  const shared = shorter.filter((token) => longerSet.has(token)).length;
+
+  return shared * 2 < shorter.length;
 }
