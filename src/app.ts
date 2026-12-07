@@ -161,6 +161,7 @@ interface HandoffDownloadRequest {
   readonly sourceUrl?: string;
   readonly sourceTabId?: number | null;
   readonly qualityOptions?: readonly VideoQualityOption[];
+  readonly downloadMode?: TrackDownloadMode;
   readonly outputFormat?: string;
   readonly autoStart?: boolean;
   readonly subtitle?: KnownSubtitleTrack | null;
@@ -4563,6 +4564,67 @@ window.addEventListener("unhandledrejection", (event) =>
   setFailure("Something interrupted this download", event.reason),
 );
 
+async function runSingleDocumentsHandoff(
+  handoffDownload: HandoffDownloadRequest,
+): Promise<void> {
+  const topicTitle = handoffDownload.title || "Companion documents";
+
+  const totalSteps = Math.max(
+    countTopicCompanionDocuments(handoffDownload.documents),
+    1,
+  );
+
+  videoTitle.textContent = topicTitle;
+  sourceHost.textContent = "Companion documents";
+  formatNote.textContent = "Markdown, images, PDFs, diagrams, and slides";
+  manifestUrl.value = "";
+  filename.value = sanitizeFilenameStem(topicTitle);
+  const controller = new AbortController();
+
+  appState.controller = controller;
+  setBusy(true, true);
+
+  await withDownloadTabKeepAlive(async () => {
+    try {
+      setStatus("Downloading companion documents…", topicTitle);
+      progress.max = totalSteps;
+      progress.value = 0;
+
+      const savedCount = await downloadTopicCompanionDocuments(
+        topicTitle,
+        handoffDownload.documents || undefined,
+        controller.signal,
+        {
+          onStepDone: () => {
+            progress.value = Math.min(progress.value + 1, progress.max);
+          },
+        },
+      );
+
+      progress.value = progress.max;
+
+      setStatus(
+        "Companion documents finished",
+        `${savedCount} file${savedCount === 1 ? "" : "s"} saved to Downloads / ${currentDownloadSubfolder()}.`,
+      );
+    } catch (error) {
+      if (isAbortError(error)) {
+        setStatus(
+          "Download cancelled",
+          "Companion documents download cancelled.",
+        );
+
+        return;
+      }
+
+      setFailure("Companion documents download failed", error);
+    } finally {
+      appState.controller = null;
+      setBusy(false);
+    }
+  });
+}
+
 const downloadRequestId = new URLSearchParams(location.search).get(
   "download-request",
 );
@@ -4578,25 +4640,52 @@ if (downloadRequestId) {
       }: {
         download?: HandoffDownloadRequest;
       }) => {
-        if (!handoffDownload?.url) return;
+        const mode = trackDownloadModeOrDefault(handoffDownload?.downloadMode);
+
+        const hasDocuments =
+          countTopicCompanionDocuments(handoffDownload?.documents) > 0;
+
+        if (
+          !handoffDownload ||
+          (mode === "documents" ? !hasDocuments : !handoffDownload.url)
+        ) {
+          return;
+        }
+
         await Promise.all([preferencesReady, downloadSubfolderReady]);
+        appState.sourceTabId = handoffDownload.sourceTabId ?? null;
+        appState.sourcePageUrl = handoffDownload.sourceUrl || "";
+
+        if (mode === "documents") {
+          appState.singleDownloadDocuments = handoffDownload.documents || null;
+          await runSingleDocumentsHandoff(handoffDownload);
+
+          return;
+        }
 
         appState.selectedQualityManifestUrl =
           handoffDownload.selectedQualityUrl || null;
 
         appState.selectedSubtitleTrack = handoffDownload.subtitle || null;
-        appState.singleDownloadDocuments = handoffDownload.documents || null;
-        appState.sourceTabId = handoffDownload.sourceTabId ?? null;
+
+        appState.singleDownloadDocuments =
+          mode === "videos" ? null : handoffDownload.documents || null;
+
         const autoStart = handoffDownload.autoStart === true;
 
         appState.autoStart = autoStart;
-        appState.sourcePageUrl = handoffDownload.sourceUrl || "";
         videoTitle.textContent = handoffDownload.title || "Download your video";
         sourceHost.textContent = "Detected stream";
-        filename.value = videoFilename(handoffDownload.title || "video");
 
-        container.value = outputFormatOrDefault(
+        const chosenFormat = outputFormatOrDefault(
           handoffDownload.outputFormat || DEFAULT_OUTPUT_FORMAT,
+        );
+
+        container.value = chosenFormat;
+
+        filename.value = mediaFilename(
+          handoffDownload.title || "video",
+          chosenFormat,
         );
 
         updateOutputNote();

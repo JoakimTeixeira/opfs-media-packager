@@ -9,112 +9,53 @@ import {
 } from "./extension-messages.ts";
 
 test("should allow privileged actions only from this extension's own pages", () => {
+  const extOrigin = "chrome-extension://extension/";
+
+  const check = (sender: unknown): boolean =>
+    isTrustedExtensionSender(sender, "extension", extOrigin);
+
   const forgedFunctionSender = Object.assign(() => {}, {
     id: "extension",
     frameId: 0,
-    url: "chrome-extension://extension/src/popup.html",
+    url: `${extOrigin}src/popup.html`,
   });
 
-  assert.equal(
-    isTrustedExtensionSender(
-      undefined,
-      "extension",
-      "chrome-extension://extension/",
-    ),
-    false,
-  );
+  assert.equal(check(undefined), false);
+  assert.equal(check(forgedFunctionSender), false);
 
   assert.equal(
-    isTrustedExtensionSender(
-      forgedFunctionSender,
-      "extension",
-      "chrome-extension://extension/",
-    ),
-    false,
-  );
-
-  assert.equal(
-    isTrustedExtensionSender(
-      { id: "extension", url: "chrome-extension://extension/src/popup.html" },
-      "extension",
-      "chrome-extension://extension/",
-    ),
+    check({ id: "extension", url: `${extOrigin}src/popup.html` }),
     true,
   );
 
   assert.equal(
-    isTrustedExtensionSender(
-      { id: "extension", url: "https://attacker.example" },
-      "extension",
-      "chrome-extension://extension/",
-    ),
+    check({ id: "extension", url: "https://attacker.example" }),
     false,
   );
 
-  assert.equal(
-    isTrustedExtensionSender(
-      { id: "extension", url: 3 },
-      "extension",
-      "chrome-extension://extension/",
-    ),
-    false,
-  );
+  assert.equal(check({ id: "extension", url: 3 }), false);
 
   assert.equal(
-    isTrustedExtensionSender(
-      {
-        id: "other-extension",
-        url: "chrome-extension://extension/src/popup.html",
-      },
-      "extension",
-      "chrome-extension://extension/",
-    ),
+    check({ id: "other-extension", url: `${extOrigin}src/popup.html` }),
     false,
   );
 });
 
 test("should restrict API and top-level course senders to frameId 0 and trusted routes", () => {
-  assert.equal(
-    isTrustedApiTrackSender(
-      {
-        id: "extension",
-        frameId: 0,
-        url: "https://training.example/courses/a",
-      },
-      "extension",
-    ),
-    true,
-  );
+  const trackApiUrl = "https://training.example/courses/a";
 
-  assert.equal(
-    isTrustedApiTrackSender(
-      {
-        id: "extension",
-        frameId: 1,
-        url: "https://training.example/courses/a",
-      },
-      "extension",
-    ),
-    false,
-  );
-
-  assert.equal(
-    isTrustedApiTrackSender(
-      { id: "other", frameId: 0, url: "https://training.example/courses/a" },
-      "extension",
-    ),
-    false,
-  );
-
-  assert.equal(
-    isTrustedApiTrackSender(
+  for (const [candidate, expected] of [
+    [{ id: "extension", frameId: 0, url: trackApiUrl }, true],
+    [{ id: "extension", frameId: 1, url: trackApiUrl }, false],
+    [{ id: "other", frameId: 0, url: trackApiUrl }, false],
+    [
       { id: "extension", frameId: 0, url: "https://training.example/other" },
-      "extension",
-    ),
-    false,
-  );
-
-  assert.equal(isTrustedApiTrackSender(null, "extension"), false);
+      false,
+    ],
+    [null, false],
+  ] as const) {
+    assert.equal(isTrustedApiTrackSender(candidate, "extension"), expected);
+  }
 
   for (const [candidate, expected] of [
     [
@@ -181,81 +122,58 @@ test("should restrict API and top-level course senders to frameId 0 and trusted 
 });
 
 test("should allow hidden same-origin probe frames only via isTrustedTrackFrameSender", () => {
-  assert.equal(
-    isTrustedTrackFrameSender(
+  for (const [candidate, expected] of [
+    [
       {
         id: "extension",
         frameId: 0,
         url: "https://training.example/courses/a",
       },
-      "extension",
-    ),
-    true,
-  );
-
-  assert.equal(
-    isTrustedTrackFrameSender(
+      true,
+    ],
+    [
       {
         id: "extension",
         frameId: 42,
         url: "https://training.example/courses/a/1/2/3/conteudos?conteudo=7",
       },
-      "extension",
-    ),
-    true,
-  );
-
-  assert.equal(
-    isTrustedTrackFrameSender(
+      true,
+    ],
+    [
       {
         id: "extension",
         frameId: 42,
         url: "https://training.example/c/course/sections/one/lessons/two",
       },
-      "extension",
-    ),
-    true,
-  );
-
-  assert.equal(
-    isTrustedTrackFrameSender(
+      true,
+    ],
+    [
       {
         id: "extension",
         frameId: -1,
         url: "https://training.example/courses/a",
       },
-      "extension",
-    ),
-    false,
-  );
-
-  assert.equal(
-    isTrustedTrackFrameSender(
+      false,
+    ],
+    [
       { id: "other", frameId: 42, url: "https://training.example/courses/a" },
-      "extension",
-    ),
-    false,
-  );
-
-  assert.equal(
-    isTrustedTrackFrameSender(
+      false,
+    ],
+    [
       { id: "extension", frameId: 42, url: "https://attacker.example/other" },
-      "extension",
-    ),
-    false,
-  );
-
-  assert.equal(
-    isTrustedTrackFrameSender(
+      false,
+    ],
+    [
       {
         id: "extension",
         frameId: "0",
         url: "https://training.example/courses/a",
       },
-      "extension",
-    ),
-    false,
-  );
+      false,
+    ],
+  ] as const) {
+    assert.equal(isTrustedTrackFrameSender(candidate, "extension"), expected);
+  }
 
   assert.equal(isTrustedTrackFrameSender(null, "extension"), false);
 });
@@ -340,6 +258,7 @@ test("should validate the download request once at the privileged boundary", () 
       sourceTabId: 0,
       selectedLabel: "",
       qualityOptions: [],
+      downloadMode: "all",
       outputFormat: "mp4",
       autoStart: false,
       subtitle: null,
@@ -395,5 +314,45 @@ test("should validate the download request once at the privileged boundary", () 
       subtitle: "not-an-object",
     }),
     null,
+  );
+
+  const documentsRequest = validatedDownloadRequest({
+    url: "",
+    selectedQualityUrl: "",
+    downloadMode: "documents",
+    title: "1.1 Spec Driven Architecture",
+    sourceUrl: "https://training.example/c/workshop/sections/1/lessons/1",
+  });
+
+  assert.equal(documentsRequest?.downloadMode, "documents");
+  assert.equal(documentsRequest?.url, "");
+  assert.equal(documentsRequest?.selectedQualityUrl, "");
+  assert.equal(documentsRequest?.title, "1.1 Spec Driven Architecture");
+
+  const unsafeDocumentsUrls = validatedDownloadRequest({
+    url: "javascript:alert(1)",
+    selectedQualityUrl: "http://127.0.0.1/video.m3u8",
+    downloadMode: "documents",
+  });
+
+  assert.equal(unsafeDocumentsUrls?.url, "");
+  assert.equal(unsafeDocumentsUrls?.selectedQualityUrl, "");
+
+  assert.equal(
+    validatedDownloadRequest({
+      url: "",
+      selectedQualityUrl: "https://cdn.example/video.m3u8",
+      downloadMode: "all",
+    }),
+    null,
+  );
+
+  assert.equal(
+    validatedDownloadRequest({
+      url: "https://cdn.example/master.m3u8",
+      selectedQualityUrl: "https://cdn.example/720p/video.m3u8",
+      downloadMode: "videos",
+    })?.downloadMode,
+    "videos",
   );
 });
