@@ -160,6 +160,30 @@ test("should normalize canonical material URL keys across images, PDFs, diagrams
     canonicalDocumentUrlKey("https://excalidraw.com/#json=123,abc", "diagram"),
     "https://excalidraw.com/#json=123,abc",
   );
+
+  assert.equal(
+    canonicalDocumentUrlKey(
+      "https://app.excalidraw.com/l/room/scene?utm_source=course&ref=nav&fbclid=1",
+      "diagram",
+    ),
+    "https://app.excalidraw.com/l/room/scene",
+  );
+
+  assert.equal(
+    canonicalDocumentUrlKey(
+      "https://assets.example/rails/active_storage/blobs/proxy/sig1/arch.png?w=800&X-Amz-Signature=abc&utm_medium=web",
+      "image",
+    ),
+    "https://assets.example/rails/active_storage/blobs/sig1/arch.png",
+  );
+
+  assert.equal(
+    canonicalDocumentUrlKey(
+      "https://assets.example/rails/active_storage/blobs/redirect/sig1/arch.png?Signature=xyz",
+      "image",
+    ),
+    "https://assets.example/rails/active_storage/blobs/sig1/arch.png",
+  );
 });
 
 test("should rewrite ActiveStorage representation URLs to original blob URLs and reject others", () => {
