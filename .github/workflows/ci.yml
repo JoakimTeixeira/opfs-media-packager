@@ -160,7 +160,7 @@ jobs:
           name: harness-metrics
           path: ci-metrics
       - name: Generate CI metric badge data
-        run: node scripts/create-ci-badges.ts ci-metrics/harness-score.json ci-metrics/reports/ci-metrics/vitest-results.json ci-metrics/coverage/coverage-summary.json ci-badges
+        run: node scripts/create-ci-badges.ts ci-metrics/harness-score.json ci-metrics/reports/ci-metrics/vitest-results.json ci-metrics/coverage/coverage-summary.json ci-badges .
       - name: Publish CI metric badges
         uses: peaceiris/actions-gh-pages@v4
         with:
