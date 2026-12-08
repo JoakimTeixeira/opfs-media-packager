@@ -309,6 +309,11 @@ test("resolves YouTube embed lessons in Tier 1, preserves partial materials acro
 
   assert.ok(subtitlePost);
 
+  assert.strictEqual(
+    (subtitlePost.data as { readonly pageUrl?: string }).pageUrl,
+    "https://training.example/c/community-lessons/sample-lesson",
+  );
+
   assert.deepStrictEqual(
     fromVmRealm(
       (

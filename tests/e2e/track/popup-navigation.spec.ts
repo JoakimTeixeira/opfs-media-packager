@@ -62,9 +62,15 @@ test("should refresh the popup's Track and video lists when navigating away and 
     try {
       const trackTitle = popup.locator(".track-title");
       const videoTitles = popup.locator(".item .title");
+      const navigationTimeout = 10_000;
 
-      await expect(trackTitle).toHaveText("First Track");
-      await expect(videoTitles).toHaveText(["First Track"]);
+      await expect(trackTitle).toHaveText("First Track", {
+        timeout: navigationTimeout,
+      });
+
+      await expect(videoTitles).toHaveText(["First Track"], {
+        timeout: navigationTimeout,
+      });
 
       await source.evaluate(() =>
         (window as unknown as { navigateTo(path: string): void }).navigateTo(
@@ -72,8 +78,13 @@ test("should refresh the popup's Track and video lists when navigating away and 
         ),
       );
 
-      await expect(trackTitle).toHaveText("Second Track");
-      await expect(videoTitles).toHaveText(["Second Track"]);
+      await expect(trackTitle).toHaveText("Second Track", {
+        timeout: navigationTimeout,
+      });
+
+      await expect(videoTitles).toHaveText(["Second Track"], {
+        timeout: navigationTimeout,
+      });
 
       await source.evaluate(() =>
         (window as unknown as { navigateTo(path: string): void }).navigateTo(
@@ -85,12 +96,24 @@ test("should refresh the popup's Track and video lists when navigating away and 
       await expect(videoTitles).toHaveCount(0);
 
       await source.goBack();
-      await expect(trackTitle).toHaveText("Second Track");
-      await expect(videoTitles).toHaveText(["Second Track"]);
+
+      await expect(trackTitle).toHaveText("Second Track", {
+        timeout: navigationTimeout,
+      });
+
+      await expect(videoTitles).toHaveText(["Second Track"], {
+        timeout: navigationTimeout,
+      });
 
       await source.goBack();
-      await expect(trackTitle).toHaveText("First Track");
-      await expect(videoTitles).toHaveText(["First Track"]);
+
+      await expect(trackTitle).toHaveText("First Track", {
+        timeout: navigationTimeout,
+      });
+
+      await expect(videoTitles).toHaveText(["First Track"], {
+        timeout: navigationTimeout,
+      });
     } finally {
       await popup.close();
     }

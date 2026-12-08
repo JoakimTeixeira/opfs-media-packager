@@ -174,7 +174,8 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
           await harness.sendRuntimeMessage(
             {
               type: "page-track-stream",
-              stream: { url: "", mediaUrl: linkedMp4Url },
+              pageUrl: targetUrl,
+              stream: { url: "", mediaUrl: linkedMp4Url, sourceUrl: targetUrl },
             },
             { id: EXT_ID, tab: { id: tabId }, frameId, url: targetUrl },
           );
