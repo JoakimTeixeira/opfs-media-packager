@@ -865,14 +865,31 @@ async function refreshStoredQualityOptions(
     return state;
   }
 
-  const refreshedState: TabDetectionState = {
-    ...state,
-    streams: mergedStreams,
-  };
+  return persistRefreshedStreams(tabId, state, mergedStreams);
+}
 
-  await setState(tabId, refreshedState);
+/** Applies delayed popup enrichment only while the same stream snapshot is current. */
+async function persistRefreshedStreams(
+  tabId: number,
+  snapshot: TabDetectionState,
+  streams: readonly ProbedStream[],
+): Promise<TabDetectionState> {
+  return enqueueDetection(async () => {
+    const current = await getState(tabId);
 
-  return refreshedState;
+    if (
+      current.pageUrl !== snapshot.pageUrl ||
+      JSON.stringify(current.streams) !== JSON.stringify(snapshot.streams)
+    ) {
+      return current;
+    }
+
+    const updated = { ...current, streams: [...streams] };
+
+    await setState(tabId, updated);
+
+    return updated;
+  });
 }
 
 async function getTrackScan(scanId: string): Promise<TrackScan | null> {
@@ -5066,22 +5083,26 @@ async function recordManifest(
 
   if (!isHls) return;
 
-  const tab = await chrome.tabs.get(details.tabId).catch(() => null);
+  const tabId = details.tabId;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  const pageUrl = tab?.url || "";
 
-  const { manifestUrl: detectedUrl, metadata } =
-    await inspectAuthorizedManifest(
-      details.url,
-      tab?.url || "",
-      mediaAuthorizationRuleId,
-      details.tabId,
-    );
+  if (!pageUrl) return;
 
-  const state = await synchronizePageState(details.tabId, tab?.url || "");
-  const key = streamIdentity(detectedUrl) || detectedUrl;
-
-  const existing = state.streams.find(
-    (item) => (streamIdentity(item.url) || item.key || item.url) === key,
+  const { manifestUrl, metadata } = await inspectAuthorizedManifest(
+    details.url,
+    pageUrl,
+    mediaAuthorizationRuleId,
+    tabId,
   );
+
+  const snapshot = await getState(tabId);
+  const key = streamIdentity(manifestUrl) || manifestUrl;
+
+  const existing =
+    snapshot.pageUrl === pageUrl
+      ? snapshot.streams.find((stream) => detectedStreamKey(stream) === key)
+      : undefined;
 
   const detectedQualityOption = metadata.isMaster
     ? null
@@ -5090,7 +5111,7 @@ async function recordManifest(
   const playerQualityOptions =
     existing || (metadata.isMaster && metadata.qualityOptions.length)
       ? []
-      : await findAvailableQualityOptions(detectedUrl, tab?.url || "");
+      : await findAvailableQualityOptions(manifestUrl, pageUrl);
 
   const qualityOptions = uniqueQualityOptions(
     [
@@ -5100,85 +5121,60 @@ async function recordManifest(
     ].filter(isPresent),
   );
 
-  const currentTab = await chrome.tabs.get(details.tabId).catch(() => tab);
+  const tabTitle = tab?.title || "";
 
-  if (tab?.url && currentTab?.url && currentTab.url !== tab.url) return;
-
-  const activePageUrl = currentTab?.url || tab?.url || "";
-
-  const latestState = await enqueueDetection(() =>
-    synchronizePageState(details.tabId, activePageUrl),
-  );
-
-  const latestExisting = latestState.streams.find(
-    (item) => (streamIdentity(item.url) || item.key || item.url) === key,
-  );
-
-  const activeTabTitle = currentTab?.title || tab?.title || "";
-
-  if (latestExisting) {
-    const upgradedTitle = isGenericStreamTitle(
-      latestExisting.title,
-      activeTabTitle,
-    )
-      ? await fetchActiveTabHeading(details.tabId)
+  const pageHeading =
+    !existing || isGenericStreamTitle(existing.title, tabTitle)
+      ? await fetchActiveTabHeading(tabId)
       : "";
 
-    const updated = updatedManifestStream(
-      latestExisting,
-      detectedUrl,
-      metadata,
-      qualityOptions,
-      upgradedTitle,
+  const saved = await enqueueDetection(async () => {
+    if ((await chrome.tabs.get(tabId)).url !== pageUrl) return null;
+
+    const current = await synchronizePageState(tabId, pageUrl);
+
+    const previous = current.streams.find(
+      (stream) => detectedStreamKey(stream) === key,
     );
 
-    const nextStreams = [
-      updated,
-      ...latestState.streams.filter(
-        (stream) =>
-          (streamIdentity(stream.url) || stream.key || stream.url) !== key,
-      ),
+    const detected: ProbedStream = {
+      key,
+      url: manifestUrl,
+      host: new URL(details.url).host,
+      title:
+        pageHeading || cleanLinkedTitle(tabTitle) || "Detected HLS manifest",
+      sourceUrl: pageUrl,
+      kind: metadata.isMaster ? "master" : "media",
+      qualityOptions,
+      subtitles: metadata.subtitles,
+      detectedAt: Date.now(),
+    };
+
+    const stream = previous
+      ? updatedManifestStream(
+          previous,
+          manifestUrl,
+          metadata,
+          qualityOptions,
+          isGenericStreamTitle(previous.title, tabTitle) ? pageHeading : "",
+        )
+      : detected;
+
+    const streams = [
+      stream,
+      ...current.streams.filter((entry) => detectedStreamKey(entry) !== key),
     ];
 
-    await enqueueDetection(() =>
-      setState(details.tabId, { ...latestState, streams: nextStreams }),
-    );
+    await setState(tabId, { ...current, streams: streams.slice(0, 25) });
 
-    await storeProbedStream(details.tabId, updated);
+    return stream;
+  });
 
-    return;
-  }
+  if (saved) await storeProbedStream(tabId, saved);
+}
 
-  const pageHeading = await fetchActiveTabHeading(details.tabId);
-
-  const item: ProbedStream = {
-    key,
-    url: detectedUrl,
-    host: new URL(details.url).host,
-    title:
-      pageHeading ||
-      cleanLinkedTitle(activeTabTitle) ||
-      "Detected HLS manifest",
-    sourceUrl: activePageUrl,
-    kind: metadata.isMaster ? "master" : "media",
-    qualityOptions,
-    subtitles: metadata.subtitles,
-    detectedAt: Date.now(),
-  };
-
-  const nextStreams = [
-    item,
-    ...latestState.streams.filter(
-      (stream) =>
-        (streamIdentity(stream.url) || stream.key || stream.url) !== key,
-    ),
-  ].slice(0, 25);
-
-  await enqueueDetection(() =>
-    setState(details.tabId, { ...latestState, streams: nextStreams }),
-  );
-
-  await storeProbedStream(details.tabId, item);
+function detectedStreamKey(stream: ProbedStream): string {
+  return streamIdentity(stream.url) || stream.key || stream.url;
 }
 
 async function mergeSubtitlesIntoTabState(
@@ -5189,7 +5185,9 @@ async function mergeSubtitlesIntoTabState(
   if (!tracks.length) return [];
 
   return enqueueDetection(async () => {
-    const state = await synchronizePageState(tabId, pageUrl);
+    const state = await getState(tabId);
+
+    if (pageUrl && state.pageUrl && pageUrl !== state.pageUrl) return [];
 
     const newTracks = tracks.filter(
       (track) =>
@@ -5199,7 +5197,11 @@ async function mergeSubtitlesIntoTabState(
     const updatedSubtitles = [...newTracks, ...state.subtitles].slice(0, 20);
 
     if (newTracks.length) {
-      await setState(tabId, { ...state, subtitles: updatedSubtitles });
+      await setState(tabId, {
+        ...state,
+        pageUrl: state.pageUrl || pageUrl,
+        subtitles: updatedSubtitles,
+      });
     }
 
     return updatedSubtitles;
@@ -5380,9 +5382,14 @@ async function handleTabUrlChange(
 ): Promise<void> {
   if (!safeMediaUrl(nextUrl) || Boolean(await getTabProbe(tabId))) return;
 
-  await enqueueDetection(() => synchronizePageState(tabId, nextUrl));
+  const isCurrentPage = await enqueueDetection(async () => {
+    if ((await chrome.tabs.get(tabId)).url !== nextUrl) return false;
+    await synchronizePageState(tabId, nextUrl);
 
-  if (!isTrackPage(nextUrl)) return;
+    return true;
+  });
+
+  if (!isCurrentPage || !isTrackPage(nextUrl)) return;
 
   await ensureMainWorldProbeInjected(tabId);
 
@@ -6536,6 +6543,8 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
               fetchActiveTabHeading(tabId),
             ]);
 
+          if (state.pageUrl !== pageUrl) return null;
+
           const trackOutline = stored[outlineKey(tabId)] || null;
 
           const matchedTopic = matchedOutlineTopic(
@@ -6587,9 +6596,7 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
           );
 
           if (streamsChanged) {
-            await enqueueDetection(() =>
-              setState(tabId, { ...state, streams: upgradedStreams }),
-            );
+            await persistRefreshedStreams(tabId, state, upgradedStreams);
           }
 
           const pageTracks = await collectActiveTabSubtitles(
@@ -6618,8 +6625,10 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
               ? undefined
               : mergedDocuments;
 
+          if ((await chrome.tabs.get(tabId)).url !== tab.url) return null;
+
           return {
-            ...state,
+            pageUrl,
             streams: upgradedStreams,
             subtitles: uniqueSubtitles([...state.subtitles, ...pageTracks]),
             ...(verifiedDocuments ? { documents: verifiedDocuments } : {}),
@@ -6651,9 +6660,14 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
         return false;
       }
 
-      enqueueDetection(() => synchronizePageState(tabId, safeUrl))
-        .then(async () => {
-          if (isTrackPage(safeUrl)) {
+      enqueueDetection(async () => {
+        if ((await chrome.tabs.get(tabId)).url !== safeUrl) return false;
+        await synchronizePageState(tabId, safeUrl);
+
+        return true;
+      })
+        .then(async (isCurrentPage) => {
+          if (isCurrentPage && isTrackPage(safeUrl)) {
             await ensureMainWorldProbeInjected(tabId);
           }
 
@@ -6976,16 +6990,21 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
     "track-outline"(message, sender, sendResponse) {
       const tabId = sender.tab?.id;
 
+      const senderUrl = sender.url || "";
+
+      const pageUrl =
+        typeof message.pageUrl === "string" ? message.pageUrl : senderUrl;
+
       if (
         tabId === undefined ||
-        !isTrustedTrackSender(sender, chrome.runtime.id)
+        !isTrustedTrackSender({ ...sender, url: pageUrl }, chrome.runtime.id) ||
+        originOfUrl(pageUrl) !== originOfUrl(senderUrl)
       ) {
         return false;
       }
 
       const outlineRecord = externalRecord(message.outline);
       const topics = topicsFromOutline(outlineRecord, 500);
-      const pageUrl = typeof sender.url === "string" ? sender.url : "";
 
       const outline = {
         title: boundedText(outlineRecord?.title, 240) || "Track",
@@ -6996,6 +7015,7 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
       const key = outlineKey(tabId);
 
       enqueueDetection(async () => {
+        if ((await chrome.tabs.get(tabId)).url !== pageUrl) return;
         await synchronizePageState(tabId, pageUrl);
         const stored = await chrome.storage.session.get(key);
         const existing = externalRecord(stored[key]);

@@ -152,7 +152,12 @@ test("should hand off the preferred format and start the download immediately", 
   assert.match(app, /if \(autoStart\) await startDownload\(\)/);
   assert.match(background, /\[key\]: \{ \.\.\.download, autoStart: false \}/);
   assert.match(popup, /uniqueKnownSubtitleTracks/);
-  assert.match(popup, /sourceUrl: activePageUrl \|\| stream\.sourceUrl/);
+
+  assert.match(
+    popup,
+    /sourceUrl: state\.pageUrl \|\| initialPageUrl \|\| stream\.sourceUrl/,
+  );
+
   assert.match(popup, /sourceTabId: tabId/);
   assert.match(popup, /navigator\.clipboard\.writeText\(stream\.url\)/);
 
