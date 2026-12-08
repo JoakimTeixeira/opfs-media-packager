@@ -219,7 +219,14 @@ test("should publish space sections outline, fetch paginated attached files, and
 
   const streamMessage = posted.find(
     (entry) => entry.type === "track-stream",
-  ) as { readonly stream?: { readonly embedUrl?: string } } | undefined;
+  ) as
+    | {
+        readonly pageUrl?: string;
+        readonly stream?: { readonly embedUrl?: string };
+      }
+    | undefined;
+
+  assert.strictEqual(streamMessage?.pageUrl, pageUrl);
 
   assert.strictEqual(
     streamMessage?.stream?.embedUrl,
@@ -229,6 +236,7 @@ test("should publish space sections outline, fetch paginated attached files, and
   const pageDocumentsMessages = posted.filter(
     (entry) => entry.type === "page-topic-documents",
   ) as {
+    readonly pageUrl?: string;
     readonly documents?: {
       readonly files?: readonly {
         readonly kind: string;
@@ -240,6 +248,7 @@ test("should publish space sections outline, fetch paginated attached files, and
   assert.ok(
     pageDocumentsMessages.some(
       (entry) =>
+        entry.pageUrl === pageUrl &&
         entry.documents?.files?.[0]?.kind === "pptx" &&
         entry.documents?.files?.[0]?.filename === "Intro Deck.pptx",
     ),

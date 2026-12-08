@@ -76,7 +76,8 @@ test("should resolve embedded video players with separate HLS audio, VTT subtitl
   const streamResult = await harness.sendRuntimeMessage(
     {
       type: "page-track-stream",
-      stream: { url: "", mediaUrl: "", embedUrl },
+      pageUrl,
+      stream: { url: "", mediaUrl: "", embedUrl, sourceUrl: pageUrl },
     },
     pageSender,
   );
@@ -86,6 +87,7 @@ test("should resolve embedded video players with separate HLS audio, VTT subtitl
   const documentsResult = await harness.sendRuntimeMessage(
     {
       type: "page-topic-documents",
+      pageUrl,
       sourceUrl: pageUrl,
       documents: {
         markdown: "# Sample Lesson One\n",
