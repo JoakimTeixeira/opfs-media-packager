@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../security/external-values.ts";
 import type { TrackDownloadMode } from "../downloads/download-preferences.ts";
 import type {
   TopicCompanionDocuments,
@@ -88,8 +89,8 @@ export function summarizeTopicCompanionDocuments(
 export function isTopicDownloadableForMode(
   topic: {
     readonly url?: string;
-    readonly qualityOptions?: readonly unknown[];
-    readonly subtitles?: readonly unknown[];
+    readonly qualityOptions?: readonly ExternalValue[];
+    readonly subtitles?: readonly ExternalValue[];
     readonly documents?: TopicCompanionDocuments | null;
   },
   mode: TrackDownloadMode,

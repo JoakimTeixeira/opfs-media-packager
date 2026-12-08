@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../../lib/security/external-values.ts";
 import nodeVm from "node:vm";
 import {
   type ProbeSandboxOptions,
@@ -19,17 +20,17 @@ export function createProbeSandbox({
   domProps = [],
 }: ProbeSandboxOptions): ProbeSandbox {
   const listeners: MessageListener[] = [];
-  const postedMessages: { data: unknown; origin: string }[] = [];
+  const postedMessages: { data: ExternalValue; origin: string }[] = [];
   const scheduledDelays: number[] = [];
   const parsedLocation = new URL(pageUrl);
-  const frameRef: { vmWindow: unknown } = { vmWindow: null };
+  const frameRef: { vmWindow: ExternalValue } = { vmWindow: null };
 
   const windowObj: ProbeWindow = {
     location: parsedLocation,
     addEventListener(type: string, listener: MessageListener) {
       if (type === "message") listeners.push(listener);
     },
-    postMessage(data: unknown, origin: string) {
+    postMessage(data: ExternalValue, origin: string) {
       postedMessages.push({ data, origin });
 
       queueMicrotask(() => {
@@ -66,7 +67,7 @@ export function createProbeSandbox({
     Uint8Array,
     atob,
     btoa,
-    setTimeout(callback: (...args: unknown[]) => void, delay = 0) {
+    setTimeout(callback: (...args: ExternalValue[]) => void, delay = 0) {
       scheduledDelays.push(delay);
 
       return setTimeout(callback, 0);

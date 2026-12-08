@@ -1,3 +1,7 @@
+import type {
+  ExternalValue,
+  ThrownValue,
+} from "../lib/security/external-values.ts";
 import { waitForBrowserDownload } from "./browser-download.ts";
 import {
   errorMessageOf,
@@ -560,7 +564,7 @@ async function saveDownloadSubfolder(): Promise<void> {
   );
 }
 
-function setFailure(title: string, error: unknown): void {
+function setFailure(title: string, error: ThrownValue): void {
   setStatus(title, userError(error));
 }
 
@@ -932,7 +936,7 @@ interface SegmentRetryState {
   transientAttempts: number;
   rateLimitRetries: number;
   totalAttempts: number;
-  lastError: unknown;
+  lastError: ThrownValue;
 }
 
 function nextRetryDelayForOutcome(
@@ -1262,7 +1266,7 @@ async function readOpfsResumeUpdatedAt(
     const directory = await root.getDirectoryHandle(dirName);
     const handle = await directory.getFileHandle(OPFS_CHECKPOINT_FILE);
     const text = await (await handle.getFile()).text();
-    const parsed = JSON.parse(text) as { updatedAt?: unknown };
+    const parsed = JSON.parse(text) as { updatedAt?: ExternalValue };
 
     return typeof parsed.updatedAt === "number" &&
       Number.isFinite(parsed.updatedAt)
@@ -2882,7 +2886,7 @@ async function fetchDocumentFile(
       Boolean(value) && all.indexOf(value) === index,
   );
 
-  const errorState: { lastError: unknown } = { lastError: null };
+  const errorState: { lastError: ThrownValue } = { lastError: null };
 
   for (const candidateUrl of candidates) {
     try {

@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../security/external-values.ts";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import {
@@ -84,7 +85,7 @@ test("should share stable output, course download mode, and concurrency preferen
 test("should render the shared preferences into a select", () => {
   const previousOption = globalThis.Option;
 
-  globalThis.Option = FakeOption as unknown as typeof globalThis.Option;
+  globalThis.Option = FakeOption as ExternalValue as typeof globalThis.Option;
 
   try {
     const renderedOptions: FakeOption[] = [];
@@ -96,7 +97,7 @@ test("should render the shared preferences into a select", () => {
     };
 
     renderPreferenceOptions(
-      select as unknown as HTMLSelectElement,
+      select as ExternalValue as HTMLSelectElement,
       OUTPUT_FORMAT_OPTIONS,
     );
 

@@ -1,6 +1,7 @@
 import {
   externalRecord,
   type ExternalRecord,
+  type ExternalValue,
 } from "../security/external-values.ts";
 import { sanitizeMarkdownText } from "./topic-markdown.ts";
 
@@ -33,7 +34,7 @@ function firstTextField(
   return "";
 }
 
-function extractOptionText(rawOption: unknown): string {
+function extractOptionText(rawOption: ExternalValue): string {
   if (typeof rawOption === "string") return rawOption.trim();
 
   const optionRecord = externalRecord(rawOption);
@@ -41,7 +42,7 @@ function extractOptionText(rawOption: unknown): string {
   return optionRecord ? firstTextField(optionRecord, OPTION_TEXT_KEYS) : "";
 }
 
-function extractQuestion(rawQuestion: unknown): QuizQuestionInput | null {
+function extractQuestion(rawQuestion: ExternalValue): QuizQuestionInput | null {
   const questionRecord = externalRecord(rawQuestion);
 
   if (!questionRecord) return null;
@@ -132,7 +133,7 @@ function findQuizRecord(root: ExternalRecord): ExternalRecord | null {
  * object and renders it as Markdown, or returns an empty string when absent.
  */
 export function extractQuizMarkdown(
-  payload: unknown,
+  payload: ExternalValue,
   fallbackTitle = "",
 ): string {
   const root = externalRecord(payload);

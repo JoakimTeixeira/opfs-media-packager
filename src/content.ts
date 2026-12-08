@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../lib/security/external-values.ts";
 import {
   trackRootFolderName,
   normalizeTopicTitleKey,
@@ -28,7 +29,7 @@ import {
 interface PendingTrackProbe {
   readonly ackTimer: ReturnType<typeof setTimeout>;
   ackDone: boolean;
-  readonly sendResponse: (response: unknown) => void;
+  readonly sendResponse: (response: ExternalValue) => void;
 }
 
 interface PageSubtitleTrack {
@@ -78,38 +79,38 @@ interface SidebarClickResult {
 }
 
 interface RuntimeMessage {
-  readonly type?: unknown;
-  readonly probeId?: unknown;
-  readonly url?: unknown;
-  readonly requestId?: unknown;
-  readonly items?: unknown;
-  readonly responseType?: unknown;
-  readonly topicIndex?: unknown;
-  readonly topicTitle?: unknown;
-  readonly topicSection?: unknown;
+  readonly type?: ExternalValue;
+  readonly probeId?: ExternalValue;
+  readonly url?: ExternalValue;
+  readonly requestId?: ExternalValue;
+  readonly items?: ExternalValue;
+  readonly responseType?: ExternalValue;
+  readonly topicIndex?: ExternalValue;
+  readonly topicTitle?: ExternalValue;
+  readonly topicSection?: ExternalValue;
 }
 
 interface WindowBridgeMessage {
-  readonly source?: unknown;
-  readonly type?: unknown;
-  readonly requestId?: unknown;
-  readonly response?: unknown;
-  readonly topicIndex?: unknown;
-  readonly stream?: unknown;
-  readonly partial?: unknown;
-  readonly unresolvedIndices?: unknown;
-  readonly unresolvedLinks?: unknown;
-  readonly unresolvedLinkLists?: unknown;
-  readonly tracks?: unknown;
-  readonly rateLimited?: unknown;
-  readonly outline?: unknown;
-  readonly documents?: unknown;
-  readonly pageUrl?: unknown;
+  readonly source?: ExternalValue;
+  readonly type?: ExternalValue;
+  readonly requestId?: ExternalValue;
+  readonly response?: ExternalValue;
+  readonly topicIndex?: ExternalValue;
+  readonly stream?: ExternalValue;
+  readonly partial?: ExternalValue;
+  readonly unresolvedIndices?: ExternalValue;
+  readonly unresolvedLinks?: ExternalValue;
+  readonly unresolvedLinkLists?: ExternalValue;
+  readonly tracks?: ExternalValue;
+  readonly rateLimited?: ExternalValue;
+  readonly outline?: ExternalValue;
+  readonly documents?: ExternalValue;
+  readonly pageUrl?: ExternalValue;
 }
 
 type RuntimeMessageHandler = (
   message: RuntimeMessage,
-  sendResponse: (response: unknown) => void,
+  sendResponse: (response: ExternalValue) => void,
 ) => boolean;
 
 // Detect subtitle tracks that the player declares in its DOM before the viewer
@@ -184,7 +185,9 @@ const offscreenOutlineState: {
   attemptedUrls: new Set<string>(),
 };
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
+function isObjectRecord(
+  value: ExternalValue,
+): value is Record<string, ExternalValue> {
   return Boolean(value && typeof value === "object");
 }
 
@@ -301,7 +304,7 @@ function currentPageHeading(): string {
 
 function handleProbeTrackTopicsMessage(
   message: RuntimeMessage,
-  sendResponse: (response: unknown) => void,
+  sendResponse: (response: ExternalValue) => void,
 ): boolean {
   const requestId = message.requestId;
 
@@ -464,7 +467,7 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
   });
 
 chrome.runtime.onMessage.addListener(
-  (rawMessage: unknown, _sender, sendResponse) => {
+  (rawMessage: ExternalValue, _sender, sendResponse) => {
     const message: RuntimeMessage | null = isObjectRecord(rawMessage)
       ? rawMessage
       : null;
@@ -606,7 +609,7 @@ const windowMessageHandlers: Readonly<
   },
 });
 
-window.addEventListener("message", (event: MessageEvent<unknown>) => {
+window.addEventListener("message", (event: MessageEvent<ExternalValue>) => {
   const data: WindowBridgeMessage | null = isObjectRecord(event.data)
     ? event.data
     : null;
@@ -2417,7 +2420,7 @@ function buildSpacePostsDomOutline(): TrackOutline | null {
   return { title, topics };
 }
 
-function isTrackOutlinePayload(value: unknown): value is TrackOutline {
+function isTrackOutlinePayload(value: ExternalValue): value is TrackOutline {
   return (
     isObjectRecord(value) &&
     typeof value.title === "string" &&
@@ -2479,7 +2482,7 @@ function collectOffscreenDesktopOutline(): Promise<TrackOutline | null> {
       resolve(outline);
     };
 
-    const onMessage = (event: MessageEvent<unknown>): void => {
+    const onMessage = (event: MessageEvent<ExternalValue>): void => {
       if (
         event.origin !== location.origin ||
         event.source !== frame.contentWindow ||
@@ -2522,7 +2525,7 @@ function collectOffscreenDesktopOutline(): Promise<TrackOutline | null> {
 function publishTrackOutline(
   outline: TrackOutline,
   force: boolean,
-): Promise<unknown> | undefined {
+): Promise<ExternalValue> | undefined {
   const fingerprint = JSON.stringify(outline);
 
   if (!force && fingerprint === contentState.lastOutlineFingerprint) return;
@@ -2536,7 +2539,7 @@ function publishTrackOutline(
 /** Reports topic links from a rendered sidebar without navigating the tab. */
 function reportSidebarTrackOutline(
   force = false,
-): Promise<unknown> | undefined {
+): Promise<ExternalValue> | undefined {
   if (
     !/^\/c\/[^/]+\/sections\/[^/]+\/lessons\/[^/]+/i.test(location.pathname)
   ) {
@@ -2584,7 +2587,7 @@ function reportSidebarTrackOutline(
 }
 
 /** Reports the track tree in DOM order; the worker probes stream capability. */
-function reportTrackOutline(force = false): Promise<unknown> | undefined {
+function reportTrackOutline(force = false): Promise<ExternalValue> | undefined {
   if (isHiddenHelperFrame) return;
 
   if (/^\/c\/[^/]+\/sections\/[^/]+\/lessons\/[^/]+/i.test(location.pathname)) {

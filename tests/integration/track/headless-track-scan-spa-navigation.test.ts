@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, assert } from "vitest";
 import {
   type MessageSender,
@@ -102,7 +103,7 @@ test("syncs badge immediately on SPA navigation, injects page-track-probe, and a
 
   const storedOutline = harness.sessionStore.get(`track-outline:${tabId}`) as {
     readonly title?: string;
-    readonly topics?: readonly unknown[];
+    readonly topics?: readonly ExternalValue[];
   };
 
   assert.strictEqual(storedOutline?.title, "Gamma Course");

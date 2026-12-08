@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../lib/security/external-values.ts";
 import { test, assert } from "vitest";
 import { readFile } from "node:fs/promises";
 
@@ -13,7 +14,7 @@ interface ExtensionManifest {
   readonly action: { readonly default_popup: string };
   readonly background: { readonly service_worker: string };
   readonly content_scripts: readonly ManifestContentScript[];
-  readonly web_accessible_resources?: readonly unknown[];
+  readonly web_accessible_resources?: readonly ExternalValue[];
 }
 
 const root = new URL("../..", import.meta.url);

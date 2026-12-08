@@ -79,6 +79,7 @@ import {
   externalRecord,
   type ExternalRecord,
   type ExternalValue,
+  type ThrownValue,
 } from "../lib/security/external-values.ts";
 import {
   isDirectVideoUrl,
@@ -109,7 +110,7 @@ type TimerHandle = ReturnType<typeof setTimeout>;
 
 type TrackTopic = UsableTrackTopic;
 
-type RuntimeMessageResponse = (response?: unknown) => void;
+type RuntimeMessageResponse = (response?: ExternalValue) => void;
 
 type RuntimeMessageHandler = (
   message: ExternalRecord,
@@ -126,12 +127,12 @@ interface SubtitleTrack {
 type SubtitleCandidate =
   | string
   | {
-      readonly url?: unknown;
-      readonly webvtt_file_url?: unknown;
-      readonly transcript_url?: unknown;
-      readonly transcript?: unknown;
-      readonly language?: unknown;
-      readonly label?: unknown;
+      readonly url?: ExternalValue;
+      readonly webvtt_file_url?: ExternalValue;
+      readonly transcript_url?: ExternalValue;
+      readonly transcript?: ExternalValue;
+      readonly language?: ExternalValue;
+      readonly label?: ExternalValue;
     };
 
 interface TopicExtraVideo {
@@ -185,12 +186,12 @@ interface TrackScan {
 }
 
 interface TrackStreamSignal {
-  readonly url?: unknown;
-  readonly mediaUrl?: unknown;
-  readonly embedUrl?: unknown;
+  readonly url?: ExternalValue;
+  readonly mediaUrl?: ExternalValue;
+  readonly embedUrl?: ExternalValue;
   readonly subtitles?: readonly SubtitleCandidate[];
-  readonly linkedTitle?: unknown;
-  readonly sourceUrl?: unknown;
+  readonly linkedTitle?: ExternalValue;
+  readonly sourceUrl?: ExternalValue;
   readonly documents?: ExternalValue;
 }
 
@@ -201,7 +202,7 @@ interface PageMediaResponse {
 
 interface PendingPageMediaRequest {
   readonly resolve: (value: PageMediaResponse) => void;
-  readonly reject: (reason?: unknown) => void;
+  readonly reject: (reason?: ThrownValue) => void;
   readonly timeout: TimerHandle;
   readonly tabId: number;
 }
@@ -228,7 +229,7 @@ interface ActiveHeadlessProbe {
     partial?: boolean,
   ) => void;
   readonly onDone: (
-    unresolvedIndices: readonly unknown[],
+    unresolvedIndices: readonly ExternalValue[],
     unresolvedLinks?: ExternalRecord,
     rateLimited?: boolean,
     unresolvedLinkLists?: ExternalRecord,
@@ -439,7 +440,7 @@ function enqueueDetection<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
-function errorMessage(error: unknown, fallback = ""): string {
+function errorMessage(error: ThrownValue, fallback = ""): string {
   if (error instanceof Error && error.message) return error.message;
   const record = externalRecord(error);
 
@@ -523,7 +524,7 @@ async function fetchFromTrackPage(
         },
         { frameId: 0 },
       )
-      .catch((error: unknown) => {
+      .catch((error: ThrownValue) => {
         clearTimeout(timeout);
         pageMediaRequests.delete(requestId);
         reject(error);
@@ -640,7 +641,7 @@ async function inspectSubtitle(
   return { language };
 }
 
-function rawStoredStreams(value: ExternalRecord | null): unknown[] {
+function rawStoredStreams(value: ExternalRecord | null): ExternalValue[] {
   if (Array.isArray(value?.streams)) return value.streams;
   if (Array.isArray(value?.videos)) return value.videos;
 
@@ -676,7 +677,9 @@ async function getState(tabId: number): Promise<TabDetectionState> {
  * Reads saved stream records into the current shape. The `variants` property
  * was written by earlier releases for the same list of video quality choices.
  */
-function currentStreamState(storedStreams: readonly unknown[]): ProbedStream[] {
+function currentStreamState(
+  storedStreams: readonly ExternalValue[],
+): ProbedStream[] {
   return storedStreams.map((storedStream) => {
     const stream = storedStream as StoredStreamRecord;
     const { variants: earlierQualityOptions, ...currentStream } = stream;
@@ -1031,7 +1034,7 @@ async function inspectAuthorizedManifest(
   });
 }
 
-function candidateSubtitleRawUrl(candidate: SubtitleCandidate): unknown {
+function candidateSubtitleRawUrl(candidate: SubtitleCandidate): ExternalValue {
   if (typeof candidate === "string") return candidate;
 
   return (
@@ -2666,7 +2669,7 @@ async function probeTrackTopicsInTab(
           { frameId },
         )
         .catch(() => null)
-        .then((rawAck: unknown) => {
+        .then((rawAck: ExternalValue) => {
           const ack = externalRecord(rawAck);
 
           if (ack?.ok) return;
@@ -2947,7 +2950,7 @@ async function fetchFramePageHeading(
 
   return chrome.tabs
     .sendMessage(sourceTabId, { type: "get-page-heading" }, { frameId })
-    .then((raw: unknown) => {
+    .then((raw: ExternalValue) => {
       const response = externalRecord(raw);
 
       return typeof response?.title === "string" ? response.title : "";
@@ -3383,7 +3386,7 @@ function normalizedRoutePathKey(rawUrl: string): string {
 }
 
 function collectUniqueNonParentUrls(
-  rawUrls: readonly unknown[],
+  rawUrls: readonly ExternalValue[],
   parentTopicUrl: string,
   requiredOrigin = "",
 ): string[] {
@@ -3415,7 +3418,7 @@ function resolveTopicLinkedUrls(
 ): readonly string[] {
   const fromList = unresolvedLinkLists[String(topicIndex)];
 
-  const rawList: readonly unknown[] =
+  const rawList: readonly ExternalValue[] =
     Array.isArray(fromList) && fromList.length > 0
       ? fromList
       : [unresolvedLinks[String(topicIndex)]];
@@ -5597,7 +5600,9 @@ function handleOpenTrackDownload(
 
       sendResponse({ ok: true });
     })
-    .catch((error: unknown) => sendResponse({ error: errorMessage(error) }));
+    .catch((error: ThrownValue) =>
+      sendResponse({ error: errorMessage(error) }),
+    );
 
   return true;
 }
@@ -5654,10 +5659,10 @@ async function runExcalidrawSvgExport(): Promise<
   const findMenuTrigger = (): HTMLElement | null =>
     document.querySelector<HTMLElement>('[data-testid="main-menu-trigger"]');
 
-  const readSvgChunk = async (chunk: unknown): Promise<string> => {
+  const readSvgChunk = async (chunk: ExternalValue): Promise<string> => {
     const raw =
       chunk && typeof chunk === "object" && "data" in chunk
-        ? (chunk as { readonly data: unknown }).data
+        ? (chunk as { readonly data: ExternalValue }).data
         : chunk;
 
     if (raw instanceof Blob) return raw.text();
@@ -5723,8 +5728,8 @@ async function runExcalidrawSvgExport(): Promise<
     }
   };
 
-  const pickerWindow = window as unknown as {
-    showSaveFilePicker?: (options?: unknown) => Promise<unknown>;
+  const pickerWindow = window as ExternalValue as {
+    showSaveFilePicker?: (options?: ExternalValue) => Promise<ExternalValue>;
   };
 
   const hasPicker = typeof pickerWindow.showSaveFilePicker === "function";
@@ -5738,7 +5743,7 @@ async function runExcalidrawSvgExport(): Promise<
     return {
       name: "diagram.svg",
       createWritable: async () => ({
-        write: async (chunk: unknown) => {
+        write: async (chunk: ExternalValue) => {
           chunks.push(await readSvgChunk(chunk));
           recordSvg(chunks.join(""));
         },
@@ -5810,7 +5815,7 @@ async function runExcalidrawSvgExport(): Promise<
     return svg
       ? { ok: true, svg }
       : { ok: false, error: "Timed out waiting for Excalidraw SVG export." };
-  } catch (error: unknown) {
+  } catch (error) {
     return {
       ok: false,
       error:
@@ -5917,7 +5922,7 @@ async function runExportFrameScript<T>(
   initialFrameId: number,
   frameToken: string,
   func: () => Promise<T>,
-): Promise<unknown> {
+): Promise<ExternalValue> {
   const firstRun = await chrome.scripting.executeScript({
     target: { tabId, frameIds: [initialFrameId] },
     world: "MAIN",
@@ -5996,7 +6001,7 @@ async function exportExcalidrawSvg(
         : "Excalidraw SVG export produced invalid output.";
 
     return { ok: false, error: reason };
-  } catch (error: unknown) {
+  } catch (error) {
     return {
       ok: false,
       error: errorMessage(error, "Could not export Excalidraw diagram."),
@@ -6227,7 +6232,7 @@ async function runHeadlessSlidesCapture(): Promise<
 
     if (deckType === "reveal") {
       const reveal = (
-        window as unknown as {
+        window as ExternalValue as {
           readonly Reveal?: { readonly slide?: (index: number) => void };
         }
       ).Reveal;
@@ -6358,7 +6363,7 @@ async function runHeadlessSlidesCapture(): Promise<
     }
 
     return { ok: true, frames };
-  } catch (error: unknown) {
+  } catch (error) {
     return {
       ok: false,
       error:
@@ -6449,7 +6454,7 @@ async function exportSlidesToPdf(
       pdfBase64: base64FromBytes(pdfBytes),
       pageCount: pages.length,
     };
-  } catch (error: unknown) {
+  } catch (error) {
     return {
       ok: false,
       error: errorMessage(error, "Could not export slides to PDF."),
@@ -6460,13 +6465,13 @@ async function exportSlidesToPdf(
 }
 
 function handleAsyncExport(
-  exporter: () => Promise<unknown>,
+  exporter: () => Promise<ExternalValue>,
   fallbackError: string,
   sendResponse: RuntimeMessageResponse,
 ): boolean {
   exporter()
     .then((result) => sendResponse(result))
-    .catch((error: unknown) =>
+    .catch((error: ThrownValue) =>
       sendResponse({
         ok: false,
         error: errorMessage(error, fallbackError),
@@ -6817,7 +6822,7 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
 
       fetchFromTrackPage(sourceTabId, mediaUrl, responseType)
         .then((response) => sendResponse({ ...response, handled: true }))
-        .catch((error: unknown) =>
+        .catch((error: ThrownValue) =>
           sendResponse({
             error: errorMessage(
               error,
@@ -7180,7 +7185,7 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
           runHeadlessTrackScan(scan.id, sourceTabId).catch(() => {});
           sendResponse({ scanId: scan.id });
         })
-        .catch((error: unknown) =>
+        .catch((error: ThrownValue) =>
           sendResponse({ error: errorMessage(error) }),
         );
 
@@ -7333,8 +7338,8 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
   });
 
 function updatedTrackQualityPreference(
-  rawValue: unknown,
-  fallback: unknown,
+  rawValue: ExternalValue,
+  fallback: ExternalValue,
 ): string | undefined {
   const existing = typeof fallback === "string" ? fallback : undefined;
 
@@ -7389,7 +7394,7 @@ function mergeTrackDownloadPreferences(
 }
 
 chrome.runtime.onMessage.addListener(
-  (rawMessage: unknown, sender, sendResponse) => {
+  (rawMessage: ExternalValue, sender, sendResponse) => {
     const message = externalRecord(rawMessage);
 
     if (!message || typeof message.type !== "string") return;
