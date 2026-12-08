@@ -169,7 +169,10 @@ const isHiddenHelperFrame = Boolean(
 );
 
 const offscreenOutlineState: {
-  inFlight: Promise<TrackOutline | null> | null;
+  inFlight: {
+    readonly outline: Promise<TrackOutline | null>;
+    readonly cancel: () => void;
+  } | null;
   cachedUrl: string;
   cachedOutline: TrackOutline | null;
   attemptedUrls: Set<string>;
@@ -871,6 +874,7 @@ function reportPageLocation(): void {
 
   contentState.lastReportedPageUrl = location.href;
   contentState.lastOutlineFingerprint = "";
+  offscreenOutlineState.inFlight?.cancel();
   offscreenOutlineState.cachedUrl = "";
   offscreenOutlineState.cachedOutline = null;
 
@@ -2412,11 +2416,16 @@ function collectOffscreenDesktopOutline(): Promise<TrackOutline | null> {
     return Promise.resolve(offscreenOutlineState.cachedOutline);
   }
 
-  if (offscreenOutlineState.inFlight) return offscreenOutlineState.inFlight;
+  if (offscreenOutlineState.inFlight) {
+    return offscreenOutlineState.inFlight.outline;
+  }
+
   const targetUrl = location.href;
 
   offscreenOutlineState.attemptedUrls.add(targetUrl);
   const requestId = crypto.randomUUID();
+
+  const pendingFrame = { cancel: () => {} };
 
   const pending = new Promise<TrackOutline | null>((resolve) => {
     const frame = document.createElement("iframe");
@@ -2463,7 +2472,8 @@ function collectOffscreenDesktopOutline(): Promise<TrackOutline | null> {
       );
     };
 
-    const timeout = setTimeout(() => cleanup(null), 4500);
+    pendingFrame.cancel = () => cleanup(null);
+    const timeout = setTimeout(pendingFrame.cancel, 4500);
 
     window.addEventListener("message", onMessage);
 
@@ -2476,7 +2486,10 @@ function collectOffscreenDesktopOutline(): Promise<TrackOutline | null> {
     }
   });
 
-  offscreenOutlineState.inFlight = pending;
+  offscreenOutlineState.inFlight = {
+    outline: pending,
+    cancel: pendingFrame.cancel,
+  };
 
   return pending;
 }
@@ -2491,7 +2504,7 @@ function publishTrackOutline(
   contentState.lastOutlineFingerprint = fingerprint;
 
   return chrome.runtime
-    .sendMessage({ type: "track-outline", outline })
+    .sendMessage({ type: "track-outline", outline, pageUrl: location.href })
     .catch(() => {});
 }
 
@@ -2528,7 +2541,11 @@ function reportSidebarTrackOutline(
       : undefined;
   }
 
+  const pageUrl = location.href;
+
   return collectOffscreenDesktopOutline().then((desktopOutline) => {
+    if (location.href !== pageUrl) return;
+
     const chosen =
       desktopOutline &&
       desktopOutline.topics.length >= (visibleOutline?.topics.length || 0)

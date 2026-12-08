@@ -42,6 +42,7 @@ interface PopupState {
   readonly documents?: TopicCompanionDocuments | null;
   readonly trackOutline?: TrackOutline | null;
   readonly pageTitle?: string;
+  readonly pageUrl?: string;
   readonly preferredOutput?: string;
   readonly preferredDownloadMode?: TrackDownloadMode;
   readonly preferredSegmentConcurrency?: number;
@@ -75,7 +76,8 @@ const [tab] = await chrome.tabs.query({
 });
 
 const tabId = tab?.id ?? null;
-const activePageUrl = tab?.url || "";
+const initialPageUrl = tab?.url || "";
+const popupRefresh = { sequence: 0 };
 
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -182,7 +184,7 @@ function renderDocumentsOnlyRow(
         url: "",
         selectedQualityUrl: "",
         title: titleText,
-        sourceUrl: activePageUrl,
+        sourceUrl: state.pageUrl || initialPageUrl,
         sourceTabId: tabId,
         downloadMode: "documents",
         documents: state.documents,
@@ -203,6 +205,10 @@ function renderDocumentsOnlyRow(
 }
 
 function render(state: PopupState): void {
+  site.textContent = state.pageUrl
+    ? new URL(state.pageUrl).host
+    : "Current tab";
+
   list.replaceChildren();
   const streams = uniqueStreams(state.streams || []);
   const trackDetected = Boolean(state.trackOutline?.topics?.length);
@@ -476,7 +482,7 @@ function render(state: PopupState): void {
           // Detection state can outlive a player navigation. The current tab
           // is the signed-in page that the user explicitly opened this popup
           // from, so it is the authoritative authorization context.
-          sourceUrl: activePageUrl || stream.sourceUrl,
+          sourceUrl: state.pageUrl || initialPageUrl || stream.sourceUrl,
           sourceTabId: tabId,
           selectedQualityUrl:
             selectedMode === "documents" ? "" : qualityOption?.url || "",
@@ -521,15 +527,20 @@ function render(state: PopupState): void {
   }
 }
 
-site.textContent = tab?.url ? new URL(tab.url).host : "Current tab";
+site.textContent = initialPageUrl
+  ? new URL(initialPageUrl).host
+  : "Current tab";
 
 async function refreshPopup(): Promise<void> {
   if (!tabId) return;
 
+  const sequence = ++popupRefresh.sequence;
+
   const [state, settings] = await Promise.all([
-    chrome.runtime.sendMessage({ type: "list-detections", tabId }) as Promise<
-      Partial<PopupState>
-    >,
+    chrome.runtime.sendMessage({
+      type: "list-detections",
+      tabId,
+    }) as Promise<Partial<PopupState> | null>,
     chrome.storage.local.get({
       preferredOutput: DEFAULT_OUTPUT_FORMAT,
       trackDownloadMode: DEFAULT_TRACK_DOWNLOAD_MODE,
@@ -539,6 +550,8 @@ async function refreshPopup(): Promise<void> {
       qualityPreference: "",
     }),
   ]);
+
+  if (!state || sequence !== popupRefresh.sequence) return;
 
   const legacyQualityPreference = String(settings.qualityPreference || "");
 
@@ -555,6 +568,7 @@ async function refreshPopup(): Promise<void> {
 
   render({
     ...state,
+    pageUrl: state.pageUrl || initialPageUrl,
     preferredOutput: String(settings.preferredOutput || DEFAULT_OUTPUT_FORMAT),
     preferredDownloadMode:
       userSelection.downloadMode ??
@@ -610,5 +624,5 @@ if (tabId && chrome.storage.onChanged?.addListener) {
 clear.addEventListener("click", async () => {
   if (!tabId) return;
   await chrome.runtime.sendMessage({ type: "clear-detections", tabId });
-  render({ streams: [], subtitles: [], preferredQualityLabel: "" });
+  await refreshPopup();
 });
