@@ -4,7 +4,7 @@ import { test, expect } from "../support/extension.ts";
 import { generateTinyTsSegment } from "./support/download-actions.ts";
 import { startMaterialsE2eServer } from "./__mocks__/materials-server.ts";
 
-test("should skip already-downloaded videos, subtitles, and materials on playlist re-download while restoring deleted files", async ({
+test("should skip already-downloaded videos, subtitles, and materials when downloading a track again while restoring deleted files", async ({
   extensionFixture,
 }) => {
   test.setTimeout(90000);
@@ -18,7 +18,7 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
     const baseUrl = `http://materials.example.test:${server.port}`;
 
     const createPlan = (origin: string) => ({
-      title: "Skip Existing Course",
+      title: "Skip Existing Track",
       outputFormat: "mp4",
       trackQualityPreference: "best",
       subtitleDownloadPreference: "include",
@@ -43,7 +43,7 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
             },
           ],
           documents: {
-            markdown: "# 1.1 Intro\n\nConteudo.\n",
+            markdown: "# 1.1 Intro\n\nTopic content.\n",
             images: [
               {
                 kind: "image",
@@ -67,7 +67,7 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
           qualityOptions: [],
           subtitles: [],
           documents: {
-            markdown: "# 1.2 Direct Event\n\nResumo.\n",
+            markdown: "# 1.2 Direct Event\n\nTopic summary.\n",
             images: [],
             pdfs: [],
             diagrams: [],
@@ -133,7 +133,7 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
       expect(imgHitsBefore).toBe(1);
       expect(directHitsBefore).toBe(1);
 
-      // Re-run the playlist with a fresh course plan: every existing file must be skipped!
+      // Start a new track download and verify that it skips existing files.
       await downloadPage.goto(
         `chrome-extension://${extensionId}/src/index.html?track=skip-2`,
       );
@@ -156,20 +156,10 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
 
       expect(secondRunFiles).toEqual(firstRunFiles);
 
-      // Delete only the VTT subtitle and re-run: video stays skipped, only VTT is fetched!
+      // Restart immediately after deleting files from two different topics.
       await rm(join(trackDir, "1.1 Intro.vtt"));
-
-      await expect(async () => {
-        const items = await setupPage.evaluate(() =>
-          chrome.downloads.search({ state: "complete", exists: true }),
-        );
-
-        expect(
-          items.some((item) =>
-            (item.filename || "").toLowerCase().endsWith("1.1 intro.vtt"),
-          ),
-        ).toBe(false);
-      }).toPass({ timeout: 25000 });
+      await rm(join(trackDir, "1.2 Direct Event.mp4"));
+      await rm(join(trackDir, "1.2 Direct Event.md"));
 
       await downloadPage.goto(
         `chrome-extension://${extensionId}/src/index.html?track=skip-3`,
@@ -182,12 +172,12 @@ test("should skip already-downloaded videos, subtitles, and materials on playlis
 
       expect(server.hitCount("seg0")).toBe(segHitsBefore);
       expect(server.hitCount("image")).toBe(imgHitsBefore);
-      expect(server.hitCount("direct-mp4")).toBe(directHitsBefore);
+      expect(server.hitCount("direct-mp4")).toBe(directHitsBefore + 1);
       expect(server.hitCount("vtt")).toBeGreaterThan(vttHitsBefore);
 
       const thirdRunFiles = await readdir(trackDir);
 
-      expect(thirdRunFiles).toContain("1.1 Intro.vtt");
+      expect(thirdRunFiles.sort()).toEqual(firstRunFiles.sort());
 
       // Individual document re-download skips already-saved images without creating "(1)" copies,
       // and when Chrome uniquifies a filename, Markdown points to Chrome's actual saved name.

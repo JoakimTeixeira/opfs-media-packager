@@ -16,6 +16,7 @@ test("should preserve the primary note and deduplicate companion materials", () 
   expect(merged?.markdown).toBe("# Lesson\n");
   expect(merged?.extraNotes).toHaveLength(2);
   expect(merged?.images).toHaveLength(1);
+  expect(merged?.images?.[0]?.sourceUrl).toBe("https://training.example/post");
 });
 
 test("should return no materials for empty input", () => {

@@ -2,7 +2,7 @@ import { test, assert } from "vitest";
 import { fromVmRealm } from "./__mocks__/page-track-probe-environment.ts";
 import { createProbeSandbox } from "./__mocks__/page-track-probe-sandbox.ts";
 
-test("should publish outline from course overview /c/<slug> pages, synthesize lesson requests, and skip video-only markdown for downloadable embeds", async () => {
+test("should publish outline from track overview /c/<slug> pages, synthesize topic requests, and skip video-only markdown for downloadable embeds", async () => {
   const spaceOverviewUrl = "https://training.example/c/immersion-track/";
 
   const shareUrl =
@@ -84,7 +84,7 @@ test("should publish outline from course overview /c/<slug> pages, synthesize le
 
   assert.strictEqual(outlineMessage?.outline?.topics.length, 2);
 
-  // Batch probe works straight from /c/<slug> without a prior lesson API observation.
+  // Batch probe works straight from /c/<slug> without a prior topic API observation.
   const batch = await sandbox.runBatchProbe([
     {
       topicIndex: 0,
@@ -111,7 +111,7 @@ test("should publish outline from course overview /c/<slug> pages, synthesize le
   assert.strictEqual(probed?.documents, undefined);
 });
 
-test("should capture spaceId without course_sections, read serialized_rich_text_body, filter chapter VTTs, and avoid cross-space lesson API calls", async () => {
+test("should capture spaceId without course_sections, read serialized_rich_text_body, filter chapter VTTs, and avoid cross-track topic API calls", async () => {
   const spaceOverviewUrl = "https://training.example/c/enterprise-track/";
   const requestedUrls: string[] = [];
 
@@ -173,7 +173,7 @@ test("should capture spaceId without course_sections, read serialized_rich_text_
                           {
                             type: "link",
                             attrs: {
-                              href: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                              href: "https://www.youtube.com/watch?v=vid11111111",
                             },
                           },
                         ],
@@ -202,7 +202,7 @@ test("should capture spaceId without course_sections, read serialized_rich_text_
         return new Response(
           JSON.stringify({
             id: 3502,
-            name: "Linked Other Course Lesson",
+            name: "Linked Topic in Another Track",
             rich_text_body: {},
             serialized_rich_text_body: {
               body: {
@@ -213,12 +213,12 @@ test("should capture spaceId without course_sections, read serialized_rich_text_
                     content: [
                       {
                         type: "text",
-                        text: "Watch target lesson",
+                        text: "Watch the linked topic",
                         marks: [
                           {
                             type: "link",
                             attrs: {
-                              href: "https://training.example/c/other-course/sections/700/lessons/7001",
+                              href: "https://training.example/c/other-track/sections/700/lessons/7001",
                             },
                           },
                         ],
@@ -242,10 +242,10 @@ test("should capture spaceId without course_sections, read serialized_rich_text_
 
       if (
         target ===
-        "https://training.example/c/other-course/sections/700/lessons/7001"
+        "https://training.example/c/other-track/sections/700/lessons/7001"
       ) {
         return new Response(
-          "<html><head><title>Target Lesson</title></head><body><script>window.__STREAM__='https://cdn.example/video-7001/hls/playlist.m3u8';</script></body></html>",
+          "<html><head><title>Linked Topic</title></head><body><script>window.__STREAM__='https://cdn.example/video-7001/hls/playlist.m3u8';</script></body></html>",
           { status: 200, headers: { "content-type": "text/html" } },
         );
       }
@@ -271,7 +271,7 @@ test("should capture spaceId without course_sections, read serialized_rich_text_
     {
       topicIndex: 1,
       id: "3502",
-      title: "1.2 Linked Other Course Lesson",
+      title: "1.2 Linked Topic in Another Track",
       sectionTitle: "Core",
       url: "https://training.example/c/enterprise-track/sections/850/lessons/3502",
     },
@@ -299,17 +299,17 @@ test("should capture spaceId without course_sections, read serialized_rich_text_
 
   assert.ok(
     primaryStream.documents?.markdown?.includes(
-      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "https://www.youtube.com/watch?v=vid11111111",
     ),
   );
 
-  const crossSpaceStream = fromVmRealm(batch.discovered.get(1)) as {
-    readonly mediaUrl?: string;
-  };
+  assert.strictEqual(batch.discovered.get(1), null);
 
   assert.strictEqual(
-    crossSpaceStream.mediaUrl,
-    "https://cdn.example/video-7001/hls/playlist.m3u8",
+    requestedUrls.includes(
+      "https://training.example/c/other-track/sections/700/lessons/7001",
+    ),
+    false,
   );
 
   assert.strictEqual(

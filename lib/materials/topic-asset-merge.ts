@@ -69,25 +69,55 @@ function buildSecondaryExtraNotes(
   ];
 }
 
+function tagAssetsWithSource<T extends { readonly sourceUrl?: string }>(
+  assets: readonly T[],
+  sourceUrl: string | undefined,
+): readonly T[] {
+  if (!sourceUrl || !assets.length) return assets;
+
+  return Object.freeze(
+    assets.map((asset) =>
+      asset.sourceUrl ? asset : Object.freeze({ ...asset, sourceUrl }),
+    ),
+  );
+}
+
 function combineDocumentCollections(
   base: TopicCompanionDocuments,
   secondary: TopicCompanionDocuments,
   markdown: string,
   extraNotes: readonly TopicMarkdownNote[],
+  secondarySourceUrl?: string,
 ): TopicCompanionDocuments | undefined {
   const files = mergeUniqueAssets(
     base.files ?? [],
-    secondary.files ?? [],
+    tagAssetsWithSource(secondary.files ?? [], secondarySourceUrl),
     "document",
   );
 
   const merged: TopicCompanionDocuments = Object.freeze({
     markdown,
-    images: mergeUniqueAssets(base.images, secondary.images, "image"),
-    pdfs: mergeUniqueAssets(base.pdfs, secondary.pdfs, "pdf"),
+    images: mergeUniqueAssets(
+      base.images,
+      tagAssetsWithSource(secondary.images, secondarySourceUrl),
+      "image",
+    ),
+    pdfs: mergeUniqueAssets(
+      base.pdfs,
+      tagAssetsWithSource(secondary.pdfs, secondarySourceUrl),
+      "pdf",
+    ),
     ...(files.length ? { files } : {}),
-    diagrams: mergeUniqueAssets(base.diagrams, secondary.diagrams, "diagram"),
-    slides: mergeUniqueAssets(base.slides, secondary.slides, "slides"),
+    diagrams: mergeUniqueAssets(
+      base.diagrams,
+      tagAssetsWithSource(secondary.diagrams, secondarySourceUrl),
+      "diagram",
+    ),
+    slides: mergeUniqueAssets(
+      base.slides,
+      tagAssetsWithSource(secondary.slides, secondarySourceUrl),
+      "slides",
+    ),
     ...(extraNotes.length ? { extraNotes } : {}),
   });
 
@@ -129,5 +159,11 @@ export function mergeTopicCompanionDocuments(
     buildSecondaryExtraNotes(secondary, noteMeta),
   );
 
-  return combineDocumentCollections(base, secondary, markdown, extraNotes);
+  return combineDocumentCollections(
+    base,
+    secondary,
+    markdown,
+    extraNotes,
+    noteMeta?.sourceUrl,
+  );
 }

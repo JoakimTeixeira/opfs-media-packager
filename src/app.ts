@@ -31,15 +31,22 @@ import {
 import {
   COMMON_IMAGE_EXTENSIONS,
   buildExistingDownloadIndex,
+  existingDownloadQueryTerms,
   findExistingFilenameByExtensions,
   hasExistingDownload,
   normalizeDownloadPath,
+  settleExistingDownloadMap,
 } from "../lib/downloads/existing-downloads.ts";
 import {
   DEFAULT_DOWNLOAD_SUBFOLDER,
   downloadRelativePath,
   downloadSubfolderOrDefault,
 } from "../lib/downloads/download-subfolder.ts";
+import {
+  assignExtraMaterialOrdinals,
+  extraMaterialLabel,
+  formatTopicAssetStem,
+} from "../lib/materials/extra-material.ts";
 import {
   mediaFilename,
   sanitizeFilenameStem,
@@ -126,6 +133,7 @@ interface TrackExtraVideoDownload {
 interface SavedTopicVideoArtifact {
   readonly sourceUrl: string;
   readonly filename: string;
+  readonly alreadyDownloaded?: boolean;
 }
 
 interface TrackTopicDownload {
@@ -241,6 +249,7 @@ const appState: {
   trackCompletedIndices: Set<number>;
   trackDownloadedDocumentsByKey: Map<string, DownloadedDocumentRecord>;
   trackExistingDownloads: Set<string> | null;
+  trackExistingDownloadPathsById: Map<number, string>;
   trackRunActive: boolean;
   userSelectedQualityForUrl: string;
   trackDownloadCancelled: boolean;
@@ -262,6 +271,7 @@ const appState: {
   trackCompletedIndices: new Set<number>(),
   trackDownloadedDocumentsByKey: new Map<string, DownloadedDocumentRecord>(),
   trackExistingDownloads: null,
+  trackExistingDownloadPathsById: new Map<number, string>(),
   trackRunActive: false,
   userSelectedQualityForUrl: "",
   trackDownloadCancelled: false,
@@ -333,26 +343,111 @@ function syncTrackPreferencesFromControls(): void {
     .catch(() => {});
 }
 
-async function loadExistingDownloadsIndex(): Promise<Set<string>> {
+async function searchScopedCompletedDownloads(
+  queryTerms: readonly string[],
+): Promise<readonly chrome.downloads.DownloadItem[]> {
+  if (!queryTerms.length) {
+    return chrome.downloads.search({
+      state: "complete",
+      exists: true,
+      limit: 0,
+    });
+  }
+
   try {
-    const initial = await chrome.downloads.search({
+    return await chrome.downloads.search({
       state: "complete",
       exists: true,
+      limit: 0,
+      query: [...queryTerms],
     });
-
-    if (!initial.length) return new Set<string>();
-
-    await new Promise<void>((resolve) => setTimeout(resolve, 150));
-
-    const refreshed = await chrome.downloads.search({
-      state: "complete",
-      exists: true,
-    });
-
-    return buildExistingDownloadIndex(refreshed);
   } catch {
+    return chrome.downloads.search({
+      state: "complete",
+      exists: true,
+      limit: 0,
+    });
+  }
+}
+
+async function loadExistingDownloadsIndex(
+  folderPath?: readonly string[],
+  options?: { readonly quick?: boolean },
+): Promise<Set<string>> {
+  try {
+    const queryTerms = existingDownloadQueryTerms(
+      appState.downloadSubfolder,
+      folderPath,
+    );
+
+    if (!options) {
+      const initial = await searchScopedCompletedDownloads(queryTerms);
+
+      if (!initial.length) return new Set<string>();
+      await new Promise<void>((resolve) => setTimeout(resolve, 150));
+
+      return buildExistingDownloadIndex(
+        await searchScopedCompletedDownloads(queryTerms),
+      );
+    }
+
+    if (!options.quick) {
+      setStatus(
+        "Checking existing downloads…",
+        "Waiting for Chrome to confirm which saved files are still on disk.",
+      );
+    }
+
+    const relevantFolder = downloadSubfolderOrDefault(
+      [appState.downloadSubfolder, ...(folderPath ?? []).slice(0, 1)]
+        .filter(Boolean)
+        .join("/"),
+    );
+
+    const settled = await settleExistingDownloadMap({
+      search: () => searchScopedCompletedDownloads(queryTerms),
+      relevantFolder,
+      wait: (milliseconds) =>
+        new Promise<void>((resolve) => setTimeout(resolve, milliseconds)),
+      quick: options.quick,
+    });
+
+    appState.trackExistingDownloadPathsById = settled.pathsById;
+
+    return settled.paths;
+  } catch {
+    appState.trackExistingDownloadPathsById = new Map<number, string>();
+
     return new Set<string>();
   }
+}
+
+function subscribeExistingDownloadEvictions(): () => void {
+  const events = chrome.downloads?.onChanged;
+
+  if (!events?.addListener || !events?.removeListener) return () => {};
+
+  const listener = (delta: chrome.downloads.DownloadDelta): void => {
+    const disappeared = delta.exists?.current === false;
+
+    const invalidated =
+      Boolean(delta.state?.current) && delta.state?.current !== "complete";
+
+    if (!disappeared && !invalidated) return;
+
+    const stalePath = appState.trackExistingDownloadPathsById.get(delta.id);
+
+    if (!stalePath) return;
+
+    appState.trackExistingDownloads?.delete(stalePath);
+    appState.trackExistingDownloadPathsById.delete(delta.id);
+  };
+
+  events.addListener(listener);
+
+  return () => {
+    events.removeListener(listener);
+  };
 }
 
 function isAlreadyDownloadedFile(
@@ -367,8 +462,10 @@ function isAlreadyDownloadedFile(
 }
 
 function recordDownloadedRelativePath(relativePath: string): void {
-  if (!appState.trackExistingDownloads) return;
-  appState.trackExistingDownloads.add(normalizeDownloadPath(relativePath));
+  const normalized = normalizeDownloadPath(relativePath);
+
+  if (!normalized) return;
+  appState.trackExistingDownloads?.add(normalized);
 }
 
 function setStatus(nextMessage: string, nextDetails = ""): void {
@@ -2552,6 +2649,7 @@ interface TrackQueueTopicContext {
   readonly queueState: TrackQueueState;
   readonly runStats: { downloaded: number; skippedExisting: number };
   readonly failures: string[];
+  readonly settledRoots: Set<string>;
 }
 
 function classifyTrackTopicFailure(errorText: string): TrackTopicFailureKind {
@@ -2601,6 +2699,8 @@ interface DownloadedDocumentRecord {
 
 interface DocumentBatchContext {
   readonly topicTitle: string;
+  readonly extraNoteOrdinals: readonly number[];
+  readonly ordinalBySource: ReadonlyMap<string, number>;
   readonly signal: AbortSignal;
   readonly usedFilenames: Set<string>;
   readonly downloadedDocumentsByKey: Map<string, DownloadedDocumentRecord>;
@@ -2915,6 +3015,7 @@ function recordSavedDocument(
   savedFilename: string,
   keys: { readonly primaryKey: string; readonly fallbackKey: string },
   context: DocumentBatchContext,
+  alreadyDownloaded = false,
 ): void {
   recordDocumentOutcome(context, keys, {
     url,
@@ -2930,6 +3031,7 @@ function recordSavedDocument(
     url,
     ...(fallbackUrl ? { fallbackUrl } : {}),
     filename: savedFilename,
+    ...(alreadyDownloaded ? { alreadyDownloaded: true } : {}),
   });
 }
 
@@ -3083,12 +3185,50 @@ async function exportViaHiddenFrame<T>(options: {
   }
 }
 
+function resolvedBatchAssetName(
+  topicTitle: string,
+  rawName: string,
+  extension: string,
+  fallbackStem: string,
+  sourceUrl?: string,
+  ordinalBySource?: ReadonlyMap<string, number>,
+): string {
+  const formatted = formatTopicAssetStem({
+    topicTitle,
+    rawName: rawName || fallbackStem,
+    sourceUrl,
+    ordinalBySource,
+  });
+
+  return prefixedDocumentFilename(
+    formatted.prefixTitle,
+    formatted.rawName,
+    extension,
+    fallbackStem,
+  );
+}
+
+function collectDocumentSourceUrls(
+  documents: TopicCompanionDocuments | undefined,
+): readonly (string | undefined)[] {
+  if (!documents) return [];
+
+  return [
+    ...documents.pdfs.map((asset) => asset.sourceUrl),
+    ...(documents.files ?? []).map((asset) => asset.sourceUrl),
+    ...documents.images.map((asset) => asset.sourceUrl),
+    ...documents.diagrams.map((asset) => asset.sourceUrl),
+    ...documents.slides.map((asset) => asset.sourceUrl),
+  ];
+}
+
 function existingDocumentFilenameOnDisk(
   asset: TopicFileAsset,
   topicTitle: string,
   fallbackStem: string,
   usedFilenames: ReadonlySet<string>,
   folder = currentDownloadSubfolder(),
+  ordinalBySource?: ReadonlyMap<string, number>,
 ): string | null {
   const existingDownloads = appState.trackExistingDownloads;
 
@@ -3096,7 +3236,14 @@ function existingDocumentFilenameOnDisk(
 
   if (asset.kind === "pdf") {
     const pdfCandidate = peekUniqueDocumentFilename(
-      prefixedDocumentFilename(topicTitle, asset.filename, "pdf", fallbackStem),
+      resolvedBatchAssetName(
+        topicTitle,
+        asset.filename,
+        "pdf",
+        fallbackStem,
+        asset.sourceUrl,
+        ordinalBySource,
+      ),
       usedFilenames,
     );
 
@@ -3110,11 +3257,13 @@ function existingDocumentFilenameOnDisk(
     );
 
     const fileCandidate = peekUniqueDocumentFilename(
-      prefixedDocumentFilename(
+      resolvedBatchAssetName(
         topicTitle,
         asset.filename,
         fileExt,
         fallbackStem,
+        asset.sourceUrl,
+        ordinalBySource,
       ),
       usedFilenames,
     );
@@ -3146,11 +3295,13 @@ function existingDocumentFilenameOnDisk(
     folder,
     (extension) =>
       peekUniqueDocumentFilename(
-        prefixedDocumentFilename(
+        resolvedBatchAssetName(
           topicTitle,
           asset.filename,
           extension,
           fallbackStem,
+          asset.sourceUrl,
+          ordinalBySource,
         ),
         usedFilenames,
       ),
@@ -3182,6 +3333,8 @@ async function downloadDocumentFiles(
       context.topicTitle,
       fallbackStem,
       context.usedFilenames,
+      currentDownloadSubfolder(),
+      context.ordinalBySource,
     );
 
     if (existingOnDisk) {
@@ -3194,6 +3347,7 @@ async function downloadDocumentFiles(
         existingOnDisk,
         lookup,
         context,
+        true,
       );
 
       context.onStepDone?.();
@@ -3216,16 +3370,20 @@ async function downloadDocumentFiles(
         );
 
         const targetName = uniqueDocumentFilename(
-          prefixedDocumentFilename(
+          resolvedBatchAssetName(
             context.topicTitle,
             asset.filename,
             extension,
             fallbackStem,
+            asset.sourceUrl,
+            context.ordinalBySource,
           ),
           context.usedFilenames,
         );
 
-        const savedName = isAlreadyDownloadedFile(targetName)
+        const existsOnDisk = isAlreadyDownloadedFile(targetName);
+
+        const savedName = existsOnDisk
           ? targetName
           : await saveBrowserDownload(bytes, targetName, mimeType);
 
@@ -3238,6 +3396,7 @@ async function downloadDocumentFiles(
           savedName,
           lookup,
           context,
+          existsOnDisk,
         );
       },
       () => recordFailedDocument(asset.url, asset.kind, lookup, context),
@@ -3328,11 +3487,13 @@ async function downloadDocumentLinks(
     if (lookup.reused) continue;
 
     const plannedName = peekUniqueDocumentFilename(
-      prefixedDocumentFilename(
+      resolvedBatchAssetName(
         context.topicTitle,
         link.title,
         extension,
         fallbackStem,
+        link.sourceUrl,
+        context.ordinalBySource,
       ),
       context.usedFilenames,
     );
@@ -3347,6 +3508,7 @@ async function downloadDocumentLinks(
         plannedName,
         lookup,
         context,
+        true,
       );
 
       context.onStepDone?.();
@@ -3362,11 +3524,13 @@ async function downloadDocumentLinks(
         throwIfAborted(context.signal);
 
         const targetName = uniqueDocumentFilename(
-          prefixedDocumentFilename(
+          resolvedBatchAssetName(
             context.topicTitle,
             link.title,
             exported.extension,
             fallbackStem,
+            link.sourceUrl,
+            context.ordinalBySource,
           ),
           context.usedFilenames,
         );
@@ -3419,13 +3583,14 @@ async function downloadDocumentNotes(
 
     if (!repairedNote.trim()) continue;
 
+    const noteStem = extraMaterialLabel(
+      context.topicTitle,
+      context.extraNoteOrdinals[index] ?? index + 1,
+      note.title,
+    );
+
     const plannedName = peekUniqueDocumentFilename(
-      prefixedDocumentFilename(
-        context.topicTitle,
-        note.title,
-        "md",
-        `Note ${index + 1}`,
-      ),
+      prefixedDocumentFilename("", noteStem, "md", `Note ${index + 1}`),
       context.usedFilenames,
     );
 
@@ -3440,6 +3605,7 @@ async function downloadDocumentNotes(
           plannedName,
           lookup,
           context,
+          true,
         );
       }
 
@@ -3458,12 +3624,7 @@ async function downloadDocumentNotes(
       context,
       async () => {
         const targetName = uniqueDocumentFilename(
-          prefixedDocumentFilename(
-            context.topicTitle,
-            note.title,
-            "md",
-            `Note ${index + 1}`,
-          ),
+          prefixedDocumentFilename("", noteStem, "md", `Note ${index + 1}`),
           context.usedFilenames,
         );
 
@@ -3547,6 +3708,7 @@ async function downloadTopicCompanionDocuments(
     readonly downloadedDocumentsByKey?: Map<string, DownloadedDocumentRecord>;
     readonly currentFolderPath?: readonly string[];
     readonly savedVideos?: readonly SavedTopicVideoArtifact[];
+    readonly extraVideoSources?: readonly (string | undefined)[];
   },
 ): Promise<number> {
   if (!documents || !countTopicCompanionDocuments(documents)) return 0;
@@ -3554,8 +3716,16 @@ async function downloadTopicCompanionDocuments(
   const usedFilenames = new Set<string>();
   const warnings: string[] = [];
 
+  const extraOrdinals = assignExtraMaterialOrdinals(
+    options?.extraVideoSources ?? [],
+    (documents.extraNotes ?? []).map((note) => note.sourceUrl),
+    collectDocumentSourceUrls(documents),
+  );
+
   const context: DocumentBatchContext = {
     topicTitle,
+    extraNoteOrdinals: extraOrdinals.notes,
+    ordinalBySource: extraOrdinals.bySource,
     signal,
     usedFilenames,
     downloadedDocumentsByKey:
@@ -3575,6 +3745,7 @@ async function downloadTopicCompanionDocuments(
         kind: "video",
         url: savedVideo.sourceUrl,
         filename: savedVideo.filename,
+        ...(savedVideo.alreadyDownloaded ? { alreadyDownloaded: true } : {}),
       });
     }
   }
@@ -3647,6 +3818,9 @@ async function runDocumentsDownloadPhase(
           downloadedDocumentsByKey,
           currentFolderPath: item.folderPath || [],
           savedVideos,
+          extraVideoSources: (item.extraVideos ?? []).map(
+            (extra) => extra.sourceUrl,
+          ),
           ...(documentsOnly
             ? {
                 onStepDone: () => {
@@ -4098,13 +4272,24 @@ function topicVideoEntries(
   item: TrackTopicDownload,
 ): readonly TrackTopicDownload[] {
   const primaryTitle = item.primaryVideoTitle || item.title;
+  const extraVideos = item.extraVideos || [];
+
+  const ordinals = assignExtraMaterialOrdinals(
+    extraVideos.map((extra) => extra.sourceUrl),
+    (item.documents?.extraNotes ?? []).map((note) => note.sourceUrl),
+    collectDocumentSourceUrls(item.documents),
+  ).videos;
 
   return [
     { ...item, title: primaryTitle },
-    ...(item.extraVideos || []).map((extra) => ({
+    ...extraVideos.map((extra, extraIndex) => ({
       topicIndex: item.topicIndex,
       url: extra.url,
-      title: extra.title,
+      title: extraMaterialLabel(
+        item.title || primaryTitle || "",
+        ordinals[extraIndex] ?? extraIndex + 1,
+        extra.title,
+      ),
       sourceUrl: extra.sourceUrl || item.sourceUrl,
       ...(extra.kind ? { kind: extra.kind } : {}),
       folderPath: item.folderPath,
@@ -4141,6 +4326,7 @@ async function runTrackTopicVideos(
       savedVideos.push({
         sourceUrl: videoEntry.sourceUrl,
         filename: savedFilename,
+        ...(skipped ? { alreadyDownloaded: true } : {}),
       });
     }
   }
@@ -4372,11 +4558,22 @@ async function processTrackQueueTopic(
     queueState,
     runStats,
     failures,
+    settledRoots,
   } = context;
 
   if (isTopicAlreadyCompleted(item, appState.trackCompletedIndices)) {
     return true;
   }
+
+  const rootKey = (item.folderPath?.[0] || "").trim().toLowerCase();
+  const quick = settledRoots.has(rootKey);
+
+  settledRoots.add(rootKey);
+
+  appState.trackExistingDownloads = await loadExistingDownloadsIndex(
+    item.folderPath,
+    { quick },
+  );
 
   const activePlan = appState.activeTrackDownload ?? initialPlan;
 
@@ -4419,13 +4616,17 @@ async function processTrackQueueTopic(
 }
 
 function seedTopicAssetRecord(
-  url: string,
-  fallbackUrl: string | undefined,
-  kind: DownloadedDocumentRecord["kind"],
+  asset: TopicFileAsset | TopicLinkAsset,
   filenameValue: string,
   folderPath: readonly string[],
+  usedFilenames: Set<string>,
   downloadedDocumentsByKey: Map<string, DownloadedDocumentRecord>,
 ): void {
+  const { url, kind } = asset;
+  const fallbackUrl = "fallbackUrl" in asset ? asset.fallbackUrl : undefined;
+
+  usedFilenames.add(filenameValue.toLowerCase());
+
   const primaryKey = canonicalDocumentUrlKey(url, kind);
 
   if (!primaryKey || downloadedDocumentsByKey.has(primaryKey)) return;
@@ -4450,14 +4651,28 @@ function seedTopicAssetRecord(
   }
 }
 
+interface CompletedTopicSeedContext {
+  readonly topicTitle: string;
+  readonly folderPath: readonly string[];
+  readonly folder: string;
+  readonly usedFilenames: Set<string>;
+  readonly downloadedDocumentsByKey: Map<string, DownloadedDocumentRecord>;
+  readonly ordinalBySource: ReadonlyMap<string, number>;
+}
+
 function seedCompletedTopicFileGroup(
   assets: readonly TopicFileAsset[],
-  topicTitle: string,
-  folderPath: readonly string[],
-  folder: string,
-  usedFilenames: Set<string>,
-  downloadedDocumentsByKey: Map<string, DownloadedDocumentRecord>,
+  context: CompletedTopicSeedContext,
 ): void {
+  const {
+    topicTitle,
+    folderPath,
+    folder,
+    usedFilenames,
+    downloadedDocumentsByKey,
+    ordinalBySource,
+  } = context;
+
   for (const [index, asset] of assets.entries()) {
     const fallbackStem = fileAssetFallbackStem(asset.kind, index);
 
@@ -4467,17 +4682,16 @@ function seedCompletedTopicFileGroup(
       fallbackStem,
       usedFilenames,
       folder,
+      ordinalBySource,
     );
 
     if (!existingName) continue;
-    usedFilenames.add(existingName.toLowerCase());
 
     seedTopicAssetRecord(
-      asset.url,
-      asset.fallbackUrl,
-      asset.kind,
+      asset,
       existingName,
       folderPath,
+      usedFilenames,
       downloadedDocumentsByKey,
     );
   }
@@ -4487,32 +4701,37 @@ function seedCompletedTopicLinkGroup(
   assets: readonly TopicLinkAsset[],
   extension: string,
   prefix: string,
-  topicTitle: string,
-  folderPath: readonly string[],
-  folder: string,
-  usedFilenames: Set<string>,
-  downloadedDocumentsByKey: Map<string, DownloadedDocumentRecord>,
+  context: CompletedTopicSeedContext,
 ): void {
+  const {
+    topicTitle,
+    folderPath,
+    folder,
+    usedFilenames,
+    downloadedDocumentsByKey,
+    ordinalBySource,
+  } = context;
+
   for (const [index, link] of assets.entries()) {
     const candidate = peekUniqueDocumentFilename(
-      prefixedDocumentFilename(
+      resolvedBatchAssetName(
         topicTitle,
         link.title,
         extension,
         `${prefix} ${index + 1}`,
+        link.sourceUrl,
+        ordinalBySource,
       ),
       usedFilenames,
     );
 
     if (!isAlreadyDownloadedFile(candidate, folder)) continue;
-    usedFilenames.add(candidate.toLowerCase());
 
     seedTopicAssetRecord(
-      link.url,
-      undefined,
-      link.kind,
+      link,
       candidate,
       folderPath,
+      usedFilenames,
       downloadedDocumentsByKey,
     );
   }
@@ -4537,53 +4756,39 @@ function seedCompletedTrackDocuments(
     const topicTitle = topic.title || "Topic";
     const usedFilenames = new Set<string>();
 
-    seedCompletedTopicFileGroup(
-      topic.documents.pdfs,
-      topicTitle,
-      folderPath,
-      folder,
-      usedFilenames,
-      downloadedDocumentsByKey,
-    );
+    const ordinalBySource = assignExtraMaterialOrdinals(
+      (topic.extraVideos ?? []).map((extra) => extra.sourceUrl),
+      (topic.documents.extraNotes ?? []).map((note) => note.sourceUrl),
+      collectDocumentSourceUrls(topic.documents),
+    ).bySource;
 
-    seedCompletedTopicFileGroup(
-      topic.documents.files ?? [],
+    const context = {
       topicTitle,
       folderPath,
       folder,
       usedFilenames,
       downloadedDocumentsByKey,
-    );
+      ordinalBySource,
+    };
 
-    seedCompletedTopicFileGroup(
-      topic.documents.images,
-      topicTitle,
-      folderPath,
-      folder,
-      usedFilenames,
-      downloadedDocumentsByKey,
-    );
+    seedCompletedTopicFileGroup(topic.documents.pdfs, context);
+
+    seedCompletedTopicFileGroup(topic.documents.files ?? [], context);
+
+    seedCompletedTopicFileGroup(topic.documents.images, context);
 
     seedCompletedTopicLinkGroup(
       topic.documents.diagrams,
       "svg",
       "Diagram",
-      topicTitle,
-      folderPath,
-      folder,
-      usedFilenames,
-      downloadedDocumentsByKey,
+      context,
     );
 
     seedCompletedTopicLinkGroup(
       topic.documents.slides,
       "pdf",
       "Slides",
-      topicTitle,
-      folderPath,
-      folder,
-      usedFilenames,
-      downloadedDocumentsByKey,
+      context,
     );
   }
 }
@@ -4618,13 +4823,28 @@ async function runTrackDownloads(
     haltedKind: null,
   };
 
-  appState.trackExistingDownloads = await loadExistingDownloadsIndex();
-
-  seedCompletedTrackDocuments(
-    topics,
-    appState.trackCompletedIndices,
-    appState.trackDownloadedDocumentsByKey,
+  const firstPendingTopic = topics.find(
+    (topic) => !isTopicAlreadyCompleted(topic, appState.trackCompletedIndices),
   );
+
+  const initialFolderPath = firstPendingTopic?.folderPath;
+  const unsubscribeEvictions = subscribeExistingDownloadEvictions();
+  const settledRoots = new Set<string>();
+
+  if (firstPendingTopic) {
+    appState.trackExistingDownloads = await loadExistingDownloadsIndex(
+      initialFolderPath,
+      { quick: false },
+    );
+
+    settledRoots.add((initialFolderPath?.[0] || "").trim().toLowerCase());
+
+    seedCompletedTrackDocuments(
+      topics,
+      appState.trackCompletedIndices,
+      appState.trackDownloadedDocumentsByKey,
+    );
+  }
 
   try {
     await withDownloadTabKeepAlive(async () => {
@@ -4639,15 +4859,18 @@ async function runTrackDownloads(
           queueState,
           runStats,
           failures,
+          settledRoots,
         });
 
         if (!shouldContinue) break;
       }
     });
   } finally {
+    unsubscribeEvictions();
     appState.trackRunActive = false;
     appState.trackFolderSegments = [];
     appState.trackExistingDownloads = null;
+    appState.trackExistingDownloadPathsById = new Map<number, string>();
 
     const allCompleted =
       !appState.trackDownloadCancelled &&

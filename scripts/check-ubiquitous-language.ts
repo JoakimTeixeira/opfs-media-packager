@@ -5,6 +5,9 @@ import { pathToFileURL } from "node:url";
 const COMPOUND_LEGACY_IDENTIFIER_PATTERN =
   /\b(?:[A-Z][a-zA-Z0-9]*(?:Lesson|Course|Playlist)[a-zA-Z0-9]*|(?:lesson|course|playlist)[A-Z][a-zA-Z0-9]*)\b/g;
 
+const CAMEL_CASE_LEGACY_IDENTIFIER_PATTERN =
+  /\b[a-z][a-zA-Z0-9]*(?:Lesson|Course|Playlist)[a-zA-Z0-9]*\b/g;
+
 const ALLOWED_LEGACY_IDENTIFIERS = new Set(["lessonType"]);
 
 const PROSE_LEGACY_TERM_PATTERN = /\b(?:playlists?|lessons?|courses?)\b/i;
@@ -45,6 +48,7 @@ function isDocOrHtmlTarget(normalizedPath: string): boolean {
     normalizedPath === "README.md" ||
     normalizedPath === "AGENTS.md" ||
     normalizedPath === "SECURITY.md" ||
+    normalizedPath === "CONTRIBUTING.md" ||
     /^docs\/.*\.md$/i.test(normalizedPath) ||
     /^src\/[^/]+\.html$/i.test(normalizedPath)
   );
@@ -86,8 +90,18 @@ function collectIdentifierViolations(
   normalizedPath: string,
   lines: readonly string[],
 ): string[] {
+  const isProduction = isProductionTypeScriptTarget(normalizedPath);
+
   return lines.flatMap((line, index) => {
-    const matches = [...line.matchAll(COMPOUND_LEGACY_IDENTIFIER_PATTERN)].map(
+    const pascalMatches = [
+      ...line.matchAll(COMPOUND_LEGACY_IDENTIFIER_PATTERN),
+    ];
+
+    const camelMatches = isProduction
+      ? [...line.matchAll(CAMEL_CASE_LEGACY_IDENTIFIER_PATTERN)]
+      : [];
+
+    const matches = [...pascalMatches, ...camelMatches].map(
       (match) => match[0],
     );
 
@@ -197,7 +211,13 @@ function collectHarnessPresenceViolations(rootDir: string): string[] {
  */
 export function checkRepositoryUbiquitousLanguage(rootDir: string): string[] {
   const violations = collectHarnessPresenceViolations(rootDir);
-  const targetFiles = ["README.md", "AGENTS.md", "SECURITY.md"];
+
+  const targetFiles = [
+    "README.md",
+    "AGENTS.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
+  ];
 
   for (const directory of ["docs", "lib", "src", "tests", "scripts"]) {
     walkProjectFiles(rootDir, directory, targetFiles);

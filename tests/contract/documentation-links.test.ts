@@ -18,6 +18,7 @@ test("should resolve local documentation links to existing project paths", async
   const documents = [
     join(projectRoot, "README.md"),
     join(projectRoot, "SECURITY.md"),
+    join(projectRoot, "CONTRIBUTING.md"),
     ...documentPaths,
   ];
 

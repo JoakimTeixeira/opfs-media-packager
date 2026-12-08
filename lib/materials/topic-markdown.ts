@@ -16,6 +16,7 @@ export { sanitizeMarkdownText } from "./markdown-text.ts";
 import { htmlChildrenToBlockTiptap } from "./html-to-tiptap.ts";
 import { parseHtmlToElements } from "./html-tree.ts";
 import { stripRelatedContentSections } from "./topic-markdown-artifacts.ts";
+import { stripOtherTrackLinks } from "./markdown-other-track-links.ts";
 
 export {
   annotateMarkdownWithDownloadedArtifacts,
@@ -363,22 +364,13 @@ function renderTiptapWithContext(
 
   if (finalBlocks.length === 0) return "";
 
-  return stripRelatedContentSections(`${finalBlocks.join("\n\n")}\n`);
+  return stripRelatedContentSections(
+    stripOtherTrackLinks(`${finalBlocks.join("\n\n")}\n`, options?.pageUrl),
+  );
 }
 
-/**
- * Converts a TipTap/ProseMirror JSON document into clean, readable Markdown.
- */
-export function tiptapJsonToMarkdown(
-  doc: unknown,
-  options?: {
-    readonly title?: string;
-    readonly pageUrl?: string;
-    readonly entitiesBySgid?: ReadonlyMap<string, TiptapEntityRef>;
-  },
-): string {
-  return renderTiptapWithContext(doc, options);
-}
+/** Converts a TipTap/ProseMirror JSON document into clean, readable Markdown. */
+export const tiptapJsonToMarkdown = renderTiptapWithContext;
 
 /**
  * Converts HTML item content into clean Markdown without any DOM dependency,
