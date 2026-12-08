@@ -4,7 +4,7 @@ import { test, expect } from "../support/extension.ts";
 import { generateTinyTsSegment } from "./support/download-actions.ts";
 import { startMaterialsE2eServer } from "./__mocks__/materials-server.ts";
 
-test("should download multi-video and multi-note lessons alongside YouTube-only Markdown lessons from the course playlist", async ({
+test("should download multi-video and multi-note topics alongside YouTube-only Markdown topics from the same track", async ({
   extensionFixture,
 }) => {
   const { context, downloadsDir, extensionId } = extensionFixture;
@@ -34,15 +34,15 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
             topics: [
               {
                 id: "901",
-                url: "https://training.example/c/sample-course/sections/1/lessons/901",
+                url: "https://training.example/c/sample-track/sections/1/lessons/901",
                 fileTitle: "1.1 Streaming Notes",
-                folderPath: ["(Track) Sample Track", "1. Secao"],
+                folderPath: ["(Track) Sample Track", "1. Sample Section"],
               },
               {
                 id: "902",
-                url: "https://training.example/c/sample-course/sections/1/lessons/902",
+                url: "https://training.example/c/sample-track/sections/1/lessons/902",
                 fileTitle: "1.2 Workflow Patterns",
-                folderPath: ["(Track) Sample Track", "1. Secao"],
+                folderPath: ["(Track) Sample Track", "1. Sample Section"],
               },
             ],
             discovered: [
@@ -52,16 +52,16 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
                 host: "",
                 title: "1.1 Streaming Notes",
                 sourceUrl:
-                  "https://training.example/c/sample-course/sections/1/lessons/901",
+                  "https://training.example/c/sample-track/sections/1/lessons/901",
                 kind: "media",
                 qualityOptions: [],
                 subtitles: [],
                 detectedAt: Date.now(),
-                folderPath: ["(Track) Sample Track", "1. Secao"],
+                folderPath: ["(Track) Sample Track", "1. Sample Section"],
                 topicIndex: 0,
                 documents: {
                   markdown:
-                    "# 1.1 Streaming Notes\n\n**Vídeo:** [Talk](https://www.youtube.com/watch?v=vid22222222)\n\nRepo: https://github.com/org/ws\n",
+                    "# 1.1 Streaming Notes\n\n**Vídeo:** [Talk](https://www.youtube.com/watch?v=vid22222222)\n\nRepo: https://code.example/ws\n",
                   images: [],
                   pdfs: [],
                   diagrams: [],
@@ -91,9 +91,9 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
                     key: "multi-pat-2",
                     url: `${origin}/video/playlist.m3u8?v=2`,
                     host: `materials.example.test:${new URL(origin).port}`,
-                    title: "1.2 Sample Lesson Video",
+                    title: "1.2 Sample Topic Video",
                     sourceUrl:
-                      "https://training.example/c/community/sample-lesson",
+                      "https://training.example/c/community/sample-topic",
                     kind: "media",
                     qualityOptions: [
                       {
@@ -111,7 +111,7 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
                   },
                 ],
                 detectedAt: Date.now(),
-                folderPath: ["(Track) Sample Track", "1. Secao"],
+                folderPath: ["(Track) Sample Track", "1. Sample Section"],
                 topicIndex: 1,
                 documents: {
                   markdown: [
@@ -119,11 +119,11 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
                     "",
                     "[Reading Group](https://training.example/c/events/reading-group)",
                     "",
-                    "[Sample Lesson](https://training.example/c/community/sample-lesson)",
+                    "[Sample Topic](https://training.example/c/community/sample-topic)",
                     "",
                     "[Pattern Notes](https://training.example/c/notes/pattern-notes)",
                     "",
-                    `[Diagrama](${diagramUrl})`,
+                    `[Diagram](${diagramUrl})`,
                     "",
                   ].join("\n"),
                   images: [
@@ -145,17 +145,17 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
                   slides: [],
                   extraNotes: [
                     {
-                      title: "Sample Lesson Video",
+                      title: "Sample Topic Video",
                       sourceUrl:
-                        "https://training.example/c/community/sample-lesson",
+                        "https://training.example/c/community/sample-topic",
                       markdown:
-                        "# Sample Lesson Video\n\nRepo: [Código](https://github.com/org/sample-repo)\n",
+                        "# Sample Topic Video\n\nRepo: [Code](https://code.example/sample-repo)\n",
                     },
                     {
                       title: "Pattern Notes",
                       sourceUrl:
                         "https://training.example/c/notes/pattern-notes",
-                      markdown: "# Pattern Notes\n\nComparativo final.\n",
+                      markdown: "# Pattern Notes\n\nComparison notes.\n",
                     },
                   ],
                 },
@@ -200,7 +200,7 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
           downloadsDir,
           "HLS Videos",
           "(Track) Sample Track",
-          "1. Secao",
+          "1. Sample Section",
         );
 
         const files = await readdir(topicFolder);
@@ -208,51 +208,59 @@ test("should download multi-video and multi-note lessons alongside YouTube-only 
         expect(files).toContain("1.1 Streaming Notes.md");
         expect(files).toContain("1.2 Reading Group Patterns.mp4");
         expect(files).toContain("1.2 Reading Group Patterns.vtt");
-        expect(files).toContain("1.2 Sample Lesson Video.mp4");
-        expect(files).toContain("1.2 Sample Lesson Video.vtt");
-        expect(files).toContain("1.2 Sample Lesson Video.md");
-        expect(files).toContain("1.2 Pattern Notes.md");
+
+        expect(files).toContain(
+          "1.2.1 Material Extra - Sample Topic Video.mp4",
+        );
+
+        expect(files).toContain(
+          "1.2.1 Material Extra - Sample Topic Video.vtt",
+        );
+
+        expect(files).toContain("1.2.1 Material Extra - Sample Topic Video.md");
+
+        expect(files).toContain("1.2.2 Material Extra - Pattern Notes.md");
         expect(files).toContain("1.2 Pattern Table.png");
         expect(files).toContain("1.2 Pattern Map.svg");
         expect(files).toContain("1.2 Workflow Patterns.md");
 
-        const ytMd = await readFile(
+        const videoReferenceMarkdown = await readFile(
           join(topicFolder, "1.1 Streaming Notes.md"),
           "utf8",
         );
 
-        expect(ytMd).toContain(
+        expect(videoReferenceMarkdown).toContain(
           "**Vídeo:** [Talk](https://www.youtube.com/watch?v=vid22222222)",
         );
 
-        const aulaMd = await readFile(
-          join(topicFolder, "1.2 Sample Lesson Video.md"),
+        const supplementaryMarkdown = await readFile(
+          join(topicFolder, "1.2.1 Material Extra - Sample Topic Video.md"),
           "utf8",
         );
 
-        expect(aulaMd).toContain(
-          "[Código](https://github.com/org/sample-repo)",
+        expect(supplementaryMarkdown).toContain(
+          "[Code](https://code.example/sample-repo)",
         );
 
-        const parentMd = await readFile(
+        const topicMarkdown = await readFile(
           join(topicFolder, "1.2 Workflow Patterns.md"),
           "utf8",
         );
 
-        expect(parentMd).toContain(
+        expect(topicMarkdown).toContain(
           "[Reading Group](https://training.example/c/events/reading-group) — Baixado como `1.2 Reading Group Patterns.mp4`",
         );
 
-        expect(parentMd).toContain(
-          "[Sample Lesson](https://training.example/c/community/sample-lesson) — Baixado como `1.2 Sample Lesson Video.mp4`",
+        expect(topicMarkdown).toContain(
+          "[Sample Topic](https://training.example/c/community/sample-topic) — Baixado como `1.2.1 Material Extra - Sample Topic Video.mp4`",
         );
 
-        expect(parentMd).toContain(
-          "[Pattern Notes](https://training.example/c/notes/pattern-notes) — Baixado como `1.2 Pattern Notes.md`",
+        expect(topicMarkdown).toContain(
+          "[Pattern Notes](https://training.example/c/notes/pattern-notes) — Baixado como `1.2.2 Material Extra - Pattern Notes.md`",
         );
 
-        expect(parentMd).toContain(
-          "- Nota: `1.2 Sample Lesson Video.md` (baixado)",
+        expect(topicMarkdown).toContain(
+          "- Nota: `1.2.1 Material Extra - Sample Topic Video.md` (baixado)",
         );
       } finally {
         await queuePage.close().catch(() => {});

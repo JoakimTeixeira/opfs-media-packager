@@ -19,6 +19,7 @@ import {
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
 import {
+  isOtherTrackUrl,
   isSupplementaryLinkedPostUrl,
   scoreLinkedVideoUrl as scoreSharedLinkedVideoUrl,
 } from "../lib/materials/linked-video.ts";
@@ -1247,7 +1248,10 @@ interface PageMediaResponse {
   ): Promise<LinkedHtmlResult> {
     const parsed = tryParseUrl(candidateUrl);
 
-    if (!parsed) return EMPTY_LINKED_HTML_RESULT;
+    if (!parsed || isOtherTrackUrl(parsed.href, location.href)) {
+      return EMPTY_LINKED_HTML_RESULT;
+    }
+
     const linkedTopicRoute = sidebarRoutePath.exec(parsed.pathname);
 
     if (linkedTopicRoute) {

@@ -1193,6 +1193,7 @@ function validatedFileAssetEntries(
 
       if (!record || !url) return [];
       const fallbackUrl = safeMediaUrl(record.fallbackUrl);
+      const sourceUrl = safeMediaUrl(record.sourceUrl);
 
       const filename =
         boundedText(record.filename, 200).trim() || defaultFilename;
@@ -1205,6 +1206,7 @@ function validatedFileAssetEntries(
           kind,
           url,
           ...(fallbackUrl ? { fallbackUrl } : {}),
+          ...(sourceUrl ? { sourceUrl } : {}),
           filename,
           ...(contentType ? { contentType } : {}),
         }),
@@ -1251,9 +1253,17 @@ function validatedLinkAssets(
       const url = safeMediaUrl(record?.url);
 
       if (!record || !url) return [];
+      const sourceUrl = safeMediaUrl(record.sourceUrl);
       const title = boundedText(record.title, 200).trim() || defaultTitle;
 
-      return [Object.freeze({ kind, url, title })];
+      return [
+        Object.freeze({
+          kind,
+          url,
+          ...(sourceUrl ? { sourceUrl } : {}),
+          title,
+        }),
+      ];
     }),
   );
 }

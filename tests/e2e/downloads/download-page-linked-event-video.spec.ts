@@ -5,7 +5,7 @@ import { generateTinyTsSegment } from "./support/download-actions.ts";
 import { DIRECT_MP4_E2E_BYTES } from "./__fixtures__/download-data.ts";
 import { startMaterialsE2eServer } from "./__mocks__/materials-server.ts";
 
-test("should download a lesson with a primary HLS video, subtitle, and linked direct MP4 event video without FFmpeg remux", async ({
+test("should download a topic with a primary HLS video, subtitle, and linked direct MP4 event video without FFmpeg remux", async ({
   extensionFixture,
 }) => {
   const { context, downloadsDir, extensionId } = extensionFixture;
@@ -25,7 +25,7 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
         await chrome.storage.session.set({
           [`track-scan:${id}`]: {
             id,
-            title: "Sample Node Course",
+            title: "Sample Track",
             status: "ready",
             rateLimited: false,
             nextTopicIndex: 1,
@@ -35,9 +35,9 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
             topics: [
               {
                 id: "5001",
-                url: `${origin}/c/sample-course/sections/1/lessons/5001`,
-                fileTitle: "1.1 O que vai ser construido",
-                folderPath: ["(Track) Sample Course", "1. Introducao"],
+                url: `${origin}/c/sample-track/sections/1/lessons/5001`,
+                fileTitle: "1.1 Topic Overview",
+                folderPath: ["(Track) Sample Track", "1. Introduction"],
               },
             ],
             discovered: [
@@ -45,9 +45,9 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
                 key: "primary-hls-5001",
                 url: `${origin}/video/playlist.m3u8`,
                 host: `materials.example.test:${new URL(origin).port}`,
-                title: "1.1 O que vai ser construido",
-                primaryVideoTitle: "1.1 O que vai ser construido",
-                sourceUrl: `${origin}/c/sample-course/sections/1/lessons/5001`,
+                title: "1.1 Topic Overview",
+                primaryVideoTitle: "1.1 Topic Overview",
+                sourceUrl: `${origin}/c/sample-track/sections/1/lessons/5001`,
                 kind: "media",
                 qualityOptions: [
                   { url: `${origin}/video/playlist.m3u8`, label: "720p" },
@@ -64,7 +64,7 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
                     key: `${origin}/video/live-event.mp4`,
                     url: `${origin}/video/live-event.mp4`,
                     host: `materials.example.test:${new URL(origin).port}`,
-                    title: "1.1 Sessao Exemplo",
+                    title: "1.1 Sample Session",
                     sourceUrl: eventUrl,
                     kind: "direct",
                     qualityOptions: [
@@ -77,11 +77,11 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
                   },
                 ],
                 detectedAt: Date.now(),
-                folderPath: ["(Track) Sample Course", "1. Introducao"],
+                folderPath: ["(Track) Sample Track", "1. Introduction"],
                 topicIndex: 0,
                 documents: {
                   markdown: [
-                    "# 1.1 O que vai ser construido",
+                    "# 1.1 Topic Overview",
                     "",
                     `[Session 1](${eventUrl})`,
                     "",
@@ -90,7 +90,7 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
                     {
                       kind: "image",
                       url: `${origin}/redirect-img`,
-                      filename: "sistema.png",
+                      filename: "overview.png",
                       contentType: "image/png",
                     },
                   ],
@@ -99,9 +99,9 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
                   slides: [],
                   extraNotes: [
                     {
-                      title: "Sessao Exemplo",
+                      title: "Sample Session",
                       sourceUrl: eventUrl,
-                      markdown: "# Sessao Exemplo\n\nResumo do sistema.\n",
+                      markdown: "# Sample Session\n\nSession summary.\n",
                     },
                   ],
                 },
@@ -143,35 +143,37 @@ test("should download a lesson with a primary HLS video, subtitle, and linked di
         const topicFolder = join(
           downloadsDir,
           "HLS Videos",
-          "(Track) Sample Course",
-          "1. Introducao",
+          "(Track) Sample Track",
+          "1. Introduction",
         );
 
         const files = await readdir(topicFolder);
 
-        expect(files).toContain("1.1 O que vai ser construido.mp4");
-        expect(files).toContain("1.1 O que vai ser construido.vtt");
-        expect(files).toContain("1.1 Sessao Exemplo.mp4");
-        expect(files).toContain("1.1 Sessao Exemplo.md");
-        expect(files).toContain("1.1 sistema.png");
-        expect(files).toContain("1.1 O que vai ser construido.md");
+        expect(files).toContain("1.1 Topic Overview.mp4");
+        expect(files).toContain("1.1 Topic Overview.vtt");
+        expect(files).toContain("1.1.1 Material Extra - Sample Session.mp4");
+        expect(files).toContain("1.1.1 Material Extra - Sample Session.md");
+        expect(files).toContain("1.1 overview.png");
+        expect(files).toContain("1.1 Topic Overview.md");
 
         const directMp4 = await readFile(
-          join(topicFolder, "1.1 Sessao Exemplo.mp4"),
+          join(topicFolder, "1.1.1 Material Extra - Sample Session.mp4"),
         );
 
         expect(directMp4.equals(DIRECT_MP4_E2E_BYTES)).toBe(true);
 
-        const parentMd = await readFile(
-          join(topicFolder, "1.1 O que vai ser construido.md"),
+        const topicMarkdown = await readFile(
+          join(topicFolder, "1.1 Topic Overview.md"),
           "utf8",
         );
 
-        expect(parentMd).toContain(
-          `[Session 1](${liveEventUrl}) — Baixado como \`1.1 Sessao Exemplo.mp4\``,
+        expect(topicMarkdown).toContain(
+          `[Session 1](${liveEventUrl}) — Baixado como \`1.1.1 Material Extra - Sample Session.mp4\``,
         );
 
-        expect(parentMd).toContain("- Nota: `1.1 Sessao Exemplo.md` (baixado)");
+        expect(topicMarkdown).toContain(
+          "- Nota: `1.1.1 Material Extra - Sample Session.md` (baixado)",
+        );
       } finally {
         await queuePage.close().catch(() => {});
       }

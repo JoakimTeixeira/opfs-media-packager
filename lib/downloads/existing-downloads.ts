@@ -1,8 +1,14 @@
 interface ExistingDownloadCandidate {
+  readonly id?: number;
   readonly filename?: string;
   readonly state?: string;
   readonly exists?: boolean;
   readonly fileSize?: number;
+}
+
+interface ExistingDownloadMap {
+  readonly paths: Set<string>;
+  readonly pathsById: Map<number, string>;
 }
 
 export const COMMON_IMAGE_EXTENSIONS: readonly string[] = Object.freeze([
@@ -29,11 +35,74 @@ export function normalizeDownloadPath(path: string): string {
     .toLowerCase();
 }
 
+function longestSafeQueryToken(segment: string): string {
+  const matches = segment.match(/[a-z0-9]{4,}/gi) ?? [];
+
+  return matches.reduce(
+    (best, current) => (current.length > best.length ? current : best),
+    "",
+  );
+}
+
+/**
+ * Extracts up to two punctuation-free search tokens from the configured
+ * downloads subfolder and track root folder so Chrome scopes download queries
+ * to the active track instead of scanning thousands of unrelated downloads.
+ */
+export function existingDownloadQueryTerms(
+  subfolder: string,
+  folderPath?: readonly string[],
+): string[] {
+  const rootSubfolder = subfolder.trim().split(/[/\\]+/)[0] || "";
+  const trackRoot = folderPath?.[0]?.trim() || "";
+  const candidates = [trackRoot, rootSubfolder];
+  const terms: string[] = [];
+
+  for (const segment of candidates) {
+    const token = longestSafeQueryToken(segment);
+
+    if (!token) continue;
+
+    if (
+      terms.some((existing) => existing.toLowerCase() === token.toLowerCase())
+    ) {
+      continue;
+    }
+
+    terms.push(token);
+  }
+
+  return terms.slice(0, 2);
+}
+
 function isUsableExistingDownload(item: ExistingDownloadCandidate): boolean {
   if (!item.filename || item.exists !== true) return false;
   if (item.state !== undefined && item.state !== "complete") return false;
 
   return item.fileSize !== 0;
+}
+
+/**
+ * Builds both a normalized path set and a download-id lookup map for completed
+ * Chrome downloads whose files currently report `exists: true`.
+ */
+export function buildExistingDownloadMap(
+  items: readonly ExistingDownloadCandidate[],
+): ExistingDownloadMap {
+  const paths = new Set<string>();
+  const pathsById = new Map<number, string>();
+
+  for (const item of items) {
+    if (!isUsableExistingDownload(item)) continue;
+    const normalized = normalizeDownloadPath(item.filename || "");
+
+    if (!normalized) continue;
+    paths.add(normalized);
+
+    if (typeof item.id === "number") pathsById.set(item.id, normalized);
+  }
+
+  return { paths, pathsById };
 }
 
 /**
@@ -43,16 +112,7 @@ function isUsableExistingDownload(item: ExistingDownloadCandidate): boolean {
 export function buildExistingDownloadIndex(
   items: readonly ExistingDownloadCandidate[],
 ): Set<string> {
-  const index = new Set<string>();
-
-  for (const item of items) {
-    if (!isUsableExistingDownload(item)) continue;
-    const normalized = normalizeDownloadPath(item.filename || "");
-
-    if (normalized) index.add(normalized);
-  }
-
-  return index;
+  return buildExistingDownloadMap(items).paths;
 }
 
 /**
@@ -101,4 +161,62 @@ export function findExistingFilenameByExtensions(
   }
 
   return null;
+}
+
+interface SettleExistingDownloadOptions {
+  readonly search: () => Promise<readonly ExistingDownloadCandidate[]>;
+  readonly wait: (milliseconds: number) => Promise<void>;
+  readonly relevantFolder?: string;
+  readonly quick?: boolean;
+}
+
+// Chrome rechecks file existence at most once per ten seconds. A search
+// triggers that check asynchronously and can still return the previous value.
+const EXISTENCE_CHECK_INTERVAL_MS = 10100;
+const EXISTENCE_EVENT_DELAY_MS = 400;
+
+function hasMatchingFolderEntry(
+  paths: ReadonlySet<string>,
+  normalizedFolder: string,
+): boolean {
+  for (const entry of paths) {
+    if (
+      entry.includes(`/${normalizedFolder}/`) ||
+      entry.startsWith(`${normalizedFolder}/`)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/** Refreshes matching history after Chrome's file-existence cache expires. */
+export async function settleExistingDownloadMap(
+  options: SettleExistingDownloadOptions,
+): Promise<ExistingDownloadMap> {
+  const snapshot = buildExistingDownloadMap(await options.search());
+  const folder = normalizeDownloadPath(options.relevantFolder ?? "");
+
+  if (options.quick || !snapshot.paths.size) return snapshot;
+
+  if (folder && !hasMatchingFolderEntry(snapshot.paths, folder)) {
+    return snapshot;
+  }
+
+  await options.wait(EXISTENCE_CHECK_INTERVAL_MS);
+  await options.search();
+  await options.wait(EXISTENCE_EVENT_DELAY_MS);
+
+  return buildExistingDownloadMap(await options.search());
+}
+
+/**
+ * Convenience wrapper returning only the settled path set from
+ * `settleExistingDownloadMap`.
+ */
+export async function settleExistingDownloadIndex(
+  options: SettleExistingDownloadOptions,
+): Promise<Set<string>> {
+  return (await settleExistingDownloadMap(options)).paths;
 }

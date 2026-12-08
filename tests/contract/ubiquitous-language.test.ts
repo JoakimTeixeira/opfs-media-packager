@@ -50,9 +50,9 @@ test("should flag legacy domain terms in docs, HTML, identifiers, and production
   assert.strictEqual(
     findUbiquitousLanguageViolations(
       "src/app.ts",
-      `type Example = ${legacyHlsType};\nsetStatus("Reading ${["play", "list"].join("")}");`,
+      `type Example = ${legacyHlsType};\nfunction isOther${["Cou", "rse"].join("")}Url() {}\nsetStatus("Reading ${["play", "list"].join("")}");`,
     ).length,
-    2,
+    3,
   );
 });
 

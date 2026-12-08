@@ -74,6 +74,7 @@ export interface TopicFileAsset {
   readonly kind: TopicFileAssetKind;
   readonly url: string;
   readonly fallbackUrl?: string;
+  readonly sourceUrl?: string;
   readonly filename: string;
   readonly contentType?: string;
 }
@@ -81,6 +82,7 @@ export interface TopicFileAsset {
 export interface TopicLinkAsset {
   readonly kind: "diagram" | "slides";
   readonly url: string;
+  readonly sourceUrl?: string;
   readonly title: string;
 }
 

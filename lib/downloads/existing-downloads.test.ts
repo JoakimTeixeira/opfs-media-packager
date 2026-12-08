@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import {
   COMMON_IMAGE_EXTENSIONS,
   buildExistingDownloadIndex,
+  buildExistingDownloadMap,
+  existingDownloadQueryTerms,
   findExistingFilenameByExtensions,
   hasExistingDownload,
   normalizeDownloadPath,
+  settleExistingDownloadIndex,
+  settleExistingDownloadMap,
 } from "./existing-downloads.ts";
 
 test("should normalize Windows and POSIX download paths consistently", () => {
@@ -171,4 +175,121 @@ test("should resolve extensionless image materials against existing downloads", 
     ),
     null,
   );
+});
+
+test("should derive punctuation-free scoped query terms and track download ids", () => {
+  assert.deepEqual(
+    existingDownloadQueryTerms("HLS Videos", [
+      "(Track) Materials #7 - Café",
+      "1. Sample Section",
+    ]),
+    ["Materials", "Videos"],
+  );
+
+  assert.deepEqual(existingDownloadQueryTerms("Videos", ["Only Videos"]), [
+    "Videos",
+  ]);
+
+  assert.deepEqual(existingDownloadQueryTerms("12", ["34"]), []);
+
+  const map = buildExistingDownloadMap([
+    {
+      id: 7,
+      filename: "C:\\Downloads\\HLS Videos\\Track\\1.1 Intro.mp4",
+      state: "complete",
+      exists: true,
+      fileSize: 100,
+    },
+  ]);
+
+  assert.equal(
+    map.pathsById.get(7),
+    "c:/downloads/hls videos/track/1.1 intro.mp4",
+  );
+});
+
+test("should settle existing download index while shrinking and skip waits when relevant folder has no matches", async () => {
+  const waitCalls: number[] = [];
+
+  const emptyIndex = await settleExistingDownloadIndex({
+    search: async () => [],
+    wait: async (milliseconds) => {
+      waitCalls.push(milliseconds);
+    },
+  });
+
+  assert.equal(emptyIndex.size, 0);
+  assert.equal(waitCalls.length, 0);
+
+  const unrelatedIndex = await settleExistingDownloadIndex({
+    search: async () => [
+      {
+        id: 1,
+        filename: "C:\\Downloads\\Other Track\\1.1 Video.mp4",
+        state: "complete",
+        exists: true,
+        fileSize: 500,
+      },
+    ],
+    relevantFolder: "HLS Videos/Sample Track",
+    wait: async (milliseconds) => {
+      waitCalls.push(milliseconds);
+    },
+  });
+
+  assert.equal(unrelatedIndex.size, 1);
+  assert.equal(waitCalls.length, 0);
+
+  const shrinkingSnapshots = [
+    [
+      {
+        id: 10,
+        filename: "C:\\Downloads\\HLS Videos\\Sample Track\\1.1 Video.mp4",
+        state: "complete",
+        exists: true,
+        fileSize: 500,
+      },
+      {
+        id: 11,
+        filename: "C:\\Downloads\\HLS Videos\\Sample Track\\1.2 Notes.md",
+        state: "complete",
+        exists: true,
+        fileSize: 200,
+      },
+    ],
+    [
+      {
+        id: 11,
+        filename: "C:\\Downloads\\HLS Videos\\Sample Track\\1.2 Notes.md",
+        state: "complete",
+        exists: true,
+        fileSize: 200,
+      },
+    ],
+    [],
+  ];
+
+  const pollState = { index: 0 };
+
+  const settledMap = await settleExistingDownloadMap({
+    search: async () => {
+      const result =
+        shrinkingSnapshots[
+          Math.min(pollState.index, shrinkingSnapshots.length - 1)
+        ];
+
+      pollState.index += 1;
+
+      return result;
+    },
+    relevantFolder: "HLS Videos/Sample Track",
+    wait: async (milliseconds) => {
+      waitCalls.push(milliseconds);
+    },
+  });
+
+  assert.equal(settledMap.paths.size, 0);
+  assert.equal(waitCalls.length, 2);
+
+  assert.ok(waitCalls[0] >= 10000);
 });

@@ -42,6 +42,66 @@ function parseHttpsUrl(value: string, base?: string): URL | null {
   }
 }
 
+const TRACK_SECTION_PATH_PATTERN = /^\/c\/([^/]+)\/sections(?:\/|$)/i;
+
+const SPACE_ROOT_PATH_PATTERN = /^\/c\/([^/]+)\/?$/i;
+
+const SPACE_PATH_PATTERN = /^\/c\/([^/]+)/i;
+
+const SLUG_TRACK_PATH_PATTERN = /^\/courses\/([^/]+)/i;
+
+function currentTrackSlug(pathname: string): string {
+  const match =
+    SPACE_PATH_PATTERN.exec(pathname) ?? SLUG_TRACK_PATH_PATTERN.exec(pathname);
+
+  return match ? match[1].toLowerCase() : "";
+}
+
+function linkedTrackSlug(pathname: string): string {
+  const match =
+    TRACK_SECTION_PATH_PATTERN.exec(pathname) ??
+    SPACE_ROOT_PATH_PATTERN.exec(pathname) ??
+    SLUG_TRACK_PATH_PATTERN.exec(pathname);
+
+  return match ? match[1].toLowerCase() : "";
+}
+
+function parseSameOriginHttpsPair(
+  rawUrl: string,
+  currentPageUrl: string,
+): { readonly candidate: URL; readonly current: URL } | null {
+  const candidate = parseHttpsUrl(rawUrl, currentPageUrl);
+  const current = parseHttpsUrl(currentPageUrl);
+
+  if (!candidate || !current || candidate.origin !== current.origin) {
+    return null;
+  }
+
+  return { candidate, current };
+}
+
+/**
+ * Checks whether a same-origin URL points to a topic, section, or track home
+ * belonging to a different track than the current page. Such links are
+ * membership promotions or cross-track references, never supplementary
+ * material of the current topic.
+ */
+export function isOtherTrackUrl(
+  rawUrl: string,
+  currentPageUrl: string,
+): boolean {
+  const pair = parseSameOriginHttpsPair(rawUrl, currentPageUrl);
+
+  if (!pair) return false;
+
+  const candidateSlug = linkedTrackSlug(pair.candidate.pathname);
+
+  return (
+    Boolean(candidateSlug) &&
+    candidateSlug !== currentTrackSlug(pair.current.pathname)
+  );
+}
+
 function scoreSameSiteLinkedPath(pathname: string): number {
   if (/^\/c\/[^/]+\/sections\/[^/]+\/lessons\/[^/]+/i.test(pathname)) return 30;
   if (/^\/c\/[^/]+\/(?!sections\/?$)[^/]+/i.test(pathname)) return 25;
@@ -82,6 +142,8 @@ export function scoreLinkedVideoUrl(
   ) {
     return 0;
   }
+
+  if (isOtherTrackUrl(parsed.href, current.href)) return 0;
 
   if (LINKED_VIDEO_HOST_PATTERN.test(parsed.hostname)) return 35;
   if (/(?:^|\/)(?:embed|player)(?:\/|$)/i.test(parsed.pathname)) return 32;
@@ -128,14 +190,13 @@ export function isSupplementaryLinkedPostUrl(
   rawUrl: string,
   currentPageUrl: string,
 ): boolean {
-  const candidate = parseHttpsUrl(rawUrl, currentPageUrl);
-  const current = parseHttpsUrl(currentPageUrl);
+  const pair = parseSameOriginHttpsPair(rawUrl, currentPageUrl);
 
-  if (!candidate || !current || candidate.origin !== current.origin) {
+  if (!pair) return false;
+
+  if (scoreLinkedVideoUrl(pair.candidate.href, pair.current.href) <= 0) {
     return false;
   }
 
-  if (scoreLinkedVideoUrl(candidate.href, current.href) <= 0) return false;
-
-  return !isSameTrackSiblingUrl(candidate.pathname, current.pathname);
+  return !isSameTrackSiblingUrl(pair.candidate.pathname, pair.current.pathname);
 }
