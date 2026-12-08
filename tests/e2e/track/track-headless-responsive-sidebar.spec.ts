@@ -107,3 +107,102 @@ test("should extract all 21 lessons across large, medium, and small responsive b
     }
   }
 });
+
+test("should collect the current sidebar while the previous Topic's desktop frame is still loading", async ({
+  sharedBrowser,
+}) => {
+  const context = await sharedBrowser.newContext({
+    viewport: { width: 650, height: 900 },
+  });
+
+  const firstUrl =
+    "https://training.example/c/first-track/sections/1/lessons/1";
+
+  const secondUrl =
+    "https://training.example/c/second-track/sections/1/lessons/2";
+
+  const releaseFirstFrame = { finish: () => {} };
+
+  const pendingFirstFrame = new Promise<void>((resolve) => {
+    releaseFirstFrame.finish = resolve;
+  });
+
+  try {
+    await context.addInitScript(`
+      window.__outlines = [];
+      window.chrome = {
+        runtime: {
+          sendMessage(message) {
+            if (message.type === "track-outline") window.__outlines.push(message.outline.title);
+            return Promise.resolve({ ok: true });
+          },
+          onMessage: { addListener() {} }
+        }
+      };
+    `);
+
+    await context.addInitScript({ content: contentScript });
+    const page = await context.newPage();
+
+    await context.route("https://training.example/**", async (route) => {
+      const firstTrack = route.request().url() === firstUrl;
+
+      if (firstTrack && route.request().frame().parentFrame()) {
+        await pendingFirstFrame;
+        await route.abort().catch(() => {});
+
+        return;
+      }
+
+      const title = firstTrack ? "First Track" : "Second Track";
+
+      await route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><title>${title}</title><header><span>${title}</span></header>
+          <main><h2>Topic Introduction</h2></main><script>
+            if (innerWidth >= 1024) {
+              document.body.insertAdjacentHTML("beforeend", '<aside aria-label="Sidebar">' +
+                '<button><span>Topic Overview</span><span>Aula</span></button>' +
+                '<button><span>Topic Practice</span><span>Aula</span></button></aside>');
+            }
+          </script>`,
+      });
+    });
+
+    const firstFrameRequested = page.waitForRequest(
+      (request) =>
+        request.url() === firstUrl && Boolean(request.frame().parentFrame()),
+    );
+
+    await page.goto(firstUrl, { waitUntil: "domcontentloaded" });
+    await firstFrameRequested;
+
+    await page.evaluate((url) => {
+      history.pushState(null, "", url);
+      document.title = "Second Track";
+      document.querySelector("header span")!.textContent = "Second Track";
+    }, secondUrl);
+
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            (window as unknown as { __outlines: string[] }).__outlines.at(-1),
+          ),
+        { timeout: 3500 },
+      )
+      .toBe("Second Track");
+
+    releaseFirstFrame.finish();
+    await expect(page.locator("iframe")).toHaveCount(0);
+
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __outlines: string[] }).__outlines,
+      ),
+    ).not.toContain("First Track");
+  } finally {
+    releaseFirstFrame.finish();
+    await context.close();
+  }
+});
