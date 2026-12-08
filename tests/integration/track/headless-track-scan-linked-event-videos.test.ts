@@ -124,9 +124,11 @@ test("Tier 1.5 captures 2 direct MP4 event recordings linked from a primary-HLS 
           await harness.sendRuntimeMessage(
             {
               type: "page-track-stream",
+              pageUrl: targetUrl,
               stream: {
                 url: "",
                 mediaUrl: "https://assets.example.net/live-event-1.mp4",
+                sourceUrl: targetUrl,
               },
             },
             { id: EXT_ID, tab: { id: tabId }, frameId, url: targetUrl },

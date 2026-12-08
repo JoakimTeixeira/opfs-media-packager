@@ -1589,6 +1589,7 @@ interface PageMediaResponse {
         {
           source: "opfs-media-packager",
           type: "page-subtitle-tracks",
+          pageUrl: location.href,
           tracks: media.subtitles,
         },
         location.origin,
@@ -1607,6 +1608,7 @@ interface PageMediaResponse {
       {
         source: "opfs-media-packager",
         type: "page-topic-documents",
+        pageUrl: location.href,
         documents,
       },
       location.origin,
@@ -2506,6 +2508,7 @@ interface PageMediaResponse {
       {
         source: "opfs-media-packager",
         type: "track-stream",
+        pageUrl: location.href,
         stream: {
           url: stream.url,
           mediaUrl: stream.mediaUrl,

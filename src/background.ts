@@ -2210,7 +2210,9 @@ async function recordTabTrackStream(
   documents: TopicCompanionDocuments | undefined,
 ): Promise<void> {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
-  const pageUrl = tab?.url || safeMediaUrl(stream?.sourceUrl) || "";
+  const pageUrl = safeMediaUrl(stream?.sourceUrl) || tab?.url || "";
+
+  if (!pageUrl || tab?.url !== pageUrl) return;
 
   if (embedUrl && !baseUrl) {
     const pageHeading = await fetchActiveTabHeading(tabId);
@@ -2224,7 +2226,10 @@ async function recordTabTrackStream(
       tabId,
     );
 
-    if (built) {
+    if (
+      built &&
+      (await chrome.tabs.get(tabId).catch(() => null))?.url === pageUrl
+    ) {
       const preferredTitle = pageHeading || built.title;
 
       await storeActiveTabProbedStream(
@@ -2253,7 +2258,10 @@ async function recordTabTrackStream(
     tabId,
   );
 
-  if (built) {
+  if (
+    built &&
+    (await chrome.tabs.get(tabId).catch(() => null))?.url === pageUrl
+  ) {
     await storeProbedStream(tabId, documents ? { ...built, documents } : built);
   }
 }
@@ -5185,6 +5193,13 @@ async function mergeSubtitlesIntoTabState(
   if (!tracks.length) return [];
 
   return enqueueDetection(async () => {
+    if (
+      pageUrl &&
+      (await chrome.tabs.get(tabId).catch(() => null))?.url !== pageUrl
+    ) {
+      return [];
+    }
+
     const state = await getState(tabId);
 
     if (pageUrl && state.pageUrl && pageUrl !== state.pageUrl) return [];
@@ -6816,9 +6831,45 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
     },
     "page-media-result": handlePageMediaResult,
     "page-subtitle-tracks"(message, sender, sendResponse) {
-      if (sender.tab?.id === undefined) return false;
+      const tabId = sender.tab?.id;
+      const frameId = sender.frameId ?? 0;
 
-      recordPageSubtitles(sender.tab.id, message.tracks, sender.frameId ?? 0)
+      const pageUrl =
+        typeof message.pageUrl === "string"
+          ? safeMediaUrl(message.pageUrl)
+          : null;
+
+      const frameProbe =
+        validTabId(tabId) && frameId > 0
+          ? hiddenFrameProbes.get(hiddenFrameKey(tabId, frameId))
+          : null;
+
+      if (
+        !validTabId(tabId) ||
+        !pageUrl ||
+        sender.url !== pageUrl ||
+        (frameProbe && frameProbe.sourceUrl !== pageUrl)
+      ) {
+        return false;
+      }
+
+      chrome.tabs
+        .get(tabId)
+        .then((tab) => {
+          const currentFrameProbe = hiddenFrameProbes.get(
+            hiddenFrameKey(tabId, frameId),
+          );
+
+          if (
+            frameProbe ? currentFrameProbe !== frameProbe : tab.url !== pageUrl
+          ) {
+            sendResponse({ ok: false });
+
+            return;
+          }
+
+          return recordPageSubtitles(tabId, message.tracks, frameId);
+        })
         .then(() => sendResponse({ ok: true }))
         .catch(() => sendResponse({ ok: false }));
 
@@ -6894,23 +6945,43 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
       }
 
       const pageUrl =
-        safeMediaUrl(message.sourceUrl) ||
-        (typeof sender.url === "string" ? sender.url : "");
+        typeof message.pageUrl === "string"
+          ? safeMediaUrl(message.pageUrl)
+          : null;
 
-      enqueueDetection(async () => {
-        const state = await synchronizePageState(tabId, pageUrl);
+      if (
+        !pageUrl ||
+        pageUrl !== safeMediaUrl(message.sourceUrl) ||
+        sender.url !== pageUrl
+      ) {
+        sendResponse({ ok: false });
 
-        const mergedDocuments = mergeTopicCompanionDocuments(
-          state.documents,
-          documents,
-        );
+        return false;
+      }
 
-        await setState(tabId, {
-          ...state,
-          ...(mergedDocuments ? { documents: mergedDocuments } : {}),
-        });
-      })
-        .then(() => sendResponse({ ok: true }))
+      chrome.tabs
+        .get(tabId)
+        .then(async (tab) => {
+          if (tab.url !== pageUrl) return false;
+
+          await enqueueDetection(async () => {
+            if ((await chrome.tabs.get(tabId)).url !== pageUrl) return;
+            const state = await synchronizePageState(tabId, pageUrl);
+
+            const mergedDocuments = mergeTopicCompanionDocuments(
+              state.documents,
+              documents,
+            );
+
+            await setState(tabId, {
+              ...state,
+              ...(mergedDocuments ? { documents: mergedDocuments } : {}),
+            });
+          });
+
+          return true;
+        })
+        .then((accepted) => sendResponse({ ok: accepted }))
         .catch(() => sendResponse({ ok: false }));
 
       return true;
@@ -6920,10 +6991,12 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
 
       if (!validTabId(tabId)) return false;
 
+      const frameId = sender.frameId ?? 0;
+
       const isRegisteredProbeFrame =
         sender.id === chrome.runtime.id &&
-        validTabId(sender.frameId) &&
-        hiddenFrameProbes.has(hiddenFrameKey(tabId, sender.frameId));
+        validTabId(frameId) &&
+        hiddenFrameProbes.has(hiddenFrameKey(tabId, frameId));
 
       if (
         !isRegisteredProbeFrame &&
@@ -6935,8 +7008,37 @@ const runtimeMessageHandlers: Readonly<Record<string, RuntimeMessageHandler>> =
       const stream = (externalRecord(message.stream) ||
         {}) as TrackStreamSignal;
 
-      recordTrackStream(tabId, stream, sender.frameId ?? 0)
-        .then(() => sendResponse({ ok: true }))
+      const pageUrl =
+        typeof message.pageUrl === "string"
+          ? safeMediaUrl(message.pageUrl)
+          : null;
+
+      const frameProbe = isRegisteredProbeFrame
+        ? hiddenFrameProbes.get(hiddenFrameKey(tabId, frameId))
+        : null;
+
+      if (
+        !pageUrl ||
+        sender.url !== pageUrl ||
+        (isRegisteredProbeFrame
+          ? !frameProbe || stream.sourceUrl !== frameProbe.sourceUrl
+          : stream.sourceUrl && stream.sourceUrl !== pageUrl)
+      ) {
+        sendResponse({ ok: false });
+
+        return false;
+      }
+
+      chrome.tabs
+        .get(tabId)
+        .then((tab) => {
+          if (!isRegisteredProbeFrame && tab.url !== pageUrl) {
+            return false;
+          }
+
+          return recordTrackStream(tabId, stream, frameId).then(() => true);
+        })
+        .then((accepted) => sendResponse({ ok: accepted === true }))
         .catch(() => sendResponse({ ok: false }));
 
       return true;

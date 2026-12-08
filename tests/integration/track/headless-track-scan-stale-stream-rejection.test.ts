@@ -86,7 +86,12 @@ test("Tier 1.5 ignores stale collect-direct-video matching previousStreamKey aft
           await harness.sendRuntimeMessage(
             {
               type: "page-track-stream",
-              stream: { url: "", mediaUrl: directVideoUrl },
+              pageUrl: manifestUrl,
+              stream: {
+                url: "",
+                mediaUrl: directVideoUrl,
+                sourceUrl: manifestUrl,
+              },
             },
             { id: EXT_ID, tab: { id: tabId }, frameId: 211, url: manifestUrl },
           );

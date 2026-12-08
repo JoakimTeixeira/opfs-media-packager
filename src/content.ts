@@ -104,6 +104,7 @@ interface WindowBridgeMessage {
   readonly rateLimited?: unknown;
   readonly outline?: unknown;
   readonly documents?: unknown;
+  readonly pageUrl?: unknown;
 }
 
 type RuntimeMessageHandler = (
@@ -478,6 +479,12 @@ chrome.runtime.onMessage.addListener(
   },
 );
 
+function isCurrentPageMessage(message: WindowBridgeMessage): boolean {
+  return (
+    typeof message.pageUrl === "string" && message.pageUrl === location.href
+  );
+}
+
 const windowMessageHandlers: Readonly<
   Record<string, (data: WindowBridgeMessage) => void>
 > = Object.freeze({
@@ -553,15 +560,31 @@ const windowMessageHandlers: Readonly<
       .catch(() => {});
   },
   "track-stream"(data) {
+    if (!isCurrentPageMessage(data)) return;
+
     chrome.runtime
-      .sendMessage({ type: "page-track-stream", stream: data.stream })
+      .sendMessage({
+        type: "page-track-stream",
+        stream: data.stream,
+        pageUrl: data.pageUrl,
+      })
       .catch(() => {});
   },
   "page-subtitle-tracks"(data) {
-    if (!Array.isArray(data.tracks) || !data.tracks.length) return;
+    if (
+      !isCurrentPageMessage(data) ||
+      !Array.isArray(data.tracks) ||
+      !data.tracks.length
+    ) {
+      return;
+    }
 
     chrome.runtime
-      .sendMessage({ type: "page-subtitle-tracks", tracks: data.tracks })
+      .sendMessage({
+        type: "page-subtitle-tracks",
+        tracks: data.tracks,
+        pageUrl: data.pageUrl,
+      })
       .catch(() => {});
   },
   "track-outline"(data) {
@@ -570,13 +593,14 @@ const windowMessageHandlers: Readonly<
     publishTrackOutline(data.outline, true);
   },
   "page-topic-documents"(data) {
-    if (!isObjectRecord(data.documents)) return;
+    if (!isCurrentPageMessage(data) || !isObjectRecord(data.documents)) return;
 
     chrome.runtime
       .sendMessage({
         type: "page-topic-documents",
         documents: data.documents,
         sourceUrl: location.href,
+        pageUrl: data.pageUrl,
       })
       .catch(() => {});
   },
@@ -2462,7 +2486,8 @@ function collectOffscreenDesktopOutline(): Promise<TrackOutline | null> {
         !isObjectRecord(event.data) ||
         event.data.source !== "opfs-media-packager" ||
         event.data.type !== "offscreen-track-outline" ||
-        event.data.requestId !== requestId
+        event.data.requestId !== requestId ||
+        event.data.pageUrl !== targetUrl
       ) {
         return;
       }
@@ -2757,7 +2782,11 @@ function reportTracks(force = false): void {
 
   if (tracks.length) {
     chrome.runtime
-      .sendMessage({ type: "page-subtitle-tracks", tracks })
+      .sendMessage({
+        type: "page-subtitle-tracks",
+        tracks,
+        pageUrl: location.href,
+      })
       .catch(() => {});
   }
 }
@@ -2785,6 +2814,7 @@ function runHiddenOutlineFrameCollector(): void {
         source: "opfs-media-packager",
         type: "offscreen-track-outline",
         requestId: currentHiddenOutlineId,
+        pageUrl: location.href,
         outline: state.best,
       },
       location.origin,

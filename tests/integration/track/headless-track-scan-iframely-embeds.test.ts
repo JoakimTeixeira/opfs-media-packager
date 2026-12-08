@@ -88,7 +88,13 @@ test("should unwrap Iframely Vimeo share wrappers into direct embed streams and 
   const primaryResult = await harness.sendRuntimeMessage(
     {
       type: "page-track-stream",
-      stream: { url: "", mediaUrl: "", embedUrl: wrappedEmbedUrl },
+      pageUrl,
+      stream: {
+        url: "",
+        mediaUrl: "",
+        embedUrl: wrappedEmbedUrl,
+        sourceUrl: pageUrl,
+      },
     },
     pageSender,
   );
@@ -128,7 +134,13 @@ test("should unwrap Iframely Vimeo share wrappers into direct embed streams and 
   await harness.sendRuntimeMessage(
     {
       type: "page-track-stream",
-      stream: { url: "", mediaUrl: "", embedUrl: wrappedEmbedUrl },
+      pageUrl,
+      stream: {
+        url: "",
+        mediaUrl: "",
+        embedUrl: wrappedEmbedUrl,
+        sourceUrl: pageUrl,
+      },
     },
     pageSender,
   );
