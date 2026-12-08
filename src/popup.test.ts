@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { ExternalValue } from "../lib/security/external-values.ts";
 import { afterEach, expect, test, vi } from "vitest";
 import { loadPage } from "./__mocks__/page.ts";
 
@@ -22,7 +23,7 @@ test("should show an empty state for a tab with no detected streams", async () =
     runtime: { sendMessage },
     storage: {
       local: {
-        get: vi.fn(async (defaults: unknown) => defaults),
+        get: vi.fn(async (defaults: ExternalValue) => defaults),
         set: vi.fn(),
       },
     },
@@ -48,7 +49,7 @@ test("should keep the latest Track and video and use their page when a previous 
   loadPage("popup.html");
   const initialUrl = "https://training.example/c/first-track";
   const currentUrl = "https://learning.example/c/second-track";
-  const previousRefresh = { finish: (_snapshot: unknown) => {} };
+  const previousRefresh = { finish: (_snapshot: ExternalValue) => {} };
 
   const pendingRefresh = new Promise((resolve) => {
     previousRefresh.finish = resolve;
@@ -95,7 +96,7 @@ test("should keep the latest Track and video and use their page when a previous 
     runtime: { sendMessage },
     storage: {
       local: {
-        get: async (defaults: unknown) => defaults,
+        get: async (defaults: ExternalValue) => defaults,
         set: async () => {},
       },
     },

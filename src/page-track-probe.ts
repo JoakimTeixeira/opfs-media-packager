@@ -1,6 +1,7 @@
 // This main-world probe observes track content requests made by the signed-in
 // page and runs headless parallel probes on demand. It emits only media URLs,
 // never headers, cookies, tokens, or raw response payloads.
+import type { ExternalValue } from "../lib/security/external-values.ts";
 import {
   normalizeTopicTitleKey,
   trackRootFolderName,
@@ -133,7 +134,7 @@ interface PropsMediaAndTitle {
 }
 
 interface GenericPayloadOutcome {
-  readonly payload: unknown;
+  readonly payload: ExternalValue;
   readonly rateLimited: boolean;
 }
 
@@ -195,7 +196,7 @@ interface ProbeTopicInput {
 }
 
 interface TopicStackEntry {
-  readonly node: unknown;
+  readonly node: ExternalValue;
   readonly sectionId: string;
   readonly sectionTitle: string;
 }
@@ -327,12 +328,14 @@ interface PageMediaResponse {
 
   const cachedSpaceOutlinesBySlug = new Map<
     string,
-    { readonly title: string; readonly topics: readonly unknown[] }
+    { readonly title: string; readonly topics: readonly ExternalValue[] }
   >();
 
   const navigationState = { lastHref: location.href };
 
-  function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  function isObjectRecord(
+    value: ExternalValue,
+  ): value is Record<string, ExternalValue> {
     return Boolean(value && typeof value === "object");
   }
 
@@ -344,7 +347,7 @@ interface PageMediaResponse {
     }
   }
 
-  function tryParseJson(value: string): unknown {
+  function tryParseJson(value: string): ExternalValue {
     try {
       return JSON.parse(value);
     } catch {
@@ -382,7 +385,7 @@ interface PageMediaResponse {
     );
   }
 
-  function embeddedMediaUrl(value: unknown): string {
+  function embeddedMediaUrl(value: ExternalValue): string {
     if (!isObjectRecord(value)) return "";
 
     const match = Object.entries(value).find(
@@ -465,10 +468,10 @@ interface PageMediaResponse {
       .slice(0, 5);
   }
 
-  function childValuesSkippingIgnoredKeys(node: object): unknown[] {
+  function childValuesSkippingIgnoredKeys(node: object): ExternalValue[] {
     if (Array.isArray(node)) return [...node].reverse();
 
-    return Object.entries(node as Record<string, unknown>)
+    return Object.entries(node as Record<string, ExternalValue>)
       .filter(([key]) => !ignoredLinkKeys.has(key.toLowerCase()))
       .map(([, value]) => value);
   }
@@ -494,11 +497,11 @@ interface PageMediaResponse {
   }
 
   function extractLinkedUrlsFromJson(
-    root: unknown,
+    root: ExternalValue,
     currentUrl: string,
   ): string[] {
     const scored = new Map<string, number>();
-    const stack: unknown[] = [root];
+    const stack: ExternalValue[] = [root];
     const cursor = { visited: 0 };
 
     while (stack.length && cursor.visited < 5000) {
@@ -551,7 +554,7 @@ interface PageMediaResponse {
     return "";
   }
 
-  function extractPropsTitle(parsed: Record<string, unknown>): string {
+  function extractPropsTitle(parsed: Record<string, ExternalValue>): string {
     const post = isObjectRecord(parsed.post) ? parsed.post : null;
     const item = isObjectRecord(parsed.lesson) ? parsed.lesson : null;
 
@@ -595,7 +598,7 @@ interface PageMediaResponse {
   }
 
   function firstStringField(
-    record: Record<string, unknown>,
+    record: Record<string, ExternalValue>,
     keys: readonly string[],
   ): string {
     const key = keys.find((candidate) => typeof record[candidate] === "string");
@@ -612,7 +615,7 @@ interface PageMediaResponse {
   ];
 
   function isSkippedSubtitleRecord(
-    record: Record<string, unknown>,
+    record: Record<string, ExternalValue>,
     trackKind: string,
   ): boolean {
     if (
@@ -630,7 +633,7 @@ interface PageMediaResponse {
     return record.enabled === false && !hasExplicitUrl;
   }
 
-  function subtitleMetadataFromRecord(record: Record<string, unknown>): {
+  function subtitleMetadataFromRecord(record: Record<string, ExternalValue>): {
     readonly language: string;
     readonly label: string;
   } {
@@ -647,7 +650,7 @@ interface PageMediaResponse {
   }
 
   function mediaTranscriptUrlFromRecord(
-    record: Record<string, unknown>,
+    record: Record<string, ExternalValue>,
   ): string {
     const rawId = record.media_transcript_id;
 
@@ -662,7 +665,7 @@ interface PageMediaResponse {
   }
 
   function subtitleTrackFromRecord(
-    record: Record<string, unknown>,
+    record: Record<string, ExternalValue>,
   ): ProbeSubtitleTrack | null {
     const trackKind = firstStringField(record, ["kind"]).toLowerCase();
 
@@ -696,7 +699,7 @@ interface PageMediaResponse {
   }
 
   function subtitleTracksFromRecord(
-    record: Record<string, unknown>,
+    record: Record<string, ExternalValue>,
   ): readonly ProbeSubtitleTrack[] {
     const trackKind = firstStringField(record, ["kind"]).toLowerCase();
 
@@ -727,11 +730,13 @@ interface PageMediaResponse {
     "quiz",
   ];
 
-  function recordHasGenericTopicKey(record: Record<string, unknown>): boolean {
+  function recordHasGenericTopicKey(
+    record: Record<string, ExternalValue>,
+  ): boolean {
     return GENERIC_ITEM_KEYS.some((key) => key in record);
   }
 
-  function looksLikeGenericTopicPayload(parsed: unknown): boolean {
+  function looksLikeGenericTopicPayload(parsed: ExternalValue): boolean {
     if (!isObjectRecord(parsed)) return false;
     if (recordHasGenericTopicKey(parsed)) return true;
 
@@ -744,13 +749,13 @@ interface PageMediaResponse {
     );
   }
 
-  function hasUsableRichTextValue(value: unknown): boolean {
+  function hasUsableRichTextValue(value: ExternalValue): boolean {
     if (typeof value === "string") return value.trim().length > 0;
 
     return isObjectRecord(value) && Object.keys(value).length > 0;
   }
 
-  function extractRichTextField(payload: unknown): unknown {
+  function extractRichTextField(payload: ExternalValue): ExternalValue {
     for (const key of [
       "rich_text_body",
       "tiptap_body",
@@ -784,7 +789,9 @@ interface PageMediaResponse {
     return Object.freeze({ ...base, markdown: combinedMarkdown });
   }
 
-  function extractBodyHtmlField(payload: Record<string, unknown>): string {
+  function extractBodyHtmlField(
+    payload: Record<string, ExternalValue>,
+  ): string {
     const item = isObjectRecord(payload.lesson) ? payload.lesson : null;
     const post = isObjectRecord(payload.post) ? payload.post : null;
 
@@ -798,7 +805,7 @@ interface PageMediaResponse {
   }
 
   function extractDocumentsFromPayload(
-    payload: unknown,
+    payload: ExternalValue,
     title: string,
     pageUrl: string,
   ): TopicCompanionDocuments | null {
@@ -874,7 +881,7 @@ interface PageMediaResponse {
   ];
 
   function directVideosFromRecord(
-    record: Record<string, unknown>,
+    record: Record<string, ExternalValue>,
   ): readonly string[] {
     const results: string[] = [];
 
@@ -908,12 +915,12 @@ interface PageMediaResponse {
    * Walks a parsed JSON payload breadth-first so top-level media/subtitle
    * fields are always visited before deep rich-text bodies.
    */
-  function extractMediaFromJson(root: unknown): ExtractedMedia {
+  function extractMediaFromJson(root: ExternalValue): ExtractedMedia {
     const manifests: string[] = [];
     const directVideos: string[] = [];
     const subtitles: ProbeSubtitleTrack[] = [];
     const seen = new Set<string>();
-    const queue: unknown[] = [root];
+    const queue: ExternalValue[] = [root];
 
     const addSubtitle = (rawUrl: string, language = "", label = ""): void => {
       const cleaned = cleanCandidateUrl(rawUrl);
@@ -983,7 +990,7 @@ interface PageMediaResponse {
         continue;
       }
 
-      const record = current as Record<string, unknown>;
+      const record = current as Record<string, ExternalValue>;
 
       for (const track of subtitleTracksFromRecord(record)) {
         addSubtitle(track.url, track.language, track.label);
@@ -1325,7 +1332,7 @@ interface PageMediaResponse {
     "video",
   ]);
 
-  function validIdentifierString(rawValue: unknown): string {
+  function validIdentifierString(rawValue: ExternalValue): string {
     if (typeof rawValue === "number") return String(rawValue);
 
     if (typeof rawValue === "string" && /^[a-z0-9-]{1,64}$/i.test(rawValue)) {
@@ -1365,7 +1372,10 @@ interface PageMediaResponse {
       : linkedStream;
   }
 
-  function nestedTopicField(payload: unknown, field: string): unknown {
+  function nestedTopicField(
+    payload: ExternalValue,
+    field: string,
+  ): ExternalValue {
     if (!isObjectRecord(payload)) return null;
 
     const item = isObjectRecord(payload.lesson) ? payload.lesson : null;
@@ -1375,7 +1385,7 @@ interface PageMediaResponse {
   }
 
   function collectSupplementaryLinkedPostUrls(
-    payload: unknown,
+    payload: ExternalValue,
     fallbackPageUrl: string,
   ): string[] {
     const richText = extractRichTextField(payload);
@@ -1410,7 +1420,7 @@ interface PageMediaResponse {
   }
 
   function indexTopicRecord(
-    record: Record<string, unknown>,
+    record: Record<string, ExternalValue>,
     id: string,
     rawTitle: string,
     topicSectionId: string,
@@ -1459,7 +1469,7 @@ interface PageMediaResponse {
   }
 
   function processTopicCandidateRecord(
-    record: Record<string, unknown>,
+    record: Record<string, ExternalValue>,
     inheritedSectionId: string,
     inheritedSectionTitle: string,
     stack: TopicStackEntry[],
@@ -1535,7 +1545,7 @@ interface PageMediaResponse {
    * Indexes topic objects (id, optional sectionId, title, and any embedded
    * media URLs) observed inside track JSON payloads or mounted props.
    */
-  function extractTopicsFromJson(root: unknown): void {
+  function extractTopicsFromJson(root: ExternalValue): void {
     const stack: TopicStackEntry[] = [
       { node: root, sectionId: "", sectionTitle: "" },
     ];
@@ -1561,7 +1571,7 @@ interface PageMediaResponse {
       }
 
       processTopicCandidateRecord(
-        item.node as Record<string, unknown>,
+        item.node as Record<string, ExternalValue>,
         item.sectionId,
         item.sectionTitle,
         stack,
@@ -1618,7 +1628,7 @@ interface PageMediaResponse {
   function buildSpaceSectionOutlineTopics(
     slug: string,
     rootFolder: string,
-    sections: readonly unknown[],
+    sections: readonly ExternalValue[],
   ): readonly {
     readonly id: string;
     readonly url: string;
@@ -1696,7 +1706,7 @@ interface PageMediaResponse {
 
   function resolveSpacePostPayload(
     cacheKeys: readonly string[],
-    payload: unknown,
+    payload: ExternalValue,
     topicTitle: string,
     fallbackPageUrl: string,
     includeEmptyResult: boolean,
@@ -1768,7 +1778,7 @@ interface PageMediaResponse {
   }
 
   function ingestSpacePostRecords(
-    records: readonly unknown[],
+    records: readonly ExternalValue[],
     spaceSlug: string,
   ): void {
     for (const rawRecord of records) {
@@ -1831,7 +1841,7 @@ interface PageMediaResponse {
 
   function publishTrackOutlineIfChanged(
     trackTitle: string,
-    topics: readonly unknown[],
+    topics: readonly ExternalValue[],
   ): void {
     if (!topics.length) return;
 
@@ -1887,7 +1897,7 @@ interface PageMediaResponse {
 
   function isEligibleSpacePostsPayload(
     resolved: URL,
-    records: readonly unknown[],
+    records: readonly ExternalValue[],
   ): boolean {
     if (spacePostsState.eligible) return true;
 
@@ -1923,7 +1933,7 @@ interface PageMediaResponse {
 
   function observeSpacePostsList(
     resolved: URL,
-    parsed: unknown,
+    parsed: ExternalValue,
     headers: Readonly<Record<string, string>>,
     withCredentials: boolean,
   ): void {
@@ -2128,7 +2138,10 @@ interface PageMediaResponse {
     }
   }
 
-  function observeCurrentSpacePostDetail(resolved: URL, parsed: unknown): void {
+  function observeCurrentSpacePostDetail(
+    resolved: URL,
+    parsed: ExternalValue,
+  ): void {
     const postDetailMatch =
       /^\/internal_api\/spaces\/(\d+)\/posts\/([^/]+)\/?$/i.exec(
         resolved.pathname,
@@ -2193,7 +2206,7 @@ interface PageMediaResponse {
     }
   }
 
-  function maybePublishSpaceOutline(parsed: unknown): void {
+  function maybePublishSpaceOutline(parsed: ExternalValue): void {
     if (!isObjectRecord(parsed)) return;
 
     const route =
@@ -2242,7 +2255,7 @@ interface PageMediaResponse {
 
   function observeSpaceAndFilesMetadata(
     resolved: URL | null,
-    parsed: unknown,
+    parsed: ExternalValue,
     currentTopicId: string,
     headers: Readonly<Record<string, string>>,
     withCredentials: boolean,
@@ -2292,7 +2305,7 @@ interface PageMediaResponse {
 
   function observeCurrentGenericTopic(
     resolved: URL,
-    parsed: unknown,
+    parsed: ExternalValue,
     currentTopicId: string,
     currentSectionId: string,
     headers: Readonly<Record<string, string>>,
@@ -2446,7 +2459,7 @@ interface PageMediaResponse {
     topicId?: string,
   ): Promise<DecodedEnvelopeResult> {
     try {
-      const envelope: unknown = JSON.parse(text);
+      const envelope: ExternalValue = JSON.parse(text);
 
       const encoded =
         isObjectRecord(envelope) && typeof envelope.content === "string"
@@ -2465,7 +2478,9 @@ interface PageMediaResponse {
         .stream()
         .pipeThrough(new DecompressionStream("deflate"));
 
-      const value: unknown = JSON.parse(await new Response(stream).text());
+      const value: ExternalValue = JSON.parse(
+        await new Response(stream).text(),
+      );
 
       if (!isObjectRecord(value)) {
         return Object.freeze({ validEnvelope: false, stream: null });
@@ -2896,7 +2911,7 @@ interface PageMediaResponse {
   }
 
   function collectPayloadLinkedUrls(
-    payload: unknown,
+    payload: ExternalValue,
     fallbackPageUrl: string,
   ): string[] {
     const embedNode = nestedTopicField(payload, "featured_media_embed");
@@ -3039,7 +3054,7 @@ interface PageMediaResponse {
 
   function resolveEmbedTopicProbeResult(
     topicId: string,
-    payload: unknown,
+    payload: ExternalValue,
     media: ExtractedMedia,
     documents: TopicCompanionDocuments | null,
     fallbackPageUrl: string,
@@ -3695,80 +3710,83 @@ interface PageMediaResponse {
     }
   }
 
-  window.addEventListener("message", async (event: MessageEvent<unknown>) => {
-    const request = isObjectRecord(event.data) ? event.data : null;
+  window.addEventListener(
+    "message",
+    async (event: MessageEvent<ExternalValue>) => {
+      const request = isObjectRecord(event.data) ? event.data : null;
 
-    if (
-      event.source !== window ||
-      event.origin !== location.origin ||
-      request?.source !== "opfs-media-packager"
-    ) {
-      return;
-    }
-
-    if (
-      request.type === "probe-track-topics" &&
-      typeof request.requestId === "string" &&
-      Array.isArray(request.items)
-    ) {
-      const requestId = request.requestId;
-      const items = request.items as readonly ProbeTopicInput[];
-
-      handleBatchProbe(requestId, items).catch(() => {
-        window.postMessage(
-          {
-            source: "opfs-media-packager",
-            type: "track-topics-probe-done",
-            requestId,
-            unresolvedIndices: items.map((item) => item.topicIndex),
-            unresolvedLinks: {},
-          },
-          location.origin,
-        );
-      });
-
-      return;
-    }
-
-    if (request.type === "collect-space-posts-outline") {
-      observedState.publishedSpaceOutlineFingerprint = "";
-
-      const slugKey = currentSpaceSlugFromLocation();
-      const cached = slugKey ? cachedSpaceOutlinesBySlug.get(slugKey) : null;
-
-      if (cached) {
-        publishTrackOutlineIfChanged(cached.title, cached.topics);
+      if (
+        event.source !== window ||
+        event.origin !== location.origin ||
+        request?.source !== "opfs-media-packager"
+      ) {
+        return;
       }
 
-      loadRemainingSpacePostsPages().catch(() => {});
+      if (
+        request.type === "probe-track-topics" &&
+        typeof request.requestId === "string" &&
+        Array.isArray(request.items)
+      ) {
+        const requestId = request.requestId;
+        const items = request.items as readonly ProbeTopicInput[];
 
-      return;
-    }
+        handleBatchProbe(requestId, items).catch(() => {
+          window.postMessage(
+            {
+              source: "opfs-media-packager",
+              type: "track-topics-probe-done",
+              requestId,
+              unresolvedIndices: items.map((item) => item.topicIndex),
+              unresolvedLinks: {},
+            },
+            location.origin,
+          );
+        });
 
-    if (
-      request.type !== "fetch-media" ||
-      typeof request.requestId !== "string" ||
-      typeof request.url !== "string" ||
-      (request.responseType !== "text" && request.responseType !== "bytes")
-    ) {
-      return;
-    }
+        return;
+      }
 
-    const response = await fetchMediaFromPage(
-      request.url,
-      request.responseType,
-    );
+      if (request.type === "collect-space-posts-outline") {
+        observedState.publishedSpaceOutlineFingerprint = "";
 
-    window.postMessage(
-      {
-        source: "opfs-media-packager",
-        type: "fetch-media-result",
-        requestId: request.requestId,
-        response,
-      },
-      location.origin,
-    );
-  });
+        const slugKey = currentSpaceSlugFromLocation();
+        const cached = slugKey ? cachedSpaceOutlinesBySlug.get(slugKey) : null;
+
+        if (cached) {
+          publishTrackOutlineIfChanged(cached.title, cached.topics);
+        }
+
+        loadRemainingSpacePostsPages().catch(() => {});
+
+        return;
+      }
+
+      if (
+        request.type !== "fetch-media" ||
+        typeof request.requestId !== "string" ||
+        typeof request.url !== "string" ||
+        (request.responseType !== "text" && request.responseType !== "bytes")
+      ) {
+        return;
+      }
+
+      const response = await fetchMediaFromPage(
+        request.url,
+        request.responseType,
+      );
+
+      window.postMessage(
+        {
+          source: "opfs-media-packager",
+          type: "fetch-media-result",
+          requestId: request.requestId,
+          response,
+        },
+        location.origin,
+      );
+    },
+  );
 
   // Observe XHR requests made by the track page.
   const open = XMLHttpRequest.prototype.open;

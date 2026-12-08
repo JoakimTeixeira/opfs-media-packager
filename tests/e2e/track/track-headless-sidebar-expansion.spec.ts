@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, expect } from "../support/extension.ts";
 import { contentScript } from "./support/track-page.ts";
 
@@ -73,18 +74,18 @@ test("should expand collapsed sidebar sections and reset subtitle resource floor
     await page.addScriptTag({ content: contentScript });
 
     const outcome = await page.evaluate(async () => {
-      const mockWindow = window as unknown as {
+      const mockWindow = window as ExternalValue as {
         readonly __events: string[];
         readonly __runtimeListeners: ((
-          runtimeMessage: Record<string, unknown>,
-          sender: Record<string, unknown>,
-          sendResponse: (value: unknown) => void,
-        ) => unknown)[];
+          runtimeMessage: Record<string, ExternalValue>,
+          sender: Record<string, ExternalValue>,
+          sendResponse: (value: ExternalValue) => void,
+        ) => ExternalValue)[];
       };
 
       const dispatch = (
-        runtimeMessage: Record<string, unknown>,
-      ): Promise<unknown> =>
+        runtimeMessage: Record<string, ExternalValue>,
+      ): Promise<ExternalValue> =>
         new Promise((resolve) => {
           for (const listener of mockWindow.__runtimeListeners) {
             listener(runtimeMessage, {}, resolve);

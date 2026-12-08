@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, assert } from "vitest";
 import { fromVmRealm } from "./__mocks__/page-track-probe-environment.ts";
 import { createProbeSandbox } from "./__mocks__/page-track-probe-sandbox.ts";
@@ -43,7 +44,7 @@ test("resolves punctuation-sanitized titles, section-scoped duplicate titles, em
     ],
   };
 
-  const payloadsByPath = new Map<string, Record<string, unknown>>([
+  const payloadsByPath = new Map<string, Record<string, ExternalValue>>([
     [
       "/internal_api/courses/10/sections/101/lessons/1001",
       {

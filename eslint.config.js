@@ -28,6 +28,18 @@ const paddingLineRules = Object.freeze([
   { blankLine: "always", prev: "*", next: "return" },
 ]);
 
+const restrictedSyntaxRules = Object.freeze([
+  {
+    selector: "VariableDeclaration[kind='let']",
+    message:
+      "Avoid let; use const and immutable/declarative transforms instead.",
+  },
+  {
+    selector: "IfStatement[alternate.type]",
+    message: "Avoid else. Use a guard clause or extract a focused function.",
+  },
+]);
+
 const sharedBestPracticeRules = Object.freeze({
   // Project best practices: immutability, Object Calisthenics, low cognitive complexity
   eqeqeq: ["error", "always"],
@@ -81,14 +93,11 @@ const sharedBestPracticeRules = Object.freeze({
   "no-param-reassign": "error",
   "no-restricted-syntax": [
     "error",
+    ...restrictedSyntaxRules,
     {
-      selector: "VariableDeclaration[kind='let']",
+      selector: "TSUnknownKeyword",
       message:
-        "Avoid let; use const and immutable/declarative transforms instead.",
-    },
-    {
-      selector: "IfStatement[alternate.type]",
-      message: "Avoid else. Use a guard clause or extract a focused function.",
+        "Use ExternalValue at dynamic data boundaries or a concrete type for internal values.",
     },
   ],
   "no-self-compare": "error",

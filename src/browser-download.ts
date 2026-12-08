@@ -1,3 +1,5 @@
+import type { ThrownValue } from "../lib/security/external-values.ts";
+
 export function waitForBrowserDownload(
   downloadId: number,
   signal?: AbortSignal,
@@ -53,7 +55,7 @@ export function waitForBrowserDownload(
           );
         }
       },
-      (error: unknown) => settle(() => reject(error)),
+      (error: ThrownValue) => settle(() => reject(error)),
     );
   });
 }

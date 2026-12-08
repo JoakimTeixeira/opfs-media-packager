@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, expect } from "../support/extension.ts";
 import {
   contentScript,
@@ -30,23 +31,23 @@ test("extracts ordered sections/topics with stripped durations from /c/<slug> ov
     await page.goto("https://training.example/c/ai-workshop-recording");
 
     await page.evaluate((src: string) => {
-      const mockWindow = window as unknown as MockChromeWindow & {
+      const mockWindow = window as ExternalValue as MockChromeWindow & {
         __triggerRuntimeMessage?: (
-          message: unknown,
-        ) => Promise<Record<string, unknown>>;
+          message: ExternalValue,
+        ) => Promise<Record<string, ExternalValue>>;
       };
 
       const listeners: Array<
         (
-          message: Record<string, unknown>,
-          sender: Record<string, unknown>,
-          sendResponse: (response: Record<string, unknown>) => void,
+          message: Record<string, ExternalValue>,
+          sender: Record<string, ExternalValue>,
+          sendResponse: (response: Record<string, ExternalValue>) => void,
         ) => boolean | void
       > = [];
 
       mockWindow.chrome = {
         runtime: {
-          sendMessage(sentMessage: unknown) {
+          sendMessage(sentMessage: ExternalValue) {
             mockWindow.__recordMessage?.(sentMessage);
 
             return Promise.resolve({ ok: true });
@@ -59,15 +60,16 @@ test("extracts ordered sections/topics with stripped durations from /c/<slug> ov
         },
       };
 
-      mockWindow.__triggerRuntimeMessage = (message: unknown) =>
+      mockWindow.__triggerRuntimeMessage = (message: ExternalValue) =>
         new Promise((resolve) => {
-          const reply = (response?: unknown): void => {
-            resolve((response as Record<string, unknown>) || {});
+          const reply = (response?: ExternalValue): void => {
+            resolve((response as Record<string, ExternalValue>) || {});
           };
 
           for (const listener of listeners) {
             if (
-              listener(message as Record<string, unknown>, {}, reply) === true
+              listener(message as Record<string, ExternalValue>, {}, reply) ===
+              true
             ) {
               return;
             }
@@ -198,10 +200,10 @@ test("extracts ordered sections/topics with stripped durations from /c/<slug> ov
       }
 
       const trigger = (
-        window as unknown as {
+        window as ExternalValue as {
           __triggerRuntimeMessage: (
-            message: unknown,
-          ) => Promise<Record<string, unknown>>;
+            message: ExternalValue,
+          ) => Promise<Record<string, ExternalValue>>;
         }
       ).__triggerRuntimeMessage;
 

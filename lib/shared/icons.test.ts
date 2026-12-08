@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../security/external-values.ts";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { icon } from "./icons.ts";
@@ -44,12 +45,12 @@ test("should create a styled Lucide SVG using only the requested icon", () => {
     },
   };
 
-  globalThis.document = fakeDocument as unknown as Document;
+  globalThis.document = fakeDocument as ExternalValue as Document;
 
   try {
     const rendered = icon("download", [
       "button-icon",
-    ]) as unknown as FakeSvgElement;
+    ]) as ExternalValue as FakeSvgElement;
 
     assert.equal(rendered.tagName, "svg");
     assert.equal(rendered.attributes.class, "lucide-icon button-icon");

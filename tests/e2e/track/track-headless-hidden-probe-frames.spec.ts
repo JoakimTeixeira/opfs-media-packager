@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, expect } from "../support/extension.ts";
 import {
   type RecordedTrackMessage,
@@ -31,7 +32,7 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
     await page.goto("https://training.example/courses/abc/1/2/3/conteudos");
 
     await page.evaluate((src: string) => {
-      const mockWindow = window as unknown as MockChromeWindow;
+      const mockWindow = window as ExternalValue as MockChromeWindow;
 
       mockWindow.__onMsg = null;
 
@@ -52,9 +53,9 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
     }, contentScript);
 
     const openResult = await page.evaluate(async () => {
-      const mockWindow = window as unknown as MockChromeWindow;
+      const mockWindow = window as ExternalValue as MockChromeWindow;
 
-      return await new Promise<Record<string, unknown>>((done) => {
+      return await new Promise<Record<string, ExternalValue>>((done) => {
         mockWindow.__onMsg?.(
           {
             type: "open-hidden-probe-frame",
@@ -104,12 +105,12 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
     await childFrame.waitForLoadState("domcontentloaded");
 
     await childFrame.evaluate((src: string) => {
-      const mockWindow = window as unknown as MockChromeWindow;
-      const parentWin = window.parent as unknown as MockChromeWindow;
+      const mockWindow = window as ExternalValue as MockChromeWindow;
+      const parentWin = window.parent as ExternalValue as MockChromeWindow;
 
       mockWindow.chrome = {
         runtime: {
-          sendMessage(sentMessage: unknown) {
+          sendMessage(sentMessage: ExternalValue) {
             parentWin.__childMessage?.(sentMessage);
 
             return Promise.resolve({ ok: true });
@@ -146,9 +147,9 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
     ).toBe(false);
 
     await page.evaluate(async () => {
-      const mockWindow = window as unknown as MockChromeWindow;
+      const mockWindow = window as ExternalValue as MockChromeWindow;
 
-      await new Promise<Record<string, unknown>>((done) => {
+      await new Promise<Record<string, ExternalValue>>((done) => {
         mockWindow.__onMsg?.(
           { type: "close-hidden-probe-frame", probeId: "probe-xyz" },
           {},

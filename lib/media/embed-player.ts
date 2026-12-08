@@ -201,7 +201,7 @@ function parseConfigRecordFromText(text: string): ExternalRecord | null {
   return null;
 }
 
-function resolveOptionalSafeUrl(raw: unknown, baseUrl: string): string {
+function resolveOptionalSafeUrl(raw: ExternalValue, baseUrl: string): string {
   if (typeof raw !== "string" || !raw.trim()) return "";
 
   try {
@@ -211,7 +211,7 @@ function resolveOptionalSafeUrl(raw: unknown, baseUrl: string): string {
   }
 }
 
-function cdnStreamUrl(entry: unknown, baseUrl: string): string {
+function cdnStreamUrl(entry: ExternalValue, baseUrl: string): string {
   const cdnRecord = externalRecord(entry);
 
   return (
@@ -300,7 +300,7 @@ function trimmedStringField(
 }
 
 function parseTextTrackEntry(
-  entry: unknown,
+  entry: ExternalValue,
   baseUrl: string,
 ): RawSubtitleTrack | null {
   const record = externalRecord(entry);

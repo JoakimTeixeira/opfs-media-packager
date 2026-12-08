@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../security/external-values.ts";
 import { safeMediaUrl } from "../security/security.ts";
 
 function resolvePathHref(pathHref: string, pageUrl?: string): string | null {
@@ -20,7 +21,7 @@ function resolveRelativeHref(href: string, pageUrl?: string): string | null {
 }
 
 export function safeMarkdownHref(
-  rawHref: unknown,
+  rawHref: ExternalValue,
   pageUrl?: string,
 ): string | null {
   if (typeof rawHref !== "string") return null;

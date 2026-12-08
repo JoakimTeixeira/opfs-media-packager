@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, assert } from "vitest";
 import { harness, extSender } from "./__mocks__/headless-track-scan-setup.ts";
 import {
@@ -281,7 +282,7 @@ test("list-detections overrides opaque single-stream titles from the outline and
   )) as {
     readonly pageTitle?: string;
     readonly streams?: readonly { readonly title: string }[];
-    readonly documents?: unknown;
+    readonly documents?: ExternalValue;
   };
 
   assert.strictEqual(

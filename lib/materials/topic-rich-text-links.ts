@@ -1,6 +1,7 @@
 import {
   externalRecord,
   type ExternalRecord,
+  type ExternalValue,
 } from "../security/external-values.ts";
 import { resolveSafeUrl, stringField } from "./topic-asset-urls.ts";
 import { scoreLinkedVideoUrl } from "./linked-video.ts";
@@ -33,7 +34,7 @@ const RELATED_HEADING_PATTERN = /^conte[uú]dos?\s+relacionados?\b/i;
 function addEntityEntry(
   target: Map<string, TiptapEntityRef>,
   sgid: string,
-  rawEntry: unknown,
+  rawEntry: ExternalValue,
   pageUrl: string,
 ): void {
   const entry = externalRecord(rawEntry);
@@ -54,7 +55,7 @@ function addEntityEntry(
  * arrays in a rich-text payload so TipTap `entity` nodes render as Markdown links.
  */
 export function buildTiptapEntityMap(
-  richTextBody: unknown,
+  richTextBody: ExternalValue,
   pageUrl: string,
 ): Map<string, TiptapEntityRef> {
   const map = new Map<string, TiptapEntityRef>();
@@ -151,7 +152,7 @@ function collectUrlsInNodeOrder(
 ): void {
   if (!nodes) return;
 
-  const pushUrl = (rawUrl: unknown): void => {
+  const pushUrl = (rawUrl: ExternalValue): void => {
     const resolved = resolveSafeUrl(rawUrl, pageUrl);
 
     if (!resolved || seen.has(resolved)) return;
@@ -263,7 +264,7 @@ function shouldSkipBlockForRelatedLinks(
  * document order while skipping any "Conteúdos relacionados" sections.
  */
 export function extractRichTextLinkedPostUrls(
-  richTextBody: unknown,
+  richTextBody: ExternalValue,
   pageUrl: string,
 ): string[] {
   const record = externalRecord(richTextBody);
@@ -289,14 +290,14 @@ export function extractRichTextLinkedPostUrls(
   return collected.slice(0, 5);
 }
 
-export function extractRichTextBodyNode(record: ExternalRecord): unknown {
+export function extractRichTextBodyNode(record: ExternalRecord): ExternalValue {
   if (record.body !== undefined) return record.body;
 
   return record.type === "doc" ? record : null;
 }
 
 export function extractBodyChildren(
-  bodyNode: unknown,
+  bodyNode: ExternalValue,
 ): readonly TiptapNode[] | undefined {
   const bodyRecord = externalRecord(bodyNode);
 

@@ -35,7 +35,10 @@ import {
   activeStorageBlobUrl,
 } from "./topic-asset-urls.ts";
 import { withEmbeddedVideoMarkdown } from "./topic-embedded-video.ts";
-import { externalRecord } from "../security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalValue,
+} from "../security/external-values.ts";
 import {
   htmlBodyToMarkdown,
   tiptapJsonToMarkdown,
@@ -235,7 +238,7 @@ function walkBodyNodes(
  * Excalidraw diagrams, and slide decks) from a TipTap rich-text payload.
  */
 export function extractTopicCompanionDocumentsFromRichText(
-  richTextBody: unknown,
+  richTextBody: ExternalValue,
   options: {
     readonly title?: string;
     readonly pageUrl: string;

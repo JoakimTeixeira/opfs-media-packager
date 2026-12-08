@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, expect } from "../support/extension.ts";
 import {
   contentScript,
@@ -35,11 +36,11 @@ test("should extract all 10 workshop session items with Sessão badges, 5 sessõ
     );
 
     await page.evaluate((src: string) => {
-      const mockWindow = window as unknown as MockChromeWindow;
+      const mockWindow = window as ExternalValue as MockChromeWindow;
 
       mockWindow.chrome = {
         runtime: {
-          sendMessage(sentMessage: unknown) {
+          sendMessage(sentMessage: ExternalValue) {
             mockWindow.__recordMessage?.(sentMessage);
 
             return Promise.resolve({ ok: true });

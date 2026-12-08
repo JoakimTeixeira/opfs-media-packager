@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { syntheticOpaqueAssetUrl } from "../../../lib/materials/__fixtures__/attachment-tokens.ts";
 import { test, expect } from "../support/extension.ts";
 import {
@@ -41,23 +42,23 @@ test("should extract localized topic and test sidebar cards, banner playlist tit
         readonly scriptSource: string;
         readonly deckUrl: string;
       }) => {
-        const mockWindow = window as unknown as MockChromeWindow & {
+        const mockWindow = window as ExternalValue as MockChromeWindow & {
           __documentListener?: (
             message: { type: string },
-            sender: unknown,
-            sendResponse: (response: unknown) => void,
+            sender: ExternalValue,
+            sendResponse: (response: ExternalValue) => void,
           ) => void;
         };
 
         mockWindow.chrome = {
           runtime: {
-            sendMessage(message: unknown) {
+            sendMessage(message: ExternalValue) {
               mockWindow.__recordMessage?.(message);
 
               return Promise.resolve({ ok: true });
             },
             onMessage: {
-              addListener(listener: unknown) {
+              addListener(listener: ExternalValue) {
                 mockWindow.__documentListener =
                   listener as typeof mockWindow.__documentListener;
               },
@@ -223,11 +224,11 @@ test("should extract course overview /c/<slug> links, normalize Iframely embed i
         readonly scriptSource: string;
         readonly wrapperSrc: string;
       }) => {
-        const mockWindow = window as unknown as MockChromeWindow;
+        const mockWindow = window as ExternalValue as MockChromeWindow;
 
         mockWindow.chrome = {
           runtime: {
-            sendMessage(message: unknown) {
+            sendMessage(message: ExternalValue) {
               mockWindow.__recordMessage?.(message);
 
               return Promise.resolve({ ok: true });
@@ -327,11 +328,11 @@ test("should strip leading duration prefixes and emit single-lesson course overv
 
     await page.evaluate(
       ({ scriptSource }: { readonly scriptSource: string }) => {
-        const mockWindow = window as unknown as MockChromeWindow;
+        const mockWindow = window as ExternalValue as MockChromeWindow;
 
         mockWindow.chrome = {
           runtime: {
-            sendMessage(message: unknown) {
+            sendMessage(message: ExternalValue) {
               mockWindow.__recordMessage?.(message);
 
               return Promise.resolve({ ok: true });

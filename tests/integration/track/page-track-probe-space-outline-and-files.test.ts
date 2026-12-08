@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, assert } from "vitest";
 import { syntheticOpaqueAssetUrl } from "../../../lib/materials/__fixtures__/attachment-tokens.ts";
 import { fromVmRealm } from "./__mocks__/page-track-probe-environment.ts";
@@ -192,7 +193,7 @@ test("should publish space sections outline, fetch paginated attached files, and
   await new Promise((resolve) => setTimeout(resolve, 20));
 
   const posted = sandbox.postedMessages.map(
-    (entry) => fromVmRealm(entry.data) as Record<string, unknown>,
+    (entry) => fromVmRealm(entry.data) as Record<string, ExternalValue>,
   );
 
   const outlineMessage = posted.find(
