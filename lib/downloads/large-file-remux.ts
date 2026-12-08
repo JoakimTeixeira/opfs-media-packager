@@ -1,3 +1,5 @@
+import type { ExternalValue } from "../security/external-values.ts";
+
 export type RemuxErrorKind =
   "rate-limited" | "unauthorized" | "engine" | "topic";
 
@@ -228,16 +230,16 @@ export function nextAdaptiveConcurrency(
   return hitBackoff ? Math.max(1, Math.floor(current / 2)) : current;
 }
 
-function isPositiveSafeInt(value: unknown): value is number {
+function isPositiveSafeInt(value: ExternalValue): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
 
 function parseValidatedPart(
-  rawPart: unknown,
+  rawPart: ExternalValue,
   existingFileSizes: ReadonlyMap<string, number>,
 ): OpfsCheckpointPart | null {
   if (typeof rawPart !== "object" || rawPart === null) return null;
-  const candidate = rawPart as Record<string, unknown>;
+  const candidate = rawPart as Record<string, ExternalValue>;
   const name = typeof candidate.name === "string" ? candidate.name : "";
   const segments = candidate.segments;
   const bytes = candidate.bytes;
@@ -250,7 +252,7 @@ function parseValidatedPart(
 }
 
 function hasValidCheckpointBounds(
-  record: Record<string, unknown>,
+  record: Record<string, ExternalValue>,
   expectedTotalSegments: number,
 ): boolean {
   const completed = record.completedSegments;
@@ -269,16 +271,16 @@ function hasValidCheckpointBounds(
  * on disk so corrupted or incomplete checkpoints never produce a broken remux.
  */
 export function validateResumeCheckpoint(
-  raw: unknown,
+  raw: ExternalValue,
   expectedTotalSegments: number,
   existingFileSizes: ReadonlyMap<string, number>,
 ): OpfsResumeCheckpoint | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const record = raw as Record<string, unknown>;
+  const record = raw as Record<string, ExternalValue>;
 
   if (!hasValidCheckpointBounds(record, expectedTotalSegments)) return null;
   const completed = record.completedSegments as number;
-  const rawParts = record.parts as unknown[];
+  const rawParts = record.parts as ExternalValue[];
   const parts: OpfsCheckpointPart[] = [];
 
   for (const rawPart of rawParts) {

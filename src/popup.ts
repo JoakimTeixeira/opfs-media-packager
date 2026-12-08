@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../lib/security/external-values.ts";
 import type { TrackOutline } from "../lib/track/track-plan.ts";
 import {
   countTopicCompanionDocuments,
@@ -119,7 +120,7 @@ function preferredQualityIndex(
 }
 
 async function sendOpenDownload(
-  downloadPayload: Record<string, unknown>,
+  downloadPayload: Record<string, ExternalValue>,
   button: HTMLButtonElement,
   failureMessage: string,
 ): Promise<void> {

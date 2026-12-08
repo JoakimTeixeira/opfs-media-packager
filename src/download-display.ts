@@ -1,17 +1,19 @@
-export function errorMessageOf(error: unknown): string {
+import type { ThrownValue } from "../lib/security/external-values.ts";
+
+export function errorMessageOf(error: ThrownValue): string {
   if (error instanceof Error) return error.message;
 
   return String(error || "");
 }
 
-export function isAbortError(error: unknown): boolean {
+export function isAbortError(error: ThrownValue): boolean {
   return (
     (error instanceof DOMException || error instanceof Error) &&
     error.name === "AbortError"
   );
 }
 
-export function userError(error: unknown): string {
+export function userError(error: ThrownValue): string {
   const technical = errorMessageOf(error);
 
   console.error("OPFS Media Packager", error);

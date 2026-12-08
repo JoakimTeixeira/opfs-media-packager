@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../lib/security/external-values.ts";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -20,21 +21,24 @@ const [harnessReport, testReport, coverageReport] = await Promise.all(
 );
 
 type HarnessReport = {
-  level?: { index?: unknown };
-  score?: { earned?: unknown; max?: unknown };
+  level?: { index?: ExternalValue };
+  score?: { earned?: ExternalValue; max?: ExternalValue };
 };
 
 type TestReport = {
-  numTotalTests?: unknown;
-  numPassedTests?: unknown;
-  numFailedTests?: unknown;
+  numTotalTests?: ExternalValue;
+  numPassedTests?: ExternalValue;
+  numFailedTests?: ExternalValue;
 };
 
 type CoverageReport = {
-  total?: { lines?: { pct?: unknown }; branches?: { pct?: unknown } };
+  total?: {
+    lines?: { pct?: ExternalValue };
+    branches?: { pct?: ExternalValue };
+  };
 };
 
-function numericMetric(metric: unknown): number {
+function numericMetric(metric: ExternalValue): number {
   if (typeof metric !== "number" || !Number.isFinite(metric)) {
     throw new Error("CI reports are missing a required numeric metric.");
   }

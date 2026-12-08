@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { ExternalValue } from "../lib/security/external-values.ts";
 import { afterEach, expect, test, vi } from "vitest";
 
 afterEach(() => {
@@ -12,10 +13,10 @@ test("should report no direct video when the page has no video element", async (
 
   const state: {
     listener?: (
-      message: unknown,
-      sender: unknown,
-      respond: (value: unknown) => void,
-    ) => unknown;
+      message: ExternalValue,
+      sender: ExternalValue,
+      respond: (value: ExternalValue) => void,
+    ) => ExternalValue;
   } = {};
 
   vi.stubGlobal("chrome", {

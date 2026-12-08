@@ -22,17 +22,20 @@ export {
   annotateMarkdownWithDownloadedArtifacts,
   type DownloadedArtifactAnnotation,
 } from "./topic-markdown-artifacts.ts";
-import { externalRecord } from "../security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalValue,
+} from "../security/external-values.ts";
 
 export interface TiptapMark {
-  readonly type?: unknown;
-  readonly attrs?: unknown;
+  readonly type?: ExternalValue;
+  readonly attrs?: ExternalValue;
 }
 
 export interface TiptapNode {
-  readonly type?: unknown;
-  readonly attrs?: unknown;
-  readonly text?: unknown;
+  readonly type?: ExternalValue;
+  readonly attrs?: ExternalValue;
+  readonly text?: ExternalValue;
   readonly marks?: readonly TiptapMark[];
   readonly content?: readonly TiptapNode[];
 }
@@ -286,7 +289,7 @@ function renderBlocks(
   return nodes.map((node) => renderBlockNode(node, state)).filter(Boolean);
 }
 
-function extractTopLevelNodes(doc: unknown): readonly TiptapNode[] {
+function extractTopLevelNodes(doc: ExternalValue): readonly TiptapNode[] {
   const record = externalRecord(doc);
 
   if (!record) return [];
@@ -347,7 +350,7 @@ function renderBlocksWithTightBullets(
 }
 
 function renderTiptapWithContext(
-  doc: unknown,
+  doc: ExternalValue,
   options?: {
     readonly title?: string;
     readonly pageUrl?: string;

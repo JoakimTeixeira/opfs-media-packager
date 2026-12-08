@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../security/external-values.ts";
 import { safeMediaUrl } from "../security/security.ts";
 import type { TopicFileAsset, TopicLinkAsset } from "./topic-assets.ts";
 
@@ -213,11 +214,14 @@ export function canonicalDocumentUrlKey(
   return parsed.href;
 }
 
-export function stringField(value: unknown): string {
+export function stringField(value: ExternalValue): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-export function resolveSafeUrl(raw: unknown, pageUrl: string): string | null {
+export function resolveSafeUrl(
+  raw: ExternalValue,
+  pageUrl: string,
+): string | null {
   const trimmed = stringField(raw);
 
   if (!trimmed) return null;

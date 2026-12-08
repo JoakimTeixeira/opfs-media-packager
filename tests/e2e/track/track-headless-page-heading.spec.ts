@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import type { Browser } from "@playwright/test";
 import { test, expect } from "../support/extension.ts";
 import { contentScript } from "./support/track-page.ts";
@@ -36,12 +37,12 @@ async function queryPageHeading(
 
     return await page.evaluate(() => {
       const listeners = (
-        window as unknown as {
+        window as ExternalValue as {
           readonly __pageHeadingListeners: ((
-            runtimeMessage: Record<string, unknown>,
-            sender: Record<string, unknown>,
-            sendResponse: (value: unknown) => void,
-          ) => unknown)[];
+            runtimeMessage: Record<string, ExternalValue>,
+            sender: Record<string, ExternalValue>,
+            sendResponse: (value: ExternalValue) => void,
+          ) => ExternalValue)[];
         }
       ).__pageHeadingListeners;
 

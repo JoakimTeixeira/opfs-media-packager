@@ -1,4 +1,7 @@
-import { externalRecord } from "../security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalValue,
+} from "../security/external-values.ts";
 import { safeMediaUrl } from "../security/security.ts";
 import { sanitizeMarkdownText } from "./topic-markdown.ts";
 import { resolveSafeUrl, stringField } from "./topic-asset-urls.ts";
@@ -103,7 +106,7 @@ function selectPreferredEmbedUrl(
  * on a topic or post payload, normalizing iframe/embed URLs when needed.
  */
 export function extractFeaturedMediaEmbed(
-  payload: unknown,
+  payload: ExternalValue,
   pageUrl: string,
 ): { readonly url: string; readonly title: string } | null {
   const root = externalRecord(payload);

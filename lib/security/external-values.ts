@@ -2,9 +2,14 @@
  * Data received from browser messages, storage, and page scripts. Every
  * value is narrowed before it reaches a domain operation.
  */
+// eslint-disable-next-line no-restricted-syntax -- centralized untrusted boundary alias
 export type ExternalValue = unknown;
 
-export type ExternalRecord = Record<string, unknown>;
+/** Values rejected by JavaScript promises can originate outside TypeScript. */
+// eslint-disable-next-line no-restricted-syntax -- JavaScript permits throwing any value
+export type ThrownValue = unknown;
+
+export type ExternalRecord = Record<string, ExternalValue>;
 
 /** Narrows an external value to a property record. */
 export function externalRecord(value: ExternalValue): ExternalRecord | null {

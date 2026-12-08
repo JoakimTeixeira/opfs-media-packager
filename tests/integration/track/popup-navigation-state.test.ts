@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { assert, test, vi } from "vitest";
 import { EXT_ID, TRACK_ORIGIN } from "./__mocks__/headless-track-scan-types.ts";
 import { extSender, harness } from "./__mocks__/headless-track-scan-setup.ts";
@@ -138,7 +139,7 @@ test("should withhold stored companion documents whose heading belongs to a diff
   const detections = (await harness.sendRuntimeMessage(
     { type: "list-detections", tabId },
     extSender,
-  )) as { pageTitle?: string; documents?: unknown };
+  )) as { pageTitle?: string; documents?: ExternalValue };
 
   assert.equal(detections?.pageTitle, "Garden Planning");
   assert.equal(detections?.documents, undefined);

@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, expect } from "../support/extension.ts";
 import {
   contentScript,
@@ -30,11 +31,11 @@ test("should report location changes and course outlines across pushState and po
 
     await page.evaluate(
       ({ scriptSource }: { readonly scriptSource: string }) => {
-        const mockWindow = window as unknown as MockChromeWindow;
+        const mockWindow = window as ExternalValue as MockChromeWindow;
 
         mockWindow.chrome = {
           runtime: {
-            sendMessage(message: unknown) {
+            sendMessage(message: ExternalValue) {
               mockWindow.__recordMessage?.(message);
 
               return Promise.resolve({ ok: true });

@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, assert } from "vitest";
 import {
   TRACK_ORIGIN,
@@ -125,7 +126,7 @@ test("list-detections recovers empty quality options via course page fallback an
       readonly kind: string;
       readonly qualityOptions: readonly DiscoveredQualityOption[];
     }[];
-    readonly trackOutline?: { readonly topics: readonly unknown[] };
+    readonly trackOutline?: { readonly topics: readonly ExternalValue[] };
   };
 
   assert.strictEqual(listed?.trackOutline?.topics?.length, 21);

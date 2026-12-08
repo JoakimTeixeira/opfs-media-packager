@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, expect } from "../support/extension.ts";
 import {
   type RecordedTrackMessage,
@@ -30,11 +31,11 @@ test("should extract all 21 sidebar-button lessons with true section folders and
     await page.goto("https://training.example/c/eng/sections/10/lessons/100");
 
     await page.evaluate((src: string) => {
-      const mockWindow = window as unknown as MockChromeWindow;
+      const mockWindow = window as ExternalValue as MockChromeWindow;
 
       mockWindow.chrome = {
         runtime: {
-          sendMessage(sentMessage: unknown) {
+          sendMessage(sentMessage: ExternalValue) {
             mockWindow.__recordMessage?.(sentMessage);
 
             return Promise.resolve({ ok: true });

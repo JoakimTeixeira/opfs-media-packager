@@ -1,3 +1,4 @@
+import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, assert } from "vitest";
 import {
   TRACK_ORIGIN,
@@ -51,7 +52,7 @@ test("Tier 1.5 probes multiple linked posts sequentially, keeps parent Markdown 
 
   const openedFrameUrls: string[] = [];
 
-  const frameMaterialsById = new Map<number, Record<string, unknown>>([
+  const frameMaterialsById = new Map<number, Record<string, ExternalValue>>([
     [
       91,
       {
