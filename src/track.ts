@@ -6,13 +6,15 @@ import {
   downloadButtonLabel,
   selectionUnitLabel,
   emptySelectionLabel,
-  topicMetaText,
+  TOPIC_RESOURCE_COLUMNS,
+  topicResourceCounts,
   scanStatusCopy,
   selectedIndicesForScan,
   setTopicSelected,
   trackRenderSignature,
   type DiscoveredTopic,
   type TrackScan,
+  type TopicResourceKind,
 } from "./track-view.ts";
 import {
   TRACK_DOWNLOAD_MODE_OPTIONS,
@@ -97,6 +99,76 @@ function applyDownloadModeUi(): void {
   segmentConcurrency.disabled = documentsOnly;
 }
 
+const resourceIconPaths: Readonly<
+  Record<TopicResourceKind, readonly string[]>
+> = Object.freeze({
+  video: [
+    "M4 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z",
+    "m9 9 5 3-5 3z",
+    "m17 10 5-3v10l-5-3",
+  ],
+  quality: [
+    "M12 3 14.8 8.7 21 9.6l-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z",
+  ],
+  subtitle: ["M4 5h16v14H4z", "M7 10h10", "M7 14h6"],
+  markdown: ["M5 3h10l4 4v14H5z", "M15 3v5h4", "M8 12h8", "M8 16h6"],
+  pdf: ["M5 3h10l4 4v14H5z", "M15 3v5h4", "M8 15h8", "M8 18h5"],
+  image: ["M4 4h16v16H4z", "m5 17 5-5 3 3 3-4 4 5", "M15.5 8.5h.01"],
+  file: ["M5 3h10l4 4v14H5z", "M15 3v5h4", "M8 13h8", "M8 17h8"],
+  diagram: [
+    "M5 6h4v4H5z",
+    "M15 14h4v4h-4z",
+    "M15 4h4v4h-4z",
+    "M9 8h4v8h2",
+    "M13 6h2",
+  ],
+  slides: ["M3 4h18v12H3z", "M12 16v5", "M8 21h8", "m8 9 3 2 5-3"],
+});
+
+function resourceIcon(kind: TopicResourceKind): SVGSVGElement {
+  const namespace = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(namespace, "svg");
+
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+
+  for (const pathData of resourceIconPaths[kind]) {
+    const path = document.createElementNS(namespace, "path");
+
+    path.setAttribute("d", pathData);
+    icon.append(path);
+  }
+
+  return icon;
+}
+
+function buildResourceLegend(): HTMLLIElement {
+  const legendRow = document.createElement("li");
+  const legend = document.createElement("div");
+
+  legendRow.className = "topic-resource-guide";
+  legendRow.setAttribute("aria-hidden", "true");
+  legend.className = "topic-resource-legend";
+
+  const spacer = document.createElement("span");
+
+  spacer.className = "topic-resource-guide-spacer";
+
+  for (const resource of TOPIC_RESOURCE_COLUMNS) {
+    const heading = document.createElement("span");
+
+    heading.className = `resource-column resource-${resource.kind}`;
+    heading.title = resource.label;
+    heading.textContent = resource.shortLabel;
+    legend.append(heading);
+  }
+
+  legendRow.append(spacer, legend);
+
+  return legendRow;
+}
+
 function updateSelectionControls(scan: TrackScan): void {
   const mode = activeDownloadMode();
   const selectable = selectableTopicsForScan(scan, mode);
@@ -177,11 +249,39 @@ function buildTopicRow(
   folder.textContent = topic.folderPath.join(" / ");
   copy.append(name, folder);
   label.append(checkbox, copy);
-  const meta = document.createElement("span");
+  const resources = document.createElement("div");
 
-  meta.className = "topic-meta";
-  meta.textContent = topicMetaText(topic, mode);
-  listItem.append(label, meta);
+  resources.className = "topic-resources";
+  resources.setAttribute("aria-label", "Available resources");
+
+  for (const resource of topicResourceCounts(topic)) {
+    const resourceCount = document.createElement("span");
+
+    const subtitleLanguages =
+      resource.kind === "subtitle"
+        ? topic.subtitles?.map((subtitle) => subtitle.language).filter(Boolean)
+        : undefined;
+
+    const languageDetail = subtitleLanguages?.length
+      ? ` (${subtitleLanguages.join(", ")})`
+      : "";
+
+    const countLabel = `${resource.label}: ${resource.count}${languageDetail}`;
+
+    resourceCount.className = `topic-resource resource-${resource.kind}`;
+    resourceCount.setAttribute("aria-label", countLabel);
+    resourceCount.title = countLabel;
+    resourceCount.append(resourceIcon(resource.kind));
+
+    const count = document.createElement("span");
+
+    count.className = "topic-resource-count";
+    count.textContent = resource.count ? String(resource.count) : "–";
+    resourceCount.append(count);
+    resources.append(resourceCount);
+  }
+
+  listItem.append(label, resources);
 
   return listItem;
 }
@@ -221,6 +321,7 @@ function render(scan: TrackScan): void {
   pageState.lastRenderedSignature = signature;
 
   topicList.replaceChildren(
+    buildResourceLegend(),
     ...sorted.map((topic) => buildTopicRow(topic, mode)),
   );
 }

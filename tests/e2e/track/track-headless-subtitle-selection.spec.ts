@@ -89,15 +89,39 @@ test("should display subtitle language (never generic Subtitle) and filter selec
       `chrome-extension://${extensionId}/src/track.html?scan=ui-e2e`,
     );
 
-    await expect(page.locator("#topics li")).toHaveCount(3);
+    await expect(
+      page.locator("#topics li:not(.topic-resource-guide)"),
+    ).toHaveCount(3);
 
-    await expect(page.locator(".topic-meta").nth(0)).toHaveText(
-      "3 quality options · Portuguese",
-    );
+    await expect(
+      page
+        .locator("#topics li:not(.topic-resource-guide)")
+        .nth(0)
+        .locator(".topic-resource[aria-label='Quality options: 3']"),
+    ).toBeVisible();
 
-    await expect(page.locator(".topic-meta").nth(1)).toHaveText(
-      "1 quality option · English",
-    );
+    await expect(
+      page
+        .locator("#topics li:not(.topic-resource-guide)")
+        .nth(0)
+        .locator(".topic-resource[aria-label='Subtitles: 1 (Portuguese)']"),
+    ).toBeVisible();
+
+    await expect(page.locator(".topic-resource-legend")).toContainText("Video");
+
+    await expect(
+      page
+        .locator("#topics li:not(.topic-resource-guide)")
+        .nth(1)
+        .locator(".topic-resource[aria-label='Quality options: 1']"),
+    ).toBeVisible();
+
+    await expect(
+      page
+        .locator("#topics li:not(.topic-resource-guide)")
+        .nth(1)
+        .locator(".topic-resource[aria-label='Subtitles: 1 (English)']"),
+    ).toBeVisible();
 
     await expect(page.locator("#selection-count")).toHaveText(
       "3 of 3 videos selected",

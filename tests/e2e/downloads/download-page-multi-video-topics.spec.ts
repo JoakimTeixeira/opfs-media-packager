@@ -181,9 +181,40 @@ test("should download multi-video and multi-note topics alongside YouTube-only M
         "2 of 2 topics selected",
       );
 
-      await expect(trackPage.locator(".topic-meta").nth(1)).toContainText(
-        "2 videos · Portuguese · MD · 1 image · 1 diagram",
-      );
+      await expect(
+        trackPage
+          .locator("#topics li:not(.topic-resource-guide)")
+          .nth(1)
+          .locator(".topic-resource[aria-label='Videos: 2']"),
+      ).toBeVisible();
+
+      await expect(
+        trackPage
+          .locator("#topics li:not(.topic-resource-guide)")
+          .nth(1)
+          .locator(".topic-resource[aria-label='Subtitles: 1 (Portuguese)']"),
+      ).toBeVisible();
+
+      await expect(
+        trackPage
+          .locator("#topics li:not(.topic-resource-guide)")
+          .nth(1)
+          .locator(".topic-resource[aria-label='Markdown files: 3']"),
+      ).toBeVisible();
+
+      await expect(
+        trackPage
+          .locator("#topics li:not(.topic-resource-guide)")
+          .nth(1)
+          .locator(".topic-resource[aria-label='Images: 1']"),
+      ).toBeVisible();
+
+      await expect(
+        trackPage
+          .locator("#topics li:not(.topic-resource-guide)")
+          .nth(1)
+          .locator(".topic-resource[aria-label='Diagrams: 1']"),
+      ).toBeVisible();
 
       const queuePagePromise = context.waitForEvent("page");
 
