@@ -86,7 +86,10 @@ import {
   streamIdentity,
 } from "../lib/media/stream-identity.ts";
 import { isSupplementaryLinkedPostUrl } from "../lib/materials/linked-video.ts";
-import { mergeDetectedStreams } from "../lib/media/stream-collection.ts";
+import {
+  isExtensionOwnedPageUrl,
+  mergeDetectedStreams,
+} from "../lib/media/stream-collection.ts";
 import { manifestMediaAuthorizationRule } from "../lib/media/media-authorization.ts";
 import {
   embedPlayerAuthorizationRule,
@@ -713,6 +716,15 @@ async function synchronizePageState(
   await setState(tabId, freshState);
 
   return freshState;
+}
+
+/** Clears page observations when a tab navigates into an extension-owned page. */
+async function clearExtensionPageState(
+  tabId: number,
+  pageUrl: string,
+): Promise<void> {
+  await chrome.storage.session.remove(outlineKey(tabId));
+  await setState(tabId, { pageUrl, streams: [], subtitles: [] });
 }
 
 async function setState(
@@ -5100,6 +5112,16 @@ async function recordManifest(
 
   if (!pageUrl) return;
 
+  if (isExtensionOwnedPageUrl(pageUrl, chrome.runtime.getURL(""))) {
+    await enqueueDetection(async () => {
+      if ((await chrome.tabs.get(tabId).catch(() => null))?.url === pageUrl) {
+        await clearExtensionPageState(tabId, pageUrl);
+      }
+    });
+
+    return;
+  }
+
   const { manifestUrl, metadata } = await inspectAuthorizedManifest(
     details.url,
     pageUrl,
@@ -5398,16 +5420,33 @@ async function handleTabUrlChange(
   tabId: number,
   nextUrl: string,
 ): Promise<void> {
-  if (!safeMediaUrl(nextUrl) || Boolean(await getTabProbe(tabId))) return;
+  const isExtensionPage = isExtensionOwnedPageUrl(
+    nextUrl,
+    chrome.runtime.getURL(""),
+  );
+
+  if (
+    (!safeMediaUrl(nextUrl) && !isExtensionPage) ||
+    Boolean(await getTabProbe(tabId))
+  ) {
+    return;
+  }
 
   const isCurrentPage = await enqueueDetection(async () => {
     if ((await chrome.tabs.get(tabId)).url !== nextUrl) return false;
+
+    if (isExtensionPage) {
+      await clearExtensionPageState(tabId, nextUrl);
+
+      return true;
+    }
+
     await synchronizePageState(tabId, nextUrl);
 
     return true;
   });
 
-  if (!isCurrentPage || !isTrackPage(nextUrl)) return;
+  if (!isCurrentPage || isExtensionPage || !isTrackPage(nextUrl)) return;
 
   await ensureMainWorldProbeInjected(tabId);
 
