@@ -2,15 +2,16 @@ import { test, assert } from "vitest";
 import { compiledProbeScript } from "./__mocks__/page-track-probe-environment.ts";
 import { createProbeSandbox } from "./__mocks__/page-track-probe-sandbox.ts";
 
-test("remains idempotent when re-executed via chrome.scripting.executeScript", () => {
+test("should keep one fetch wrapper when the built page probe is reinjected", () => {
+  const fetchFromPage = async () => new Response("{}", { status: 200 });
+
   const sandbox = createProbeSandbox({
-    fetchImpl: async () => new Response("{}", { status: 200 }),
+    fetchImpl: fetchFromPage,
   });
 
-  assert.strictEqual(sandbox.windowObj.__opfsMediaPackagerProbeLoaded, true);
+  const wrappedFetch = sandbox.windowObj.fetch;
 
-  // Executing the script a second time should be a safe no-op.
-  assert.doesNotThrow(() => {
-    compiledProbeScript.runInContext(sandbox.context);
-  });
+  assert.notStrictEqual(wrappedFetch, fetchFromPage);
+  compiledProbeScript.runInContext(sandbox.context);
+  assert.strictEqual(sandbox.windowObj.fetch, wrappedFetch);
 });

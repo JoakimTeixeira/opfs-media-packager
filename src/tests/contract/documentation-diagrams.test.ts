@@ -1,6 +1,6 @@
+import { repositoryPath as root } from "../support/repository.ts";
 import { assert, test } from "vitest";
 import { readFile, readdir } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { extname, join } from "node:path";
 
 /** Identifies unclosed Markdown fences and diagram statements outside a fence. */
@@ -65,8 +65,6 @@ test("should detect unclosed fences and diagram statements outside Markdown fenc
 });
 
 test("should keep Markdown fences closed and diagram statements inside code fences", async () => {
-  const root = fileURLToPath(new URL("../../..", import.meta.url));
-
   const entries = await readdir(join(root, "docs"), {
     recursive: true,
     withFileTypes: true,

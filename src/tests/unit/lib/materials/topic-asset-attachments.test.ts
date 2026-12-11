@@ -6,7 +6,7 @@ import {
   isAttachedDocumentKind,
 } from "../../../../lib/materials/topic-asset-attachments.ts";
 import { createDocumentCollector } from "../../../../lib/materials/topic-asset-collector.ts";
-import { syntheticOpaqueAssetUrl } from "./__fixtures__/attachment-tokens.ts";
+import { syntheticOpaqueAssetUrl } from "../../../support/fixtures/attachment-tokens.ts";
 import { richTextBody } from "./__fixtures__/rich-text-body.ts";
 
 test("should collect downloadable attachments and record their signed identifiers", () => {

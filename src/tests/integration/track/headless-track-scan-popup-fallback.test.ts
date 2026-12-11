@@ -1,4 +1,4 @@
-import { test, assert } from "vitest";
+import { test, assert, expect } from "vitest";
 import {
   stringField,
   probeTopics,
@@ -65,8 +65,7 @@ test("Tier 2 fallback opens minimized popup WITHOUT focused property and NEVER f
     extSender,
   );
 
-  // Give async Tier 1 -> Tier 1.5 -> Tier 2 transition a tick to run
-  await new Promise<void>((resolve) => setTimeout(resolve, 120));
+  await expect.poll(() => harness.calls.windowsCreated.length).toBe(1);
   assert.strictEqual(harness.calls.windowsCreated.length, 1);
   assert.strictEqual(harness.calls.windowsCreated[0].state, "minimized");
   assert.strictEqual(harness.calls.windowsCreated[0].type, "popup");

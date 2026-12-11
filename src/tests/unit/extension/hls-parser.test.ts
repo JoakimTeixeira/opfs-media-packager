@@ -3,17 +3,23 @@ import { parseHlsManifest } from "../../../hls-parser.ts";
 
 test("should resolve and order master manifest quality options", () => {
   const result = parseHlsManifest(
-    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=1280x720\n720/index.m3u8\n",
+    [
+      "#EXTM3U",
+      "#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360",
+      "360/index.m3u8",
+      "#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=1280x720",
+      "720/index.m3u8",
+    ].join("\n"),
     "https://media.example/master.m3u8",
   );
 
   expect(result.type).toBe("master");
   if (result.type !== "master") throw new Error("Expected a master manifest");
 
-  expect(result.qualityOptions[0]).toMatchObject({
-    uri: "https://media.example/720/index.m3u8",
-    label: "720p (1280×720)",
-  });
+  expect(result.qualityOptions).toMatchObject([
+    { uri: "https://media.example/720/index.m3u8", label: "720p (1280×720)" },
+    { uri: "https://media.example/360/index.m3u8", label: "360p (640×360)" },
+  ]);
 });
 
 test("should attach separate audio rendition URIs from EXT-X-MEDIA groups", () => {
