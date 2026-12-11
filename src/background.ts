@@ -1285,6 +1285,11 @@ function validatedLinkAssets(
       const url = safeMediaUrl(record?.url);
 
       if (!record || !url) return [];
+
+      if (kind === "slides" && /\.pdf$/i.test(new URL(url).pathname)) {
+        return [];
+      }
+
       const sourceUrl = safeMediaUrl(record.sourceUrl);
       const title = boundedText(record.title, 200).trim() || defaultTitle;
 
