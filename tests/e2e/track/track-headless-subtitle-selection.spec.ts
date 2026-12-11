@@ -87,6 +87,11 @@ test("should show subtitle languages and filter selected Topics on the Track pag
                   url: "https://link.excalidraw.com/readonly/demo-board",
                   title: "Class slides",
                 },
+                {
+                  kind: "slides",
+                  url: "https://assets.example/deck-export.pptx.pdf",
+                  title: "Presentation export",
+                },
               ],
             },
           },
@@ -166,11 +171,16 @@ test("should show subtitle languages and filter selected Topics on the Track pag
         .locator(".topic-resource[aria-label='Subtitles: 1 (English)']"),
     ).toBeVisible();
 
+    const messagingTopic = page.getByRole("listitem").filter({
+      hasText: "2.2 Messaging",
+    });
+
     await expect(
-      page
-        .locator("#topics li:not(.topic-resource-guide)")
-        .nth(1)
-        .locator(".topic-resource[aria-label='Slide decks: 1']"),
+      messagingTopic.getByRole("img", { name: "PDF files: 1" }),
+    ).toBeVisible();
+
+    await expect(
+      messagingTopic.getByRole("img", { name: "Slide decks: 1" }),
     ).toBeVisible();
 
     await expect(page.locator("#selection-count")).toHaveText(

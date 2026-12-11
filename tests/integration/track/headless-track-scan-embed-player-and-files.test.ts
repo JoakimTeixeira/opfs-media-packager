@@ -92,13 +92,7 @@ test("should resolve embedded video players with separate HLS audio, VTT subtitl
       documents: {
         markdown: "# Sample Lesson One\n",
         images: [],
-        pdfs: [
-          {
-            kind: "pdf",
-            url: `${TRACK_ORIGIN}/assets/deck-export.pdf`,
-            filename: "deck-export.pdf",
-          },
-        ],
+        pdfs: [],
         files: [
           {
             kind: "pptx",
@@ -109,13 +103,7 @@ test("should resolve embedded video players with separate HLS audio, VTT subtitl
           },
         ],
         diagrams: [],
-        slides: [
-          {
-            kind: "slides",
-            url: `${TRACK_ORIGIN}/assets/deck-export.pdf`,
-            title: "Deck export",
-          },
-        ],
+        slides: [],
       },
     },
     pageSender,
@@ -141,12 +129,10 @@ test("should resolve embedded video players with separate HLS audio, VTT subtitl
       readonly language: string;
     }[];
     readonly documents?: {
-      readonly pdfs?: readonly { readonly url: string }[];
       readonly files?: readonly {
         readonly kind: string;
         readonly filename: string;
       }[];
-      readonly slides?: readonly { readonly url: string }[];
     };
   };
 
@@ -167,13 +153,6 @@ test("should resolve embedded video players with separate HLS audio, VTT subtitl
 
   assert.strictEqual(detections?.subtitles?.[0]?.language, "English (US)");
   assert.strictEqual(detections?.documents?.files?.[0]?.kind, "pptx");
-
-  assert.strictEqual(
-    detections?.documents?.pdfs?.[0]?.url,
-    `${TRACK_ORIGIN}/assets/deck-export.pdf`,
-  );
-
-  assert.strictEqual(detections?.documents?.slides?.length, 0);
 
   // 2. Tier 1 headless playlist scan: item 0 seeded from active tab, item 1 probed via Tier 1 embedUrl + files.
   const secondTopicUrl = `${TRACK_ORIGIN}/c/sample-track/sections/700/lessons/2002`;
