@@ -196,11 +196,6 @@ test("should count companion resources by downloadable file type", () => {
       ],
       slides: [
         { kind: "slides", url: "https://assets.example/deck", title: "Deck" },
-        {
-          kind: "slides",
-          url: "https://assets.example/deck-export.pdf?download=1",
-          title: "Deck export",
-        },
       ],
     },
   };

@@ -16,7 +16,9 @@ New or changed test names should start with `should` and describe one observable
 
 The test pyramid keeps most tests fast at the unit layer. Integration and browser tests cover the connections that unit tests cannot observe. Mutation testing checks whether the tests would catch common implementation mistakes.
 
-Each TypeScript source file in `lib/` and `src/` has a colocated test file, run with Vitest. Cross-module tests live in feature folders under `tests/integration/`; contract tests under `tests/contract/` check packaging, security, and documentation agreements, while `tests/architecture/` checks dependency boundaries. All these test files run with Vitest. Browser flows live in `tests/e2e/` and run with Playwright. Coverage and mutation runs also use Vitest.
+Colocate unit tests with the modules that own their behavior. The root `lib/` folder holds reusable extension code, including rules shared by browser entry points. The `src/` folder holds those entry points, their pages, and their supporting modules. A large entry point such as `src/background.ts` can be exercised through its messages in integration tests.
+
+The root `tests/` folder holds checks that cross module or artifact boundaries. Vitest runs integration, contract, and architecture tests. Playwright runs the browser tests in `tests/e2e/` and writes ignored traces and other artifacts into `test-results/`. The extension build bundles production imports from `src/` and `lib/`.
 
 Feature-specific `__fixtures__/` folders hold prepared test inputs. Feature-specific `__mocks__/` folders hold simulated dependencies, such as the track scan's mocked Chrome APIs. Shared browser lifecycle helpers live in `tests/e2e/support/`. These helpers use explicit imports; folder names do not enable automatic mocking in this project.
 
@@ -24,16 +26,16 @@ Each source module owns its matching unit test file. Source-page tests replace b
 
 ## Test techniques and intent
 
-| Technique                 | How it is used                                                                                                      | Value for maintenance and audit                                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Test pyramid              | Most checks are unit tests. Integration, contract, browser, and mutation tests cover progressively wider behaviour. | Feedback stays fast while cross-boundary risks still have evidence.       |
-| Characterization test     | A focused test records current behaviour before a risky legacy-code change.                                         | Maintainers can refactor with a known behavioural baseline.               |
-| Seam creation             | A dependency on a browser API, clock, request, or storage boundary is isolated behind a small function or module.   | A test can control the dependency without a real browser or network host. |
-| Contract test             | The test asserts an agreement between files or layers, such as a manifest entry that must point to a built script.  | Packaging and security regressions are caught before manual testing.      |
-| Integration test          | Local servers and Chrome mocks run several real modules together.                                                   | Request, authorization, retry, and scan behaviour stays repeatable.       |
-| End-to-end test           | Playwright loads the built extension in Chromium and follows user flows.                                            | The packaged extension is checked through Chrome's real interfaces.       |
-| Mutation test             | Stryker changes a small expression or condition and runs relevant tests.                                            | A surviving change identifies an assertion gap or an untested branch.     |
-| Risk-based test selection | Security boundaries, queue transitions, retries, downloads, and adapters receive unit plus wider-flow coverage.     | The most damaging regressions receive overlapping evidence.               |
+| Technique                 | How it is used                                                                                                                 | Value for maintenance and audit                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Test pyramid              | Put rule variants in fast unit tests. Use integration, contract, and browser tests where each can observe a distinct boundary. | The cost of the test follows the risk it can detect.                             |
+| Characterization test     | A focused test records current behaviour before a risky legacy-code change.                                                    | Maintainers can refactor with a known behavioural baseline.                      |
+| Seam creation             | A dependency on a browser API, clock, request, or storage boundary is isolated behind a small function or module.              | A test can control the dependency without a real browser or network host.        |
+| Contract test             | The test asserts an agreement between files or layers, such as a manifest entry that must point to a built script.             | Packaging and security regressions are caught before manual testing.             |
+| Integration test          | Local servers and Chrome mocks run several real modules together.                                                              | Request, authorization, retry, and scan behaviour stays repeatable.              |
+| End-to-end test           | Playwright loads the built extension in Chromium and follows user flows.                                                       | The packaged extension is checked through Chrome's real interfaces.              |
+| Mutation test             | Stryker changes production expressions or conditions and runs relevant tests.                                                  | Review survivors for missing assertions, uncovered code, or equivalent behavior. |
+| Risk-based test selection | Security boundaries, queue transitions, retries, downloads, and adapters receive unit plus wider-flow coverage.                | The most damaging regressions receive overlapping evidence.                      |
 
 ## Required checks
 
@@ -56,13 +58,27 @@ Each source module owns its matching unit test file. Source-page tests replace b
 
 - Keep test files at or below 400 physical lines, including blank lines and comments. ESLint enforces the limit for test and spec files.
 - Group unit tests by the module they exercise and name scenario files after the behaviour they cover.
-- Keep prepared inputs in a feature's `__fixtures__/` directory and simulated dependencies in its `__mocks__/` directory. Keep test cases independent so the runner can execute test files in parallel.
-- Start with a focused test around the rule that needs to change. This creates a safe seam in existing code before refactoring.
+- Keep the inputs that explain a scenario next to its assertions. Share repeatable setup such as a Chrome harness, a local server, or a fixture builder that supplies incidental defaults. Keep prepared inputs that are reused or bulky in the feature's `__fixtures__/` directory and simulated dependencies in `__mocks__/`. Create fresh mutable state for each test.
+- Write the expected behavior first. Run the new test against the old rule and confirm that it fails at the relevant outcome. A setup error or a test that selects zero cases gives no regression evidence. Repair the rule, rerun the same test, then refactor with the test passing. Use characterization tests to record existing behavior before a risky refactor and check whether each observed outcome is part of the intended contract.
 - Assert visible behaviour and meaningful state. Avoid asserting private implementation details unless they enforce a security or browser contract.
+- Write the expected result independently of the production rule. Keep exact values where the value is the contract, such as a resource count. Match the relevant fields when wording, order, or metadata can vary without changing behavior.
 - Use local fake servers for network cases. They make authorization, rate-limit, retry, and timeout behaviour repeatable.
 - Cover the success path, cancellation, one-topic failure, session-wide failure, and resume behaviour for a track queue.
 - Add a browser test when a change crosses extension pages, Chrome APIs, or a real download flow.
-- Run mutation testing after changing protected logic. A surviving mutant means the test suite did not detect a plausible bug.
+- Run mutation testing after changing protected logic. Compare each survivor with the intended behavior. Add a test for a meaningful counterexample, simplify unreachable logic where appropriate, and record the reason for any equivalent mutant that has the same observable behavior. Keep the existing mutation threshold.
+
+## Track resource example
+
+| Layer       | What the PDF regression test proves                                                                                                                                                             |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit        | A PDF reported as a slide link becomes a downloadable PDF. Repeated links count once, existing attachment metadata wins, and an interactive deck stays in Slides when its query mentions a PDF. |
+| Integration | A Topic document message preserves the recovered PDF. A saved Track scan hands the same file to the table and the download queue.                                                               |
+| Browser     | Chromium displays a PDF count and a Slides count on a Topic that has both resources. The download browser test continues to cover its multi-video and companion document workflow.              |
+| Mutation    | Stryker changes recovery and deduplication decisions to check whether the tests catch the altered outcomes.                                                                                     |
+
+Use the browser to inspect visual distinctions such as icon silhouettes. Comparing the serialized drawing paths can pass for two icons that are hard to tell apart. A visual snapshot is useful when the team can maintain a stable rendering environment and review intentional changes.
+
+PDF recovery uses the URL path and existing attachment references. A link with an opaque destination and no recorded PDF metadata may still require the page adapter to supply its format.
 
 These practices follow the legacy-code workflow of first creating a seam, then writing a characterization test, then making the smallest safe change. They also support refactoring practices such as extracting focused methods, moving behaviour to the object that owns the data, replacing primitive flags with named types, and removing duplicate logic only after behaviour is covered.
 
@@ -76,17 +92,27 @@ The lint configuration also enforces the Object Calisthenics profile used by thi
 
 ## Release evidence and audit review
 
-| Review question                                                                | Evidence                                                                                                                 |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| Does a browser page accept untrusted data safely?                              | Security and message tests in `tests/`, the contract suite, and [security controls](../SECURITY.md).                     |
-| Does an HLS download preserve segment order and recover after an interruption? | Segment and checkpoint tests in `tests/`, local integration tests, and browser download flows.                           |
-| Does a track scan respect host request limits?                                 | Track-probe integration tests cover one request in flight, `Retry-After`, and the repeated-429 circuit breaker.          |
-| Can an implementation change evade the tests?                                  | `npm run test:mutation` requires Stryker to report zero surviving mutants in protected modules.                          |
-| Can a packaging or documentation change break the extension?                   | The contract suite checks the manifest, built files, HTML, security requirements, anonymization, and documentation size. |
+| Review question                                                                | Evidence                                                                                                                           |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Does a browser page accept untrusted data safely?                              | Security and message tests in `tests/`, the contract suite, and [security controls](../SECURITY.md).                               |
+| Does an HLS download preserve segment order and recover after an interruption? | Segment and checkpoint tests in `tests/`, local integration tests, and browser download flows.                                     |
+| Does a track scan respect host request limits?                                 | Track-probe integration tests cover one request in flight, `Retry-After`, and the repeated-429 circuit breaker.                    |
+| Can an implementation change evade the tests?                                  | The Stryker report shows which generated changes were killed, survived, lacked coverage, or timed out within the configured scope. |
+| Can a packaging or documentation change break the extension?                   | The contract suite checks the manifest, built files, HTML, security requirements, anonymization, and documentation size.           |
 
 For a review, start with `npm run verify`. Run `npm run test:mutation` when core rules, security boundaries, queue transitions, or retry behaviour change. Keep the command output or continuous-integration record with the release evidence.
 
-Coverage thresholds apply to production modules in `lib/`, excluding colocated test files. They do not measure `src/app.ts`, `src/background.ts`, or `src/page-track-probe.ts`. Mutation testing covers the modules explicitly listed in [stryker.config.mjs](../stryker.config.mjs). Passing a coverage threshold or a mutation run does not prove that every behaviour is correct.
+Coverage thresholds apply to production modules in `lib/`, excluding colocated test files. Mutation testing covers the modules explicitly listed in [stryker.config.mjs](../stryker.config.mjs). Run `npm run test:mutation -- --mutate lib/materials/topic-pdf-recovery.ts` for focused feedback on PDF recovery. Continuous integration runs coverage and browser checks. Run the mutation gate separately and record its scope, killed mutants, survivors, and timeouts with review evidence.
+
+## Reading behind the guide
+
+- Michael Feathers, _Working Effectively with Legacy Code_, chapters 4, 8, 11, 13, and 18. Find a seam where a rule can be exercised, characterize behavior around the affected area, and keep diagnostic tests readable.
+- Waldemar Neto, _Construindo APIs testáveis com Node.js_, chapters on test driven development, integration, and directory structure. Start with a meaningful boundary when its wiring is uncertain, then move variations to the smaller rule that owns them. Keep startup and reusable configuration separable so a test can run with controlled dependencies.
+- Mauricio Aniche, _Effective Software Testing_, chapters 1–3 and 6–10. Derive cases from the specification first, then use coverage to inspect missed code and mutations to challenge the assertions. Keep larger tests for risks that require interacting components.
+- Roy Osherove and Vladimir Khorikov, _The Art of Unit Testing_, chapters 7–10 and 12. Assert outcomes, use deterministic inputs, keep per-case setup visible, and share narrowly scoped helpers when they improve readability.
+- Online references for test scope, setup, failing test evidence, browser assertions, and mutation interpretation. Ham Vocke's _The Practical Test Pyramid_, Google Testing Blog's _Tests Too DRY? Make Them DAMP!_, Martin Fowler's _Test Driven Development_, Playwright's _Best Practices_, and Stryker's _Mutant States and Metrics_.
+
+The books support starting at different layers for different risks. Feathers and Neto start at a wider boundary when dependencies or wiring make the behavior hard to observe. Aniche then separates specification cases from structural checks, while Osherove and Khorikov explain why repeating the same case through the browser adds maintenance cost. For a Track scan, the integration test can establish that a saved Topic reaches the download queue, and unit tests can explore the file variants that make the queue input correct.
 
 The current browser suite uses local test media and simulated sites. It does not establish compatibility with every real site or prove audio and video synchronization across every player. When modifying packaging, inspect a representative output file and record the media format, duration and subtitle behaviour.
 

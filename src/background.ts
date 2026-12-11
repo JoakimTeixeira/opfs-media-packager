@@ -31,6 +31,7 @@ import {
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
 import { topicNumberPrefix } from "../lib/materials/topic-asset-filenames.ts";
+import { recoverPdfSlideLinks } from "../lib/materials/topic-pdf-recovery.ts";
 import {
   buildPdfFromJpegPages,
   jpegDimensions,
@@ -909,8 +910,18 @@ async function persistRefreshedStreams(
 
 async function getTrackScan(scanId: string): Promise<TrackScan | null> {
   const stored = await chrome.storage.session.get(trackScanKey(scanId));
+  const scan = stored[trackScanKey(scanId)] as TrackScan | undefined;
 
-  return (stored[trackScanKey(scanId)] as TrackScan | undefined) || null;
+  if (!scan) return null;
+
+  return {
+    ...scan,
+    discovered: scan.discovered.map((topic) =>
+      topic.documents
+        ? { ...topic, documents: recoverPdfSlideLinks(topic.documents) }
+        : topic,
+    ),
+  };
 }
 
 async function setTrackScan(scan: TrackScan): Promise<void> {
@@ -1286,10 +1297,6 @@ function validatedLinkAssets(
 
       if (!record || !url) return [];
 
-      if (kind === "slides" && /\.pdf$/i.test(new URL(url).pathname)) {
-        return [];
-      }
-
       const sourceUrl = safeMediaUrl(record.sourceUrl);
       const title = boundedText(record.title, 200).trim() || defaultTitle;
 
@@ -1349,7 +1356,7 @@ function validatedDocumentsRecord(
   const extraNotes = validatedExtraNotes(record.extraNotes);
   const files = validatedAttachedFileAssets(record.files);
 
-  const documents: TopicCompanionDocuments = Object.freeze({
+  const documents = recoverPdfSlideLinks({
     markdown,
     images: validatedFileAssets(record.images, "image"),
     pdfs: validatedFileAssets(record.pdfs, "pdf"),

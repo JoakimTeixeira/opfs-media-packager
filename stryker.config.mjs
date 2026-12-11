@@ -1,13 +1,13 @@
 /** @type {import('@stryker-mutator/api/core').StrykerOptions} */
 export default {
-  // Mutation tests verify URL, message-boundary, authorization, media-request,
-  // and route-adapter guards; zero survivors are allowed.
+  // Mutation targets cover selected security, media, Track, and recovery rules.
   mutate: [
     "lib/security/security.ts",
     "lib/security/extension-messages.ts",
     "lib/security/page-subtitles.ts",
     "lib/media/media-authorization.ts",
     "lib/media/media-request.ts",
+    "lib/materials/topic-pdf-recovery.ts",
     "lib/downloads/download-control-state.ts",
     "lib/track/track-adapters.ts",
     "lib/track/track-queue-policy.ts",
