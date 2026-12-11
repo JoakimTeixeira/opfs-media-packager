@@ -18,6 +18,14 @@ export interface MergeableStream {
   readonly subtitles?: readonly StreamSubtitleLike[];
 }
 
+/** Keeps extension-owned download requests out of the active page's stream list. */
+export function isExtensionOwnedPageUrl(
+  pageUrl: string,
+  extensionOrigin: string,
+): boolean {
+  return Boolean(extensionOrigin) && pageUrl.startsWith(extensionOrigin);
+}
+
 function uniqueQualityOptions<Q extends StreamQualityLike>(
   values: readonly Q[],
 ): Q[] {
