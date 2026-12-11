@@ -203,9 +203,27 @@ export async function runMaterialsOnlyTrackFromTrackPage(
     await expect(trackPage.locator("#format")).toBeEnabled();
     await expect(trackPage.locator("#download-all")).toBeEnabled();
 
-    await expect(trackPage.locator(".topic-meta").first()).toContainText(
-      "MD · 1 PDF · 1 image · 1 diagram · 1 slides",
-    );
+    await expect(
+      trackPage
+        .locator(".topic-resource[aria-label='Markdown files: 1']")
+        .first(),
+    ).toBeVisible();
+
+    await expect(
+      trackPage.locator(".topic-resource[aria-label='PDF files: 1']").first(),
+    ).toBeVisible();
+
+    await expect(
+      trackPage.locator(".topic-resource[aria-label='Images: 1']").first(),
+    ).toBeVisible();
+
+    await expect(
+      trackPage.locator(".topic-resource[aria-label='Diagrams: 1']").first(),
+    ).toBeVisible();
+
+    await expect(
+      trackPage.locator(".topic-resource[aria-label='Slide decks: 1']").first(),
+    ).toBeVisible();
 
     const queuePagePromise = context.waitForEvent("page");
 
