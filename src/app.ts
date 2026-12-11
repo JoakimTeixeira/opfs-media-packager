@@ -199,6 +199,7 @@ const analyzeButton = requireElement<HTMLButtonElement>("#analyze");
 const downloadButton = requireElement<HTMLButtonElement>("#download");
 const downloadLabel = requireElement<HTMLElement>("#download-label");
 const cancelButton = requireElement<HTMLButtonElement>("#cancel");
+const skipVideoButton = requireElement<HTMLButtonElement>("#skip-video");
 const message = requireElement<HTMLElement>("#message");
 const details = requireElement<HTMLElement>("#details");
 const progress = requireElement<HTMLProgressElement>("#progress");
@@ -257,6 +258,8 @@ const appState: {
   trackRunActive: boolean;
   userSelectedQualityForUrl: string;
   trackDownloadCancelled: boolean;
+  trackVideoActive: boolean;
+  trackVideoSkipped: boolean;
   trackFolderSegments: readonly string[];
   downloadSubfolder: string;
   keepAliveDepth: number;
@@ -279,6 +282,8 @@ const appState: {
   trackRunActive: false,
   userSelectedQualityForUrl: "",
   trackDownloadCancelled: false,
+  trackVideoActive: false,
+  trackVideoSkipped: false,
   trackFolderSegments: [],
   downloadSubfolder: DEFAULT_DOWNLOAD_SUBFOLDER,
   keepAliveDepth: 0,
@@ -512,6 +517,13 @@ function setBusy(busy: boolean, downloadActive = false): void {
   downloadSubfolderInput.disabled = state.subfolderDisabled;
   saveDownloadSubfolderButton.disabled = state.saveSubfolderDisabled;
   cancelButton.hidden = state.cancelHidden;
+
+  skipVideoButton.hidden = !(
+    busy &&
+    appState.trackRunActive &&
+    appState.trackVideoActive
+  );
+
   updateDownloadButtonLabel();
 }
 
@@ -2636,7 +2648,11 @@ function isTopicAlreadyCompleted(
 type TrackTopicFailureKind = RemuxErrorKind;
 
 type TrackTopicAttempt =
-  | { readonly status: "completed"; readonly skippedExisting?: boolean }
+  | {
+      readonly status: "completed";
+      readonly skippedExisting?: boolean;
+      readonly skippedByUser?: boolean;
+    }
   | { readonly status: "cancelled" }
   | {
       readonly status: "failed";
@@ -2651,7 +2667,11 @@ interface TrackQueueTopicContext {
   readonly totalTopics: number;
   readonly initialPlan: TrackDownloadPlan;
   readonly queueState: TrackQueueState;
-  readonly runStats: { downloaded: number; skippedExisting: number };
+  readonly runStats: {
+    downloaded: number;
+    skippedExisting: number;
+    skippedByUser: number;
+  };
   readonly failures: string[];
   readonly settledRoots: Set<string>;
 }
@@ -4303,22 +4323,77 @@ function topicVideoEntries(
   ];
 }
 
+async function downloadTrackVideoEntry(
+  videoEntry: TrackTopicDownload,
+  trackDownload: TrackDownloadPlan,
+): Promise<
+  Awaited<ReturnType<typeof downloadDirectTrackVideo>> & {
+    readonly skippedByUser: boolean;
+  }
+> {
+  appState.trackVideoActive = true;
+  appState.trackVideoSkipped = false;
+
+  const isDirect =
+    videoEntry.kind === "direct" || isDirectVideoUrl(videoEntry.url || "");
+
+  try {
+    try {
+      const result = isDirect
+        ? await downloadDirectTrackVideo(videoEntry, trackDownload)
+        : await runHlsTrackVideo(videoEntry, trackDownload);
+
+      const skippedByUser = appState.trackVideoSkipped;
+
+      appState.trackVideoSkipped = false;
+
+      return { ...result, skippedByUser };
+    } catch (error) {
+      if (!appState.trackVideoSkipped || !isAbortError(error)) throw error;
+
+      return {
+        outcome: "cancelled",
+        savedFilename: "",
+        skipped: false,
+        skippedByUser: true,
+      };
+    }
+  } finally {
+    appState.trackVideoActive = false;
+    skipVideoButton.hidden = true;
+    skipVideoButton.disabled = false;
+    skipVideoButton.textContent = "Skip video";
+  }
+}
+
 async function runTrackTopicVideos(
   item: TrackTopicDownload,
   initialPlan: TrackDownloadPlan,
   savedVideos: SavedTopicVideoArtifact[],
-  activity: { hadContent: boolean; downloadedAny: boolean },
+  activity: {
+    hadContent: boolean;
+    downloadedAny: boolean;
+    skippedByUser: boolean;
+  },
 ): Promise<boolean> {
   for (const videoEntry of topicVideoEntries(item)) {
     activity.hadContent = true;
     const currentPlan = appState.activeTrackDownload ?? initialPlan;
 
-    const isDirect =
-      videoEntry.kind === "direct" || isDirectVideoUrl(videoEntry.url || "");
+    const result = await downloadTrackVideoEntry(videoEntry, currentPlan);
 
-    const { outcome, savedFilename, skipped } = isDirect
-      ? await downloadDirectTrackVideo(videoEntry, currentPlan)
-      : await runHlsTrackVideo(videoEntry, currentPlan);
+    if (result.skippedByUser) {
+      activity.skippedByUser = true;
+
+      setStatus(
+        "Video skipped",
+        `${videoEntry.title || item.title} was skipped. The Track queue will continue.`,
+      );
+
+      continue;
+    }
+
+    const { outcome, savedFilename, skipped } = result;
 
     if (outcome === "cancelled" || appState.trackDownloadCancelled) {
       return false;
@@ -4360,7 +4435,12 @@ async function runSingleTrackTopic(
     }
 
     const savedVideos: SavedTopicVideoArtifact[] = [];
-    const activity = { hadContent: false, downloadedAny: false };
+
+    const activity = {
+      hadContent: false,
+      downloadedAny: false,
+      skippedByUser: false,
+    };
 
     const videosOk = await runTrackTopicVideos(
       item,
@@ -4405,6 +4485,7 @@ async function runSingleTrackTopic(
     return Object.freeze({
       status: "completed",
       skippedExisting: activity.hadContent && !activity.downloadedAny,
+      skippedByUser: activity.skippedByUser,
     });
   } catch (error) {
     if (appState.trackDownloadCancelled || isAbortError(error)) {
@@ -4426,8 +4507,16 @@ function completedTrackDetails(
   totalTopics: number,
   topicWord: string,
   mode: TrackDownloadMode,
-  runStats: { readonly downloaded: number; readonly skippedExisting: number },
+  runStats: {
+    readonly downloaded: number;
+    readonly skippedExisting: number;
+    readonly skippedByUser: number;
+  },
 ): string {
+  if (runStats.skippedByUser > 0) {
+    return `${runStats.downloaded} topics processed, ${runStats.skippedByUser} videos skipped by request.`;
+  }
+
   if (runStats.skippedExisting > 0 && runStats.downloaded === 0) {
     return `All ${totalTopics} ${topicWord} already existed in the selected track folders.`;
   }
@@ -4455,9 +4544,11 @@ function finalizeTrackQueueStatus(
   runStats: {
     readonly downloaded: number;
     readonly skippedExisting: number;
+    readonly skippedByUser: number;
   } = {
     downloaded: totalTopics,
     skippedExisting: 0,
+    skippedByUser: 0,
   },
 ): void {
   const documentsOnly = mode === "documents";
@@ -4602,6 +4693,8 @@ async function processTrackQueueTopic(
 
   if (attempt.status === "completed") {
     queueState.consecutiveAuthFailures = 0;
+
+    if (attempt.skippedByUser) runStats.skippedByUser += 1;
 
     if (attempt.skippedExisting) {
       runStats.skippedExisting += 1;
@@ -4820,7 +4913,7 @@ async function runTrackDownloads(
   updateDownloadButtonLabel();
   trackDownloadNote.hidden = false;
   const failures: string[] = [];
-  const runStats = { downloaded: 0, skippedExisting: 0 };
+  const runStats = { downloaded: 0, skippedExisting: 0, skippedByUser: 0 };
 
   const queueState: TrackQueueState = {
     consecutiveAuthFailures: 0,
@@ -4919,6 +5012,21 @@ downloadButton.addEventListener("click", () => {
 
 cancelButton.addEventListener("click", () => {
   appState.trackDownloadCancelled = true;
+  appState.controller?.abort();
+});
+
+skipVideoButton.addEventListener("click", () => {
+  if (!appState.trackRunActive || !appState.trackVideoActive) return;
+
+  appState.trackVideoSkipped = true;
+  skipVideoButton.disabled = true;
+  skipVideoButton.textContent = "Skipping video…";
+
+  setStatus(
+    "Skipping current video…",
+    "The next Track resource will continue after this video stops.",
+  );
+
   appState.controller?.abort();
 });
 
