@@ -2,9 +2,35 @@ import type { ExternalValue } from "../security/external-values.ts";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import {
+  isExtensionOwnedPageUrl,
   mergeDetectedStreams,
   type MergeableStream,
 } from "./stream-collection.ts";
+
+test("should identify extension pages without matching similarly named web pages", () => {
+  const extensionOrigin = "chrome-extension://abcdefghijklmnop/";
+
+  assert.equal(
+    isExtensionOwnedPageUrl(
+      `${extensionOrigin}src/index.html?track=fixture-track`,
+      extensionOrigin,
+    ),
+    true,
+  );
+
+  assert.equal(
+    isExtensionOwnedPageUrl(
+      "https://example.test/chrome-extension://abcdefghijklmnop/",
+      extensionOrigin,
+    ),
+    false,
+  );
+
+  assert.equal(
+    isExtensionOwnedPageUrl("https://example.test/lesson", extensionOrigin),
+    false,
+  );
+});
 
 test("should merge signed observations of the same player", () => {
   const asset = "22222222-2222-4222-8222-222222222222";
