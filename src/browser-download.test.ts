@@ -67,6 +67,31 @@ test("rejects an interrupted download and removes the listener", async () => {
   expect(api.removeListener).toHaveBeenCalledOnce();
 });
 
+test("reports byte progress for an active browser download", async () => {
+  const api = downloadsMock(async () => [{ id: 7, state: "in_progress" }]);
+  const reports: number[][] = [];
+
+  const download = waitForBrowserDownload(7, undefined, (received, total) => {
+    reports.push([received, total]);
+  });
+
+  await Promise.resolve();
+
+  api.emit({
+    id: 7,
+    bytesReceived: { current: 25, previous: 0 },
+    totalBytes: { current: 100, previous: 0 },
+  } as chrome.downloads.DownloadDelta);
+
+  api.emit({ id: 7, state: { current: "complete" } });
+
+  await expect(download).resolves.toMatchObject({
+    state: { current: "complete" },
+  });
+
+  expect(reports).toEqual([[25, 100]]);
+});
+
 test("cancels an already aborted download", async () => {
   const api = downloadsMock(async () => []);
   const controller = new AbortController();

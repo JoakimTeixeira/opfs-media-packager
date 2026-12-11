@@ -47,10 +47,60 @@ test("should refresh the popup's Track and video lists when navigating away and 
   });
 
   const source = await context.newPage();
+  const navigationTimeout = 10_000;
 
   try {
     await source.goto(`${origin}/c/one`);
     await source.bringToFront();
+    await expect(source.locator("main h1")).toHaveText("First Track");
+
+    const sourceTabId = await serviceWorker.evaluate(async (sourceUrl) => {
+      const [sourceTab] = await chrome.tabs.query({ url: sourceUrl });
+
+      return sourceTab?.id;
+    }, `${origin}/c/one`);
+
+    expect(sourceTabId).toBeDefined();
+
+    if (sourceTabId === undefined) {
+      throw new Error(
+        "The source Track tab was not available to the extension.",
+      );
+    }
+
+    await serviceWorker.evaluate(async (tabId) => {
+      await chrome.tabs.sendMessage(tabId, { type: "collect-track-outline" });
+    }, sourceTabId);
+
+    await expect
+      .poll(
+        async () =>
+          serviceWorker.evaluate(async (tabId) => {
+            const storedOutline = await chrome.storage.session.get(
+              `track-outline:${tabId}`,
+            );
+
+            const storedDetections = await chrome.storage.session.get(
+              `detections:${tabId}`,
+            );
+
+            const outline = storedOutline[`track-outline:${tabId}`] as
+              { readonly title?: string } | undefined;
+
+            const detections = storedDetections[`detections:${tabId}`] as
+              | {
+                  readonly streams?: readonly { readonly title?: string }[];
+                }
+              | undefined;
+
+            return {
+              trackTitle: outline?.title,
+              videoTitle: detections?.streams?.[0]?.title,
+            };
+          }, sourceTabId),
+        { timeout: navigationTimeout },
+      )
+      .toEqual({ trackTitle: "First Track", videoTitle: "First Track" });
 
     const popupOpened = context.waitForEvent("page");
 
@@ -63,7 +113,6 @@ test("should refresh the popup's Track and video lists when navigating away and 
     try {
       const trackTitle = popup.locator(".track-title");
       const videoTitles = popup.locator(".item .title");
-      const navigationTimeout = 10_000;
 
       await expect(trackTitle).toHaveText("First Track", {
         timeout: navigationTimeout,

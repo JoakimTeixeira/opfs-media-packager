@@ -278,6 +278,60 @@ progress {
   margin-top: 12px;
   width: 100%;
 }
+.track-resources {
+  border-top: 1px solid #e8edf4;
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.track-progress-heading,
+.track-resource-heading {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  justify-content: space-between;
+}
+.track-progress-heading strong {
+  color: #243550;
+  font-size: 13px;
+}
+.track-progress-heading span,
+.track-resource-state {
+  color: #65748d;
+  font-size: 12px;
+}
+.track-overall-progress progress,
+.track-resource-progress {
+  accent-color: #16a34a;
+}
+.track-resource-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 14px 0 0;
+  max-height: 340px;
+  overflow: auto;
+  padding: 0;
+}
+.track-resource-row {
+  background: #f8fafc;
+  border: 1px solid #e5eaf1;
+  border-radius: 8px;
+  padding: 9px 10px;
+}
+.track-resource-title {
+  color: #263650;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.track-resource-progress {
+  height: 5px;
+  margin-top: 7px;
+}
+.track-resource-state {
+  display: block;
+  margin-top: 3px;
+}
 .source {
   border-top: 1px solid #e0e7ef;
   color: #56667e;
