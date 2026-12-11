@@ -12,6 +12,7 @@ import {
   selectedIndicesForScan,
   setTopicSelected,
   trackRenderSignature,
+  uniqueTopicSubtitleLanguages,
   type DiscoveredTopic,
   type TrackScan,
   type TopicResourceKind,
@@ -273,7 +274,7 @@ function buildTopicRow(
 
     const subtitleLanguages =
       resource.kind === "subtitle"
-        ? topic.subtitles?.map((subtitle) => subtitle.language).filter(Boolean)
+        ? uniqueTopicSubtitleLanguages(topic)
         : undefined;
 
     const languageDetail = subtitleLanguages?.length
