@@ -96,6 +96,19 @@ test("extracts rich_text_body materials for video and materials-only lessons", a
                 },
               ],
             },
+            { type: "text", text: ", " },
+            {
+              type: "text",
+              text: "Class slides",
+              marks: [
+                {
+                  type: "link",
+                  attrs: {
+                    href: "https://link.excalidraw.com/readonly/demo-board",
+                  },
+                },
+              ],
+            },
           ],
         },
       ],
@@ -207,6 +220,11 @@ test("extracts rich_text_body materials for video and materials-only lessons", a
       url: "https://slides.example/architecture?slide=9",
       title: "Architecture Deck",
     },
+    {
+      kind: "slides",
+      url: "https://link.excalidraw.com/readonly/demo-board",
+      title: "Class slides",
+    },
   ]);
 
   const videoAndMaterials = result.discovered.get(1);
@@ -226,5 +244,5 @@ test("extracts rich_text_body materials for video and materials-only lessons", a
   assert.strictEqual(videoAndMaterials.documents.pdfs.length, 1);
   assert.strictEqual(videoAndMaterials.documents.images.length, 1);
   assert.strictEqual(videoAndMaterials.documents.diagrams.length, 1);
-  assert.strictEqual(videoAndMaterials.documents.slides.length, 1);
+  assert.strictEqual(videoAndMaterials.documents.slides.length, 2);
 });

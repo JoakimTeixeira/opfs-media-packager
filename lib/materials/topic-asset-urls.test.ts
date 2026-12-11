@@ -26,6 +26,22 @@ test("should detect interactive slide deck URLs while filtering repos, videos, c
   );
 
   assert.equal(
+    isSlidesDeckUrl(
+      "https://link.excalidraw.com/readonly/demo-board",
+      "Class slides",
+    ),
+    true,
+  );
+
+  assert.equal(
+    isSlidesDeckUrl(
+      "https://link.excalidraw.com/readonly/demo-board",
+      "Shared board",
+    ),
+    false,
+  );
+
+  assert.equal(
     isSlidesDeckUrl("https://slides.example/module/slides/1", "Main Deck"),
     true,
   );
