@@ -1,7 +1,14 @@
 # Changelog
 
-All notable changes to OPFS Media Packager from early prototypes (`v0.1.x`) through `v2.49`, newest first. Original build folders prior to `v1.5` were not archived; those early entries summarize the initial prototype progression.
+All notable changes to OPFS Media Packager from early prototypes (`v0.1.x`) through `v3.0.0`, newest first. Original build folders prior to `v1.5` were not archived; those early entries summarize the initial prototype progression.
 
+- **v3.0.0**
+  - Expanded Track discovery to course overview APIs, embedded Iframely and Vimeo players, space event/card/post pages, modal content, inline PDF cards, attachments, quiz material, serialized rich text.
+  - Added embedded-player HLS quality discovery, separate audio playlists, fMP4 remuxing, chapter subtitle filtering, transcript detection.
+  - Improved scan accuracy with SPA navigation refresh, stale Topic message rejection, cross-Topic media isolation, source-numbered companion files, scoped document discovery, duplicate-asset filtering.
+  - Added individual video download modes, parallel-segment selection, existing-download recognition, saved-filename recovery, active-video skipping, per-resource progress, live Track progress.
+  - Refined Track review with resource-count columns, subtitle-language deduplication, Excalidraw slide detection, responsive layouts, keyboard focus styles.
+  - Strengthened the engineering workflow with strict TypeScript, modular unit/integration/browser tests, unknown-type linting, architecture and language checks, dynamic CI badges, Node.js 24 Actions.
 - **v2.49**: Extended architecture checks, added Mermaid diagram fence tests, verified MP4/MKV tracks and repeated access-failure pauses in Chromium, aligned ubiquitous terminology, and installed `harness-score` with the baseline Level 0 scan.
 - **v2.48**: Extracted the playlist queue failure policy into a reusable module, added `check:architecture` boundary tests, and documented the staged regression protection plan.
 - **v2.47**: Clarified setup, architecture boundaries, scan retries, test scope, and security evidence; added local documentation link checks, contributor troubleshooting, and resolved npm dev dependency advisories.
