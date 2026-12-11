@@ -10,14 +10,14 @@ import {
   directQualityOption,
   hlsManifestMetadata,
 } from "./background-media.ts";
-import { knownSubtitleTracksFromPage } from "../lib/security/page-subtitles.ts";
-import { languageInText } from "../lib/subtitles/subtitle-language.ts";
-import { decodeSubtitleBytes } from "../lib/subtitles/subtitle-encoding.ts";
+import { knownSubtitleTracksFromPage } from "./lib/security/page-subtitles.ts";
+import { languageInText } from "./lib/subtitles/subtitle-language.ts";
+import { decodeSubtitleBytes } from "./lib/subtitles/subtitle-encoding.ts";
 import {
   hasSpokenSubtitleCues,
   isStoryboardSubtitleUrl,
   isTranscriptMetadataUrl,
-} from "../lib/subtitles/subtitle-tracks.ts";
+} from "./lib/subtitles/subtitle-tracks.ts";
 import {
   countTopicCompanionDocuments,
   inferAttachedDocumentKind,
@@ -29,69 +29,69 @@ import {
   type TopicLinkAsset,
   type TopicMarkdownNote,
   type TopicCompanionDocuments,
-} from "../lib/materials/topic-assets.ts";
-import { topicNumberPrefix } from "../lib/materials/topic-asset-filenames.ts";
-import { recoverPdfSlideLinks } from "../lib/materials/topic-pdf-recovery.ts";
+} from "./lib/materials/topic-assets.ts";
+import { topicNumberPrefix } from "./lib/materials/topic-asset-filenames.ts";
+import { recoverPdfSlideLinks } from "./lib/materials/topic-pdf-recovery.ts";
 import {
   buildPdfFromJpegPages,
   jpegDimensions,
   type PdfJpegPage,
-} from "../lib/materials/pdf-builder.ts";
+} from "./lib/materials/pdf-builder.ts";
 import {
   qualityOptionKey,
   type HlsMasterMetadata,
   type VideoQualityOption,
-} from "../lib/media/hls-master.ts";
+} from "./lib/media/hls-master.ts";
 import {
   numericQualityOptions,
   masterUrlForDetectedManifest,
-} from "../lib/media/player-adapters.ts";
+} from "./lib/media/player-adapters.ts";
 import {
   normalizeTopicTitleKey,
   stripTrailingSiteSuffixes,
   usableTrackTopics,
   type TrackTopicInput,
   type UsableTrackTopic,
-} from "../lib/track/track-plan.ts";
+} from "./lib/track/track-plan.ts";
 import {
   collectOtherTopicStreamKeys,
   isDuplicateDocumentsForOtherTopic,
   isDuplicateStreamForOtherTopic,
   isMismatchedTopicMarkdownTitle,
-} from "../lib/track/track-uniqueness.ts";
-import { createMediaRequest } from "../lib/media/media-request.ts";
+} from "./lib/track/track-uniqueness.ts";
+import { createMediaRequest } from "./lib/media/media-request.ts";
 import {
   clampConcurrency,
   DEFAULT_SEGMENT_CONCURRENCY,
-} from "../lib/downloads/segments.ts";
+} from "./lib/downloads/segments.ts";
 import {
   boundedText,
   safeMediaUrl,
   validTabId,
-} from "../lib/security/security.ts";
+} from "./lib/security/security.ts";
 import {
   isTrustedExtensionSender,
   isTrustedTrackSender,
   isTrustedTrackFrameSender,
   validatedDownloadRequest,
   type ValidatedDownloadRequest,
-} from "../lib/security/extension-messages.ts";
+} from "./lib/security/extension-messages.ts";
 import {
   externalRecord,
   type ExternalRecord,
   type ExternalValue,
   type ThrownValue,
-} from "../lib/security/external-values.ts";
+} from "./lib/security/external-values.ts";
 import {
   isDirectVideoUrl,
   streamIdentity,
-} from "../lib/media/stream-identity.ts";
-import { isSupplementaryLinkedPostUrl } from "../lib/materials/linked-video.ts";
+} from "./lib/media/stream-identity.ts";
+import { isSupplementaryLinkedPostUrl } from "./lib/materials/linked-video.ts";
 import {
   isExtensionOwnedPageUrl,
   mergeDetectedStreams,
-} from "../lib/media/stream-collection.ts";
-import { manifestMediaAuthorizationRule } from "../lib/media/media-authorization.ts";
+} from "./lib/media/stream-collection.ts";
+import { manifestMediaAuthorizationRule } from "./lib/media/media-authorization.ts";
 import {
   embedPlayerAuthorizationRule,
   extractNestedEmbedPlayerUrl,
@@ -100,15 +100,15 @@ import {
   parseEmbedPlayerConfig,
   unwrapEmbedWrapperFallbackUrl,
   type EmbedAuthorizationRule,
-} from "../lib/media/embed-player.ts";
-import { isApiTrackPage, isTrackPage } from "../lib/track/track-adapters.ts";
+} from "./lib/media/embed-player.ts";
+import { isApiTrackPage, isTrackPage } from "./lib/track/track-adapters.ts";
 import {
   DEFAULT_DOWNLOAD_PREFERENCES,
   trackDownloadModeOrDefault,
   trackQualityPreferenceOrDefault,
   outputFormatOrDefault,
   subtitleDownloadPreferenceOrDefault,
-} from "../lib/downloads/download-preferences.ts";
+} from "./lib/downloads/download-preferences.ts";
 
 type TimerHandle = ReturnType<typeof setTimeout>;
 

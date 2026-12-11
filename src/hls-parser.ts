@@ -3,7 +3,7 @@ import {
   parseHlsAudioGroups,
   qualityOptionKey,
   sortHlsQualityOptions,
-} from "../lib/media/hls-master.ts";
+} from "./lib/media/hls-master.ts";
 
 export interface ByteRange {
   readonly start: number;

@@ -6,16 +6,8 @@
     "src/page-track-probe.ts",
     "src/popup.ts",
     "scripts/*.ts",
-    "tests/**/*.ts",
-    "lib/**/*.test.ts",
-    "src/**/*.test.ts"
+    "src/tests/**/*.{test,spec}.ts"
   ],
-  "project": [
-    "*.ts",
-    "lib/**/*.ts",
-    "scripts/**/*.ts",
-    "tests/**/*.ts",
-    "src/**/*.ts"
-  ],
+  "project": ["*.ts", "scripts/**/*.ts", "src/**/*.ts"],
   "ignoreDependencies": ["@stryker-mutator/api"]
 }

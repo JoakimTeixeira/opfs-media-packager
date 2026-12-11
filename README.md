@@ -57,7 +57,7 @@ The download coordinator records topic outcomes. The track scanner discovers top
 
 ## Architecture and engineering approach
 
-The extension separates many reusable rules from browser workflows. Some `lib/` modules also interact with browser elements or network requests. [Architecture](docs/architecture.md) identifies those boundaries and their current limitations, and connects page-reader selection, message validation, and resume persistence to their owning areas and verification.
+The extension separates many reusable rules from browser workflows. Some `src/lib/` modules also interact with browser elements or network requests. [Architecture](docs/architecture.md) identifies those boundaries and their current limitations, and connects page-reader selection, message validation, and resume persistence to their owning areas and verification.
 
 ## Development commands
 

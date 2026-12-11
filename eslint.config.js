@@ -184,19 +184,19 @@ export default [
     },
   },
   {
-    files: ["lib/**/*.ts"],
+    files: ["src/lib/**/*.ts"],
     rules: {
       complexity: ["error", 12],
     },
   },
   {
-    files: ["tests/**/*.ts", "scripts/**/*.ts", "lib/**/*.test.ts"],
+    files: ["src/tests/**/*.ts", "scripts/**/*.ts"],
     rules: {
       "sonarjs/no-identical-functions": "off",
     },
   },
   {
-    files: ["lib/**/*.ts", "**/*.test.ts", "**/*.spec.ts"],
+    files: ["src/lib/**/*.ts", "**/*.test.ts", "**/*.spec.ts"],
     rules: {
       "max-lines": ["error", { max: 400 }],
     },

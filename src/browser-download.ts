@@ -1,4 +1,4 @@
-import type { ThrownValue } from "../lib/security/external-values.ts";
+import type { ThrownValue } from "./lib/security/external-values.ts";
 
 interface DownloadByteProgressDelta {
   readonly id: number;

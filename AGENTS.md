@@ -16,8 +16,8 @@ OPFS Media Packager is a local-first Chrome Manifest V3 extension for saving aut
 ## Architecture
 
 - Browser entry points and extension UI live in `src/`.
-- Reusable domain rules and their colocated tests live in `lib/`.
-- Cross-module integration, contract, architecture, and browser tests live in `tests/`.
+- Reusable domain rules live in `src/lib/`.
+- Test sources live in `src/tests/`, grouped by unit, integration, contract, architecture, or browser scope.
 - Read `docs/project-map.md` and `docs/architecture.md` to locate owners and boundaries before changing behavior.
 - Keep browser APIs, network access, and persistent storage at their existing boundaries; do not move browser-specific dependencies into pure domain rules.
 
@@ -35,4 +35,4 @@ OPFS Media Packager is a local-first Chrome Manifest V3 extension for saving aut
 - Treat page content, media URLs, messages, and stored values as untrusted input; preserve the validation at their existing boundaries.
 - Do not publish signed media URLs, session data, credentials, or personal data in source, tests, logs, or documentation.
 - Do not modify bundled third-party assets under `vendor/` unless the task specifically concerns their update.
-- Treat `dist/`, `coverage/`, `reports/`, and `test-results/` as generated output; do not commit them unless a task explicitly requires it.
+- Treat `dist/`, `coverage/`, and `reports/` as generated output; do not commit them unless a task explicitly requires it.

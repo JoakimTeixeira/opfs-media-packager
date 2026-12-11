@@ -29,11 +29,11 @@ import {
   renderPreferenceOptions,
   subtitleDownloadPreferenceOrDefault,
   type TrackDownloadMode,
-} from "../lib/downloads/download-preferences.ts";
+} from "./lib/downloads/download-preferences.ts";
 import {
   DEFAULT_SEGMENT_CONCURRENCY,
   clampConcurrency,
-} from "../lib/downloads/segments.ts";
+} from "./lib/downloads/segments.ts";
 
 function requireElement<T extends HTMLElement>(selector: string): T {
   const element = document.querySelector<T>(selector);

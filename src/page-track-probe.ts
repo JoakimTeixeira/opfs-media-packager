@@ -1,11 +1,11 @@
 // This main-world probe observes track content requests made by the signed-in
 // page and runs headless parallel probes on demand. It emits only media URLs,
 // never headers, cookies, tokens, or raw response payloads.
-import type { ExternalValue } from "../lib/security/external-values.ts";
+import type { ExternalValue } from "./lib/security/external-values.ts";
 import {
   normalizeTopicTitleKey,
   trackRootFolderName,
-} from "../lib/track/track-plan.ts";
+} from "./lib/track/track-plan.ts";
 import {
   countTopicCompanionDocuments,
   emptyTopicCompanionDocuments,
@@ -18,18 +18,18 @@ import {
   mergeTopicCompanionDocuments,
   withEmbeddedVideoMarkdown,
   type TopicCompanionDocuments,
-} from "../lib/materials/topic-assets.ts";
+} from "./lib/materials/topic-assets.ts";
 import {
   isOtherTrackUrl,
   isSupplementaryLinkedPostUrl,
   scoreLinkedVideoUrl as scoreSharedLinkedVideoUrl,
-} from "../lib/materials/linked-video.ts";
+} from "./lib/materials/linked-video.ts";
 import {
   isEmbeddedVideoPlayerUrl,
   normalizeEmbedPlayerUrl,
-} from "../lib/media/embed-player.ts";
-import { isDirectVideoUrl } from "../lib/media/stream-identity.ts";
-import { isStoryboardSubtitleUrl } from "../lib/subtitles/subtitle-tracks.ts";
+} from "./lib/media/embed-player.ts";
+import { isDirectVideoUrl } from "./lib/media/stream-identity.ts";
+import { isStoryboardSubtitleUrl } from "./lib/subtitles/subtitle-tracks.ts";
 
 interface ProbeWindow extends Window {
   __opfsMediaPackagerProbeLoaded?: boolean;

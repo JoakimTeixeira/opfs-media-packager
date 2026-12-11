@@ -1,11 +1,11 @@
-import { externalRecord } from "../lib/security/external-values.ts";
-import { safeMediaUrl } from "../lib/security/security.ts";
-import { isSubtitleResourceUrl } from "../lib/subtitles/subtitle-tracks.ts";
+import { externalRecord } from "./lib/security/external-values.ts";
+import { safeMediaUrl } from "./lib/security/security.ts";
+import { isSubtitleResourceUrl } from "./lib/subtitles/subtitle-tracks.ts";
 import {
   parseHlsMaster,
   type HlsMasterMetadata,
   type VideoQualityOption,
-} from "../lib/media/hls-master.ts";
+} from "./lib/media/hls-master.ts";
 
 export function hlsManifestKind(url: string): boolean {
   try {

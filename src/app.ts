@@ -1,7 +1,7 @@
 import type {
   ExternalValue,
   ThrownValue,
-} from "../lib/security/external-values.ts";
+} from "./lib/security/external-values.ts";
 import { waitForBrowserDownload } from "./browser-download.ts";
 import {
   errorMessageOf,
@@ -15,7 +15,7 @@ import {
   type MasterManifestAnalysis,
   type MediaManifestAnalysis,
 } from "./hls-parser.ts";
-import { downloadControlState } from "../lib/downloads/download-control-state.ts";
+import { downloadControlState } from "./lib/downloads/download-control-state.ts";
 import {
   createTrackResourcePlan,
   overallTrackProgress,
@@ -23,11 +23,11 @@ import {
   type TrackResourceKind,
   type TrackResourceProgress,
   type TrackResourceStatus,
-} from "../lib/downloads/track-resources.ts";
+} from "./lib/downloads/track-resources.ts";
 import {
   shouldHaltTrackQueue,
   type TrackQueueState,
-} from "../lib/track/track-queue-policy.ts";
+} from "./lib/track/track-queue-policy.ts";
 import {
   DEFAULT_DOWNLOAD_PREFERENCES,
   DEFAULT_OUTPUT_FORMAT,
@@ -39,7 +39,7 @@ import {
   renderPreferenceOptions,
   type TrackDownloadMode,
   type OutputFormat,
-} from "../lib/downloads/download-preferences.ts";
+} from "./lib/downloads/download-preferences.ts";
 import {
   COMMON_IMAGE_EXTENSIONS,
   buildExistingDownloadIndex,
@@ -48,25 +48,25 @@ import {
   hasExistingDownload,
   normalizeDownloadPath,
   settleExistingDownloadMap,
-} from "../lib/downloads/existing-downloads.ts";
+} from "./lib/downloads/existing-downloads.ts";
 import {
   DEFAULT_DOWNLOAD_SUBFOLDER,
   downloadRelativePath,
   downloadSubfolderOrDefault,
-} from "../lib/downloads/download-subfolder.ts";
+} from "./lib/downloads/download-subfolder.ts";
 import {
   assignExtraMaterialOrdinals,
   extraMaterialLabel,
   formatTopicAssetStem,
-} from "../lib/materials/extra-material.ts";
+} from "./lib/materials/extra-material.ts";
 import {
   mediaFilename,
   sanitizeFilenameStem,
   subtitleFilename,
   videoFilename,
-} from "../lib/shared/filename.ts";
-import { type VideoQualityOption } from "../lib/media/hls-master.ts";
-import { icon, type IconName } from "../lib/shared/icons.ts";
+} from "./lib/shared/filename.ts";
+import { type VideoQualityOption } from "./lib/media/hls-master.ts";
+import { icon, type IconName } from "./lib/shared/icons.ts";
 import {
   OPFS_JOB_PREFIX,
   OPFS_RESUME_PREFIX,
@@ -84,8 +84,8 @@ import {
   type OpfsCheckpointPart,
   type OpfsResumeCheckpoint,
   type RemuxErrorKind,
-} from "../lib/downloads/large-file-remux.ts";
-import { basenameFromString } from "../lib/materials/topic-asset-urls.ts";
+} from "./lib/downloads/large-file-remux.ts";
+import { basenameFromString } from "./lib/materials/topic-asset-urls.ts";
 import {
   canonicalDocumentUrlKey,
   countTopicCompanionDocuments,
@@ -94,25 +94,25 @@ import {
   type TopicLinkAsset,
   type TopicMarkdownNote,
   type TopicCompanionDocuments,
-} from "../lib/materials/topic-assets.ts";
+} from "./lib/materials/topic-assets.ts";
 import {
   annotateMarkdownWithDownloadedArtifacts,
   cleanTopicMarkdown,
   type DownloadedArtifactAnnotation,
-} from "../lib/materials/topic-markdown.ts";
-import { fetchDirectMedia as fetchDirectMediaRequest } from "../lib/media/media-request.ts";
-import { safeMediaUrl } from "../lib/security/security.ts";
+} from "./lib/materials/topic-markdown.ts";
+import { fetchDirectMedia as fetchDirectMediaRequest } from "./lib/media/media-request.ts";
+import { safeMediaUrl } from "./lib/security/security.ts";
 import {
   DEFAULT_SEGMENT_CONCURRENCY,
   clampConcurrency,
   orderedSegmentGroups,
-} from "../lib/downloads/segments.ts";
+} from "./lib/downloads/segments.ts";
 import {
   decodeSubtitleBytes,
   repairDoubleEncodedUtf8,
-} from "../lib/subtitles/subtitle-encoding.ts";
-import { isDirectVideoUrl } from "../lib/media/stream-identity.ts";
-import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
+} from "./lib/subtitles/subtitle-encoding.ts";
+import { isDirectVideoUrl } from "./lib/media/stream-identity.ts";
+import type { KnownSubtitleTrack } from "./lib/subtitles/subtitle-tracks.ts";
 import { FFmpeg } from "../vendor/ffmpeg/classes.js";
 
 interface ActiveDownloadJob {

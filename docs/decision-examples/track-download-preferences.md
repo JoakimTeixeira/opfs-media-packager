@@ -12,7 +12,7 @@ await resumeTrack({ format: retryFormat });
 Better illustrative example. The saved track plan supplies the chosen value and the shared preference rule handles invalid values.
 
 ```ts
-import { outputFormatOrDefault } from "./lib/downloads/download-preferences.ts";
+import { outputFormatOrDefault } from "./src/lib/downloads/download-preferences.ts";
 
 const retryFormat = outputFormatOrDefault(savedPlan.outputFormat);
 await resumeTrack({ format: retryFormat });

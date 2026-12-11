@@ -20,16 +20,16 @@ Using coding agents is welcome—this repository maintains an L4 agent harness a
 
 ## Project layout
 
-| Path       | Responsibility                                                                         |
-| ---------- | -------------------------------------------------------------------------------------- |
-| `src/`     | Chrome MV3 entry points (`background.ts`, `content.ts`, popup, track page, downloader) |
-| `lib/`     | Reusable domain logic (HLS parsing, segments, subtitles, companion documents)          |
-| `tests/`   | Unit, integration, contract, and Playwright Chromium end-to-end test suites            |
-| `scripts/` | Build, ubiquitous-language verification, and CI badge generation scripts               |
-| `docs/`    | Architecture guides, decisions, testing expectations, and changelog                    |
-| `vendor/`  | Bundled third-party FFmpeg WebAssembly assets (do not modify unless upgrading FFmpeg)  |
+| Path         | Responsibility                                                                         |
+| ------------ | -------------------------------------------------------------------------------------- |
+| `src/`       | Chrome MV3 entry points (`background.ts`, `content.ts`, popup, track page, downloader) |
+| `src/lib/`   | Reusable domain logic (HLS parsing, segments, subtitles, companion documents)          |
+| `src/tests/` | Unit, integration, contract, and Playwright Chromium end-to-end test suites            |
+| `scripts/`   | Build, ubiquitous-language verification, and CI badge generation scripts               |
+| `docs/`      | Architecture guides, decisions, testing expectations, and changelog                    |
+| `vendor/`    | Bundled third-party FFmpeg WebAssembly assets (do not modify unless upgrading FFmpeg)  |
 
-See [docs/project-map.md](docs/project-map.md) for module entry points and [docs/maintenance.md](docs/maintenance.md) when tracking down where a behavior lives. Do not commit generated output directories (`dist/`, `coverage/`, `reports/`, `test-results/`).
+See [docs/project-map.md](docs/project-map.md) for module entry points and [docs/maintenance.md](docs/maintenance.md) when tracking down where a behavior lives. Do not commit generated output directories (`dist/`, `coverage/`, `reports/`).
 
 ## Engineering and review conventions
 
@@ -37,7 +37,7 @@ Automated contract tests and linters enforce several rules beyond basic compilat
 
 - **Ubiquitous language:** Follow the `Track`, `Section`, and `Topic` terminology (plus _companion documents_) documented in [docs/ubiquitous-language.md](docs/ubiquitous-language.md). CI checks documentation, HTML, source, and tests via `npm run check:language`.
 - **Naming and control flow:** ESLint enforces `--max-warnings=0`, full unabbreviated identifiers (`id-length` minimum `3`, rejecting abbreviations such as `ch`, `ext`, `ff`, `msg`, `res`), and shallow functions. Core entry points forbid `else` branches and nested ternaries.
-- **Architecture boundaries:** Keep browser APIs, network requests, and storage in `src/` while keeping pure domain logic in `lib/`, as defined in [docs/architecture.md](docs/architecture.md).
+- **Architecture boundaries:** Keep browser APIs, network requests, and storage in `src/` while keeping pure domain logic in `src/lib/`, as defined in [docs/architecture.md](docs/architecture.md).
 - **Anonymized test data:** Use synthetic hostnames only (such as `.example` or `.test`) in tests, fixtures, and documentation.
 - **Documentation limits:** Keep `README.md` at `100` lines or fewer, all other Markdown files at `200` lines or fewer, and avoid cross-file `#` section anchors in Markdown links.
 
@@ -45,8 +45,8 @@ Automated contract tests and linters enforce several rules beyond basic compilat
 
 Local pre-commit hooks (`npm run setup:hooks`) run lint, strict TypeScript type-checking, and unit tests before each commit. Pull requests run the full pipeline documented in [docs/testing-and-quality.md](docs/testing-and-quality.md):
 
-- **Full verification (`npm run verify`):** Builds `dist/`, checks Prettier LF formatting, runs ESLint and HTMLHint, validates TypeScript, runs all Vitest suites, enforces `100%` line and `96%` branch coverage on `lib/`, and runs Playwright Chromium E2E tests (install Chromium locally with `npm run setup:e2e`).
-- **Mutation testing (`npm run test:mutation`):** Run separately when changing protected domain modules in `lib/` to confirm tests catch injected faults.
+- **Full verification (`npm run verify`):** Builds `dist/`, checks Prettier LF formatting, runs ESLint and HTMLHint, validates TypeScript, runs all Vitest suites, enforces `100%` line and `96%` branch coverage on `src/lib/`, and runs Playwright Chromium E2E tests (install Chromium locally with `npm run setup:e2e`).
+- **Mutation testing (`npm run test:mutation`):** Run separately when changing protected domain modules in `src/lib/` to confirm tests catch injected faults.
 - **Harness maturity (`npm run harness:score`):** Must remain at `L4 · 105/105 (100%)` when modifying agent guides, skills, hooks, or CI checks.
 
 ## Reporting issues and security

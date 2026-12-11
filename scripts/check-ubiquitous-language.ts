@@ -56,16 +56,16 @@ function isDocOrHtmlTarget(normalizedPath: string): boolean {
 
 function isTypeScriptTarget(normalizedPath: string): boolean {
   return (
-    /^(?:lib|src|tests|scripts)\/.*\.ts$/.test(normalizedPath) &&
+    /^(?:src|scripts)\/.*\.ts$/.test(normalizedPath) &&
     !normalizedPath.includes("__fixtures__/")
   );
 }
 
 function isProductionTypeScriptTarget(normalizedPath: string): boolean {
   return (
-    /^(?:lib|src)\/.*\.ts$/.test(normalizedPath) &&
-    !normalizedPath.endsWith(".test.ts") &&
-    !normalizedPath.includes("__fixtures__/")
+    normalizedPath.startsWith("src/") &&
+    !normalizedPath.startsWith("src/tests/") &&
+    normalizedPath.endsWith(".ts")
   );
 }
 
@@ -219,7 +219,7 @@ export function checkRepositoryUbiquitousLanguage(rootDir: string): string[] {
     "CONTRIBUTING.md",
   ];
 
-  for (const directory of ["docs", "lib", "src", "tests", "scripts"]) {
+  for (const directory of ["docs", "src", "scripts"]) {
     walkProjectFiles(rootDir, directory, targetFiles);
   }
 
