@@ -1,14 +1,9 @@
+import { repositoryPath as repositoryRoot } from "../support/repository.ts";
 import { assert, test } from "vitest";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   checkRepositoryUbiquitousLanguage,
   findUbiquitousLanguageViolations,
 } from "../../../scripts/check-ubiquitous-language.ts";
-
-const repositoryRoot = resolve(
-  fileURLToPath(new URL("../../..", import.meta.url)),
-);
 
 test("should pass ubiquitous-language validation across the current repository", () => {
   assert.deepStrictEqual(checkRepositoryUbiquitousLanguage(repositoryRoot), []);

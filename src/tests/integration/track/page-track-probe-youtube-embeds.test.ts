@@ -299,7 +299,7 @@ test("resolves YouTube embed lessons in Tier 1, preserves partial materials acro
     "https://training.example/internal_api/media_settings/blob-1",
   );
 
-  await new Promise<void>((resolve) => setTimeout(resolve, 30));
+  await communitySandbox.waitForMessages("page-subtitle-tracks");
 
   const subtitlePost = communitySandbox.postedMessages.find(
     (entry) =>

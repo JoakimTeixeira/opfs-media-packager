@@ -192,7 +192,7 @@ test("keeps probing 1-hop supplementary event links on lessons that already have
     "https://training.example/internal_api/media_settings/blob-event-1",
   );
 
-  await new Promise<void>((resolve) => setTimeout(resolve, 30));
+  await eventSandbox.waitForMessages("track-stream");
 
   const directStreamPost = eventSandbox.postedMessages.find(
     (entry) =>

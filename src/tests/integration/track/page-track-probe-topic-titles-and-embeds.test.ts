@@ -293,7 +293,7 @@ test("resolves punctuation-sanitized titles, section-scoped duplicate titles, em
     "https://training.example/internal_api/spaces/501/posts/repo-form",
   );
 
-  await new Promise<void>((resolve) => setTimeout(resolve, 30));
+  await communityTiptapSandbox.waitForMessages("track-stream");
 
   assert.ok(
     communityTiptapSandbox.postedMessages.some(

@@ -1,3 +1,4 @@
+import { repositoryPath } from "../../support/repository.ts";
 import {
   test as base,
   expect,
@@ -9,7 +10,6 @@ import {
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve as resolvePath } from "node:path";
-import { fileURLToPath } from "node:url";
 
 interface ExtensionFixture {
   readonly context: BrowserContext;
@@ -18,9 +18,7 @@ interface ExtensionFixture {
   readonly serviceWorker: Worker;
 }
 
-export const extensionPath = resolvePath(
-  fileURLToPath(new URL("../../../..", import.meta.url)),
-);
+export const extensionPath = resolvePath(repositoryPath);
 const browserProfilePrefix = resolvePath(tmpdir(), "opfs-media-packager-e2e-");
 
 function executableOption():

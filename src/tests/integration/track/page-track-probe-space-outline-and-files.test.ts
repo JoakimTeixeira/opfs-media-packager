@@ -1,6 +1,6 @@
 import type { ExternalValue } from "../../../lib/security/external-values.ts";
 import { test, assert } from "vitest";
-import { syntheticOpaqueAssetUrl } from "../../unit/lib/materials/__fixtures__/attachment-tokens.ts";
+import { syntheticOpaqueAssetUrl } from "../../support/fixtures/attachment-tokens.ts";
 import { fromVmRealm } from "./__mocks__/page-track-probe-environment.ts";
 import { createProbeSandbox } from "./__mocks__/page-track-probe-sandbox.ts";
 
@@ -190,7 +190,7 @@ test("should publish space sections outline, fetch paginated attached files, and
     "https://training.example/internal_api/courses/9001/lessons/2001/files?per_page=20&page=1",
   );
 
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await sandbox.waitForMessages("track-outline", "page-topic-documents");
 
   const posted = sandbox.postedMessages.map(
     (entry) => fromVmRealm(entry.data) as Record<string, ExternalValue>,

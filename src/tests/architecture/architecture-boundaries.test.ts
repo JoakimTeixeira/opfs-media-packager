@@ -1,8 +1,8 @@
+import { repositoryRoot } from "../support/repository.ts";
 import { test, assert } from "vitest";
 import { readFile, readdir } from "node:fs/promises";
 import tsCompiler from "typescript";
 
-const repositoryRoot = new URL("../../../", import.meta.url);
 const sourceRoot = new URL("src/", repositoryRoot);
 const libraryRoot = new URL("lib/", sourceRoot);
 const testRoot = new URL("tests/", sourceRoot);

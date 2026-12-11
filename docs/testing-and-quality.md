@@ -20,7 +20,22 @@ Group unit tests by their production owner in `src/tests/unit/extension/` or `sr
 
 The `src/tests/` folder holds all test sources. Its top-level folders describe the scope of each check. Vitest runs integration, contract, and architecture tests. Playwright runs the browser tests in `src/tests/browser/` and writes ignored traces and other artifacts into `reports/playwright/`. The extension build bundles production imports from `src/` and `src/lib/`.
 
+| Test group                       | Boundary exercised                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `src/tests/unit/`                | A production rule or a small group of related rules with controlled dependencies.                 |
+| `src/tests/integration/`         | A boundary such as the background message handler, the Track scanner, or the compiled page probe. |
+| `src/tests/contract/`            | Agreements such as manifest permissions, bundled script imports, or valid documentation links.    |
+| `src/tests/architecture/`        | Production import boundaries and browser globals in selected reusable rules.                      |
+| `src/tests/browser/integration/` | Real Chromium page behavior with a simulated extension message boundary.                          |
+| `src/tests/browser/extension/`   | The packaged extension with Chrome storage, messaging, pages, and downloads.                      |
+
+Use `npm run test:e2e -- --project=extension` for packaged extension flows or `--project=integration` for browser integration. Judge the test pyramid by the behavior and dependencies covered. The two Playwright projects use the same runner at different scopes.
+
 Feature-specific `__fixtures__/` folders hold prepared test inputs. Feature-specific `__mocks__/` folders hold simulated dependencies, such as the track scan's mocked Chrome APIs. Shared browser lifecycle helpers live in `src/tests/browser/support/`. These helpers use explicit imports; folder names do not enable automatic mocking in this project.
+
+Use `src/tests/support/` for inputs or infrastructure genuinely shared by different layers, such as the synthetic attachment URL factory. Keep mutable Chrome state inside the layer that runs it. The browser fixture creates an isolated extension profile and download folder for each packaged flow. The Track integration harness relies on Vitest file isolation and resets its fake Chrome state for each scenario.
+
+Popup fixtures seed detections for an active source tab and open the extension popup in a separate tab. Loading an extension page in the source tab clears its page detections during navigation.
 
 Each source module owns its matching unit test file. Source-page tests replace browser dependencies with test doubles, and wider integration, contract, and browser tests exercise the connections between modules. Track scans exercise `background.ts`, `content.ts`, and `page-track-probe.ts`, while browser download and track flows exercise `app.ts`, `popup.ts`, and `track.ts`.
 
@@ -80,6 +95,16 @@ Use the browser to inspect visual distinctions such as icon silhouettes. Compari
 
 PDF recovery uses the URL path and existing attachment references. A link with an opaque destination and no recorded PDF metadata may still require the page adapter to supply its format.
 
+## Reviewing the existing suite
+
+Review the runner inventory before and after a folder move. A green run proves only the collected cases. Compare the production files included in coverage and mutation reports, then check the build's source maps for test dependencies.
+
+Use a representative fault to validate each repaired assertion. Try a manifest whose qualities arrive out of order, a quality option that renders disabled, a video file missing its audio track, or an extension bundle with an unresolved import. For a test that expects no message, first observe a message that proves the relevant detection ran. Use the resulting behavior as evidence before replacing a check that searches source text.
+
+The audit replaced selected source checks with runtime tests and retained explicit manifest and request settings. The remaining source text checks in the security contract provide a static backstop. They can miss dead code and should be paired with boundary tests where possible.
+
+Several probe fixtures still use a short delay while the page script observes a response that has no completion message. Where a message or state transition is observable, wait for that outcome before making assertions.
+
 These practices follow the legacy-code workflow of first creating a seam, then writing a characterization test, then making the smallest safe change. They also support refactoring practices such as extracting focused methods, moving behaviour to the object that owns the data, replacing primitive flags with named types, and removing duplicate logic only after behaviour is covered.
 
 ## Code quality rules
@@ -113,6 +138,8 @@ Coverage thresholds apply to production modules in `src/lib/`. Mutation testing 
 - Online references for test scope, setup, failing test evidence, browser assertions, and mutation interpretation. Ham Vocke's _The Practical Test Pyramid_, Google Testing Blog's _Tests Too DRY? Make Them DAMP!_, Martin Fowler's _Test Driven Development_, Playwright's _Best Practices_, and Stryker's _Mutant States and Metrics_.
 
 The books support starting at different layers for different risks. Feathers and Neto start at a wider boundary when dependencies or wiring make the behavior hard to observe. Aniche then separates specification cases from structural checks, while Osherove and Khorikov explain why repeating the same case through the browser adds maintenance cost. For a Track scan, the integration test can establish that a saved Topic reaches the download queue, and unit tests can explore the file variants that make the queue input correct.
+
+Folder location is a navigation choice. Neto's Node.js example groups tests at the repository root, and Next.js also uses a central test tree by scope. Vue keeps unit tests near the packages they protect. In this extension, `src/tests/` provides a single group with a project map back to the production owners in `src/lib/` and the extension entry points.
 
 The current browser suite uses local test media and simulated sites. It does not establish compatibility with every real site or prove audio and video synchronization across every player. When modifying packaging, inspect a representative output file and record the media format, duration and subtitle behaviour.
 

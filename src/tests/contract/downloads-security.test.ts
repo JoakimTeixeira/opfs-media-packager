@@ -1,10 +1,10 @@
+import {
+  repositoryRoot as root,
+  repositoryPath as rootPath,
+} from "../support/repository.ts";
 import { test, assert } from "vitest";
 import { readdir, readFile } from "node:fs/promises";
 import { extname, join, relative as relativePath } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const root = new URL("../../..", import.meta.url);
-const rootPath = fileURLToPath(root);
 
 async function listTextFiles(
   directory: string,
