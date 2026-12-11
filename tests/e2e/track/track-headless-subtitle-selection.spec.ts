@@ -1,6 +1,6 @@
 import { test, expect } from "../support/extension.ts";
 
-test("should display subtitle language (never generic Subtitle) and filter selected lessons on track.html", async ({
+test("should show subtitle languages and filter selected Topics on the Track page", async ({
   extensionFixture,
 }) => {
   const { context, extensionId, serviceWorker } = extensionFixture;
@@ -17,26 +17,26 @@ test("should display subtitle language (never generic Subtitle) and filter selec
             id: "1",
             url: "https://training.example/courses/a?conteudo=1",
             fileTitle: "1.1 Intro",
-            folderPath: ["Playlist"],
+            folderPath: ["Sample Section"],
           },
           {
             id: "2",
             url: "https://training.example/courses/a?conteudo=2",
             fileTitle: "1.2 Messaging",
-            folderPath: ["Playlist"],
+            folderPath: ["Sample Section"],
           },
           {
             id: "3",
             url: "https://training.example/courses/a?conteudo=3",
             fileTitle: "1.3 Storage",
-            folderPath: ["Playlist"],
+            folderPath: ["Sample Section"],
           },
         ],
         discovered: [
           {
             topicIndex: 0,
             title: "1.1 Intro",
-            folderPath: ["Playlist"],
+            folderPath: ["Sample Section"],
             url: "https://media.example.net/1/playlist.m3u8",
             qualityOptions: [
               { label: "1080p", url: "https://media.example.net/1/1080.m3u8" },
@@ -54,7 +54,7 @@ test("should display subtitle language (never generic Subtitle) and filter selec
           {
             topicIndex: 1,
             title: "1.2 Messaging",
-            folderPath: ["Playlist"],
+            folderPath: ["Sample Section"],
             url: "https://media.example.net/2/playlist.m3u8",
             qualityOptions: [
               { label: "720p", url: "https://media.example.net/2/720.m3u8" },
@@ -70,7 +70,7 @@ test("should display subtitle language (never generic Subtitle) and filter selec
           {
             topicIndex: 2,
             title: "1.3 Storage",
-            folderPath: ["Playlist"],
+            folderPath: ["Sample Section"],
             url: "https://media.example.net/3/playlist.m3u8",
             qualityOptions: [
               { label: "1080p", url: "https://media.example.net/3/1080.m3u8" },
@@ -83,6 +83,8 @@ test("should display subtitle language (never generic Subtitle) and filter selec
   });
 
   const page = await context.newPage();
+
+  await page.setViewportSize({ width: 375, height: 812 });
 
   try {
     await page.goto(
@@ -107,7 +109,23 @@ test("should display subtitle language (never generic Subtitle) and filter selec
         .locator(".topic-resource[aria-label='Subtitles: 1 (Portuguese)']"),
     ).toBeVisible();
 
-    await expect(page.locator(".topic-resource-legend")).toContainText("Video");
+    await expect(page.locator(".topic-resource-legend")).toContainText("Vid.");
+
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      ),
+    ).toBe(false);
+
+    await expect(
+      page
+        .locator("#topics li:not(.topic-resource-guide)")
+        .nth(0)
+        .locator(".topic-resources"),
+    ).toHaveCSS(
+      "grid-template-columns",
+      "28px 28px 28px 28px 28px 28px 28px 28px 28px",
+    );
 
     await expect(
       page

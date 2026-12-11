@@ -51,14 +51,14 @@ export const TOPIC_RESOURCE_COLUMNS: readonly Omit<
   TopicResourceCount,
   "count"
 >[] = Object.freeze([
-  { kind: "video", label: "Videos", shortLabel: "Video" },
-  { kind: "quality", label: "Quality options", shortLabel: "Quality" },
-  { kind: "subtitle", label: "Subtitles", shortLabel: "Subtitles" },
-  { kind: "markdown", label: "Markdown files", shortLabel: "Markdown" },
+  { kind: "video", label: "Videos", shortLabel: "Vid." },
+  { kind: "quality", label: "Quality options", shortLabel: "Qual." },
+  { kind: "subtitle", label: "Subtitles", shortLabel: "Sub." },
+  { kind: "markdown", label: "Markdown files", shortLabel: "MD" },
   { kind: "pdf", label: "PDF files", shortLabel: "PDF" },
-  { kind: "image", label: "Images", shortLabel: "Images" },
-  { kind: "file", label: "Other files", shortLabel: "Files" },
-  { kind: "diagram", label: "Diagrams", shortLabel: "Diagrams" },
+  { kind: "image", label: "Images", shortLabel: "Img." },
+  { kind: "file", label: "Other files", shortLabel: "File" },
+  { kind: "diagram", label: "Diagrams", shortLabel: "Diag." },
   { kind: "slides", label: "Slide decks", shortLabel: "Slides" },
 ]);
 
