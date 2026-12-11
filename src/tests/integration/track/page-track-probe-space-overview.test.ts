@@ -72,7 +72,7 @@ test("should publish outline from track overview /c/<slug> pages, synthesize top
     "https://training.example/internal_api/spaces/9501",
   );
 
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await sandbox.waitForMessages("track-outline");
 
   const posted = sandbox.postedMessages.map(
     (entry) => fromVmRealm(entry.data) as Record<string, ExternalValue>,

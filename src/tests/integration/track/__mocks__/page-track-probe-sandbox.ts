@@ -1,5 +1,6 @@
 import type { ExternalValue } from "../../../../lib/security/external-values.ts";
 import nodeVm from "node:vm";
+import { expect } from "vitest";
 import {
   type ProbeSandboxOptions,
   type ProbeSandbox,
@@ -150,5 +151,20 @@ export function createProbeSandbox({
     });
   }
 
-  return { windowObj, context, postedMessages, scheduledDelays, runBatchProbe };
+  async function waitForMessages(
+    ...messageTypes: readonly string[]
+  ): Promise<void> {
+    await expect
+      .poll(() => postedMessages.map(({ data }) => asProbeMessage(data)?.type))
+      .toEqual(expect.arrayContaining([...messageTypes]));
+  }
+
+  return {
+    windowObj,
+    context,
+    postedMessages,
+    scheduledDelays,
+    runBatchProbe,
+    waitForMessages,
+  };
 }

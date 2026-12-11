@@ -1,3 +1,4 @@
+import { repositoryRoot } from "../../../support/repository.ts";
 import type { ExternalValue } from "../../../../lib/security/external-values.ts";
 import nodeVm from "node:vm";
 import { readFile } from "node:fs/promises";
@@ -134,13 +135,16 @@ export interface ProbeSandbox {
     readonly origin: string;
   }[];
   readonly scheduledDelays: readonly number[];
+  readonly waitForMessages: (
+    ...messageTypes: readonly string[]
+  ) => Promise<void>;
   readonly runBatchProbe: (
     topics: readonly ProbeTopicInput[],
   ) => Promise<ProbeBatchResult>;
 }
 
 export const probeSource = await readFile(
-  new URL("../../../../../dist/page-track-probe.js", import.meta.url),
+  new URL("dist/page-track-probe.js", repositoryRoot),
   "utf8",
 );
 

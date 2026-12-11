@@ -1,9 +1,7 @@
+import { repositoryPath as projectRoot } from "../support/repository.ts";
 import { assert, expect, test } from "vitest";
 import { access, readFile, readdir } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const projectRoot = fileURLToPath(new URL("../../..", import.meta.url));
 
 test("should resolve local documentation links to existing project paths", async () => {
   const documentEntries = await readdir(join(projectRoot, "docs"), {

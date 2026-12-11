@@ -1,5 +1,5 @@
 import { test, assert } from "vitest";
-import { syntheticOpaqueAssetUrl } from "../../unit/lib/materials/__fixtures__/attachment-tokens.ts";
+import { syntheticOpaqueAssetUrl } from "../../support/fixtures/attachment-tokens.ts";
 import {
   harness,
   extSender,

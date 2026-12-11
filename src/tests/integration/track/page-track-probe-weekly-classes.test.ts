@@ -131,7 +131,7 @@ test("should probe weekly card-view posts without sibling crawling, emit single-
     "https://training.example/internal_api/spaces/7701/posts?used_on=cards&per_page=15&page=1",
   );
 
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await classesSandbox.waitForMessages("track-outline");
 
   const classesOutline = classesSandbox.postedMessages
     .map(
@@ -216,7 +216,7 @@ test("should probe weekly card-view posts without sibling crawling, emit single-
     "https://training.example/internal_api/spaces/7701/posts/benchmark-session",
   );
 
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await detailSandbox.waitForMessages("page-topic-documents", "track-stream");
 
   const detailTypes = detailSandbox.postedMessages.map(
     (entry) => (fromVmRealm(entry.data) as { readonly type?: string }).type,

@@ -50,7 +50,7 @@ export function makeApiTopics(count: number): ApiTopic[] {
 export async function waitForScanReady(
   scanId: string,
   timeoutMs = 4000,
-): Promise<TrackScanRecord | undefined> {
+): Promise<TrackScanRecord> {
   const deadline = Date.now() + timeoutMs;
 
   while (Date.now() < deadline) {
@@ -68,5 +68,9 @@ export async function waitForScanReady(
     extSender,
   );
 
-  return latest?.scan;
+  if (latest?.scan?.status === "ready") return latest.scan;
+
+  throw new Error(
+    `Track scan did not become ready within ${timeoutMs} ms (last status: ${latest?.scan?.status ?? "missing"})`,
+  );
 }
