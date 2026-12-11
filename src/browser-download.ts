@@ -1,8 +1,19 @@
 import type { ThrownValue } from "../lib/security/external-values.ts";
 
+interface DownloadByteProgressDelta {
+  readonly id: number;
+  readonly bytesReceived?: {
+    readonly current?: number;
+  };
+  readonly totalBytes?: {
+    readonly current?: number;
+  };
+}
+
 export function waitForBrowserDownload(
   downloadId: number,
   signal?: AbortSignal,
+  onProgress?: (bytesReceived: number, totalBytes: number) => void,
 ): Promise<chrome.downloads.DownloadItem | chrome.downloads.DownloadDelta> {
   return new Promise((resolve, reject) => {
     const state = { settled: false };
@@ -24,7 +35,20 @@ export function waitForBrowserDownload(
     };
 
     const listener = (delta: chrome.downloads.DownloadDelta): void => {
-      if (delta.id !== downloadId || !delta.state) return;
+      if (delta.id !== downloadId) return;
+      const progressDelta = delta as DownloadByteProgressDelta;
+
+      if (
+        progressDelta.bytesReceived?.current !== undefined ||
+        progressDelta.totalBytes?.current !== undefined
+      ) {
+        onProgress?.(
+          progressDelta.bytesReceived?.current || 0,
+          progressDelta.totalBytes?.current || 0,
+        );
+      }
+
+      if (!delta.state) return;
       if (delta.state.current === "in_progress") return;
 
       if (delta.state.current === "complete") {
@@ -47,6 +71,14 @@ export function waitForBrowserDownload(
 
     chrome.downloads.search({ id: downloadId }).then(
       ([existing]) => {
+        if (
+          existing &&
+          (existing.bytesReceived !== undefined ||
+            existing.totalBytes !== undefined)
+        ) {
+          onProgress?.(existing.bytesReceived, existing.totalBytes);
+        }
+
         if (existing?.state === "complete") settle(() => resolve(existing));
 
         if (existing?.state === "interrupted") {

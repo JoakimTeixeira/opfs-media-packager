@@ -114,7 +114,11 @@ test("should skip the active Track video and continue with the next topic", asyn
       );
 
       await expect(downloadPage.locator("#details")).toContainText(
-        "1 videos skipped by request",
+        "1 video skipped by request",
+      );
+
+      await expect(downloadPage.locator("#track-download-note")).toContainText(
+        "1 video skipped by request",
       );
 
       expect(requestedSegments).toEqual(["/lesson-1/seg0.ts"]);

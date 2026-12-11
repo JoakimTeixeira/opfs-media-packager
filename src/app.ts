@@ -17,6 +17,14 @@ import {
 } from "./hls-parser.ts";
 import { downloadControlState } from "../lib/downloads/download-control-state.ts";
 import {
+  createTrackResourcePlan,
+  overallTrackProgress,
+  updateTrackResourceProgress,
+  type TrackResourceKind,
+  type TrackResourceProgress,
+  type TrackResourceStatus,
+} from "../lib/downloads/track-resources.ts";
+import {
   shouldHaltTrackQueue,
   type TrackQueueState,
 } from "../lib/track/track-queue-policy.ts";
@@ -206,6 +214,37 @@ const progress = requireElement<HTMLProgressElement>("#progress");
 const subtitleNote = requireElement<HTMLElement>("#subtitle-note");
 
 const trackDownloadNote = requireElement<HTMLElement>("#track-download-note");
+const trackResourcesPanel = requireElement<HTMLElement>("#track-resources");
+const trackOverallLabel = requireElement<HTMLElement>("#track-overall-label");
+const trackResourceCount = requireElement<HTMLElement>("#track-resource-count");
+
+const trackOverallProgressBar = requireElement<HTMLProgressElement>(
+  "#track-overall-progress-bar",
+);
+
+const trackResourceList = requireElement<HTMLOListElement>(
+  "#track-resource-list",
+);
+
+const trackResourceRows = new Map<
+  string,
+  {
+    readonly progress: HTMLProgressElement;
+    readonly state: HTMLElement;
+  }
+>();
+
+const TRACK_RESOURCE_KIND_LABELS: Readonly<Record<TrackResourceKind, string>> =
+  Object.freeze({
+    video: "Video",
+    subtitle: "Subtitle",
+    markdown: "Markdown",
+    pdf: "PDF",
+    image: "Image",
+    document: "Document",
+    diagram: "Diagram",
+    slides: "Slides",
+  });
 
 const sourceHost = requireElement<HTMLElement>("#source-host");
 const videoTitle = requireElement<HTMLElement>("#video-title");
@@ -265,6 +304,9 @@ const appState: {
   keepAliveDepth: number;
   activeOpfsJobDir: string | null;
   singleDownloadDocuments: TopicCompanionDocuments | null;
+  trackResources: TrackResourceProgress[];
+  currentTrackResourceId: string | null;
+  currentTrackTopicOrder: number;
 } = {
   manifestAnalysis: null,
   controller: null,
@@ -289,6 +331,9 @@ const appState: {
   keepAliveDepth: 0,
   activeOpfsJobDir: null,
   singleDownloadDocuments: null,
+  trackResources: [],
+  currentTrackResourceId: null,
+  currentTrackTopicOrder: 0,
 };
 
 const runStateKey = "lastDownloadRun";
@@ -480,6 +525,126 @@ function recordDownloadedRelativePath(relativePath: string): void {
 function setStatus(nextMessage: string, nextDetails = ""): void {
   message.textContent = nextMessage;
   details.textContent = nextDetails;
+}
+
+function renderTrackResourceProgress(
+  resources: readonly TrackResourceProgress[],
+): void {
+  appState.trackResources = [...resources];
+  trackResourceRows.clear();
+  trackResourceList.replaceChildren();
+
+  for (const resource of resources) {
+    const row = document.createElement("li");
+    const heading = document.createElement("div");
+    const title = document.createElement("strong");
+    const kind = document.createElement("span");
+    const resourceProgress = document.createElement("progress");
+    const state = document.createElement("span");
+
+    row.className = "track-resource-row";
+    row.dataset.resourceId = resource.id;
+    heading.className = "track-resource-heading";
+    title.className = "track-resource-title";
+    title.textContent = resource.title;
+    kind.className = "track-resource-state";
+    kind.textContent = ` · ${TRACK_RESOURCE_KIND_LABELS[resource.kind]}`;
+    resourceProgress.className = "track-resource-progress";
+    resourceProgress.max = 100;
+    resourceProgress.value = resource.percentage;
+
+    resourceProgress.setAttribute(
+      "aria-label",
+      `${resource.title} download progress`,
+    );
+
+    state.className = "track-resource-state";
+    state.textContent = `${resource.status} · ${resource.percentage}%`;
+    heading.append(title, kind);
+    row.append(heading, resourceProgress, state);
+    trackResourceList.append(row);
+    trackResourceRows.set(resource.id, { progress: resourceProgress, state });
+  }
+
+  trackResourcesPanel.hidden = resources.length === 0;
+  trackResourceCount.textContent = `${resources.length} ${resources.length === 1 ? "resource" : "resources"}`;
+  updateOverallTrackProgress();
+}
+
+function updateOverallTrackProgress(): void {
+  const percentage = overallTrackProgress(appState.trackResources);
+
+  const completedCount = appState.trackResources.filter(
+    (resource) =>
+      resource.status === "completed" || resource.status === "skipped",
+  ).length;
+
+  trackOverallProgressBar.max = 100;
+  trackOverallProgressBar.value = percentage;
+  trackOverallLabel.textContent = `Track progress · ${percentage}%`;
+  trackResourceCount.textContent = `${completedCount} of ${appState.trackResources.length} resources complete`;
+}
+
+function setTrackResourceProgress(
+  resourceId: string | null,
+  status: TrackResourceStatus,
+  percentage: number,
+): void {
+  if (!resourceId) return;
+
+  const resourceIndex = appState.trackResources.findIndex(
+    (resource) => resource.id === resourceId,
+  );
+
+  if (resourceIndex < 0) return;
+
+  const resource = appState.trackResources[resourceIndex];
+
+  if (!resource) return;
+
+  const updatedResource = updateTrackResourceProgress(
+    resource,
+    status,
+    percentage,
+  );
+
+  appState.trackResources[resourceIndex] = updatedResource;
+  const row = trackResourceRows.get(resourceId);
+
+  if (row) {
+    row.progress.value = updatedResource.percentage;
+    row.state.textContent = `${updatedResource.status} · ${updatedResource.percentage}%`;
+  }
+
+  updateOverallTrackProgress();
+}
+
+function trackResourceId(
+  topicOrder: number,
+  kind: TrackResourceKind,
+  ordinal: number,
+): string | null {
+  const resource = appState.trackResources.find(
+    (entry) =>
+      entry.topicOrder === topicOrder &&
+      entry.kind === kind &&
+      entry.ordinal === ordinal,
+  );
+
+  return resource?.id || null;
+}
+
+function updateCurrentTrackResourceProgress(
+  completedUnits: number,
+  totalUnits: number,
+): void {
+  if (!appState.currentTrackResourceId || totalUnits <= 0) return;
+
+  setTrackResourceProgress(
+    appState.currentTrackResourceId,
+    "downloading",
+    (completedUnits / totalUnits) * 100,
+  );
 }
 
 function persistRun(update: Partial<ActiveDownloadJob>): void {
@@ -1158,7 +1323,15 @@ async function runRegisteredBrowserDownload(
       conflictAction: "uniquify",
     });
 
-    await waitForBrowserDownload(downloadId, signal);
+    await waitForBrowserDownload(
+      downloadId,
+      signal,
+      (bytesReceived, totalBytes) => {
+        if (totalBytes > 0) {
+          updateCurrentTrackResourceProgress(bytesReceived, totalBytes);
+        }
+      },
+    );
 
     const savedItems = await chrome.downloads
       .search({ id: downloadId })
@@ -1545,6 +1718,7 @@ async function writeGroupChunksToOpfs(
     }
 
     progress.value = segmentIndex + 1;
+    updateCurrentTrackResourceProgress(progress.value, totalSegments);
   }
 }
 
@@ -1635,6 +1809,7 @@ async function writeSegmentsToOpfs(
 
   if (startSegmentIndex > 0) {
     progress.value = startSegmentIndex;
+    updateCurrentTrackResourceProgress(progress.value, progress.max);
 
     setStatus(
       "Resuming download…",
@@ -1761,7 +1936,15 @@ async function streamOrderedSegmentsWithDiscontinuities(
         }
 
         await onChunk(chunk);
-        if (trackProgress) progress.value = start + offset + 1;
+
+        if (trackProgress) {
+          progress.value = start + offset + 1;
+
+          updateCurrentTrackResourceProgress(
+            progress.value,
+            media.segments.length,
+          );
+        }
       }
     },
   );
@@ -1852,7 +2035,15 @@ async function writeMediaStreamToMemfs(
 
           await ffmpeg.writeFile(partName, chunk, { signal });
           partPaths.push(partName);
-          if (trackProgress) progress.value = start + offset + 1;
+
+          if (trackProgress) {
+            progress.value = start + offset + 1;
+
+            updateCurrentTrackResourceProgress(
+              progress.value,
+              media.segments.length,
+            );
+          }
         }
       },
     );
@@ -2397,6 +2588,7 @@ async function startDownload(): Promise<"completed" | "cancelled"> {
 
         progress.max = media.segments.length;
         progress.value = 0;
+        updateCurrentTrackResourceProgress(0, media.segments.length);
         persistRun({ totalSegments: media.segments.length });
 
         const embeddedSubtitle =
@@ -2651,7 +2843,7 @@ type TrackTopicAttempt =
   | {
       readonly status: "completed";
       readonly skippedExisting?: boolean;
-      readonly skippedByUser?: boolean;
+      readonly skippedVideoCount?: number;
     }
   | { readonly status: "cancelled" }
   | {
@@ -2667,13 +2859,16 @@ interface TrackQueueTopicContext {
   readonly totalTopics: number;
   readonly initialPlan: TrackDownloadPlan;
   readonly queueState: TrackQueueState;
-  readonly runStats: {
-    downloaded: number;
-    skippedExisting: number;
-    skippedByUser: number;
-  };
+  readonly runStats: TrackRunStatistics;
   readonly failures: string[];
   readonly settledRoots: Set<string>;
+}
+
+interface TrackRunStatistics {
+  downloaded: number;
+  skippedExisting: number;
+  skippedVideoCount: number;
+  completedTopics: number;
 }
 
 function classifyTrackTopicFailure(errorText: string): TrackTopicFailureKind {
@@ -2723,6 +2918,7 @@ interface DownloadedDocumentRecord {
 
 interface DocumentBatchContext {
   readonly topicTitle: string;
+  readonly topicOrder: number;
   readonly extraNoteOrdinals: readonly number[];
   readonly ordinalBySource: ReadonlyMap<string, number>;
   readonly signal: AbortSignal;
@@ -2731,7 +2927,39 @@ interface DocumentBatchContext {
   readonly topicArtifacts: DownloadedArtifactAnnotation[];
   readonly currentFolderPath: readonly string[];
   readonly warnings: string[];
+  readonly resourceIdFor: (
+    kind: TrackResourceKind,
+    ordinal: number,
+  ) => string | null;
+  readonly onResourceState: (
+    resourceId: string | null,
+    status: TrackResourceStatus,
+    percentage: number,
+  ) => void;
+  activeResourceId: string | null;
   readonly onStepDone?: () => void;
+}
+
+function beginDocumentResource(
+  context: DocumentBatchContext,
+  kind: TrackResourceKind,
+  ordinal: number,
+): void {
+  context.activeResourceId = context.resourceIdFor(kind, ordinal);
+  context.onResourceState(context.activeResourceId, "downloading", 5);
+}
+
+function settleDocumentResource(
+  context: DocumentBatchContext,
+  status: TrackResourceStatus,
+): void {
+  context.onResourceState(
+    context.activeResourceId,
+    status,
+    status === "failed" ? 5 : 100,
+  );
+
+  context.activeResourceId = null;
 }
 
 function inferImageExtension(
@@ -2866,6 +3094,7 @@ async function fetchSingleDocumentCandidate(
   kind: TopicFileAsset["kind"],
   fallbackContentType: string,
   signal: AbortSignal,
+  onProgress?: (percentage: number) => void,
 ): Promise<{ readonly bytes: Uint8Array; readonly contentType: string }> {
   const safeUrl = safeMediaUrl(candidateUrl);
 
@@ -2885,7 +3114,7 @@ async function fetchSingleDocumentCandidate(
     response.headers.get("content-type") || ""
   ).toLowerCase();
 
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = await readDocumentResponse(response, onProgress);
 
   if (!isValidDocumentPayload(kind, bytes, responseType)) {
     throw new Error(`Invalid ${kind} document payload.`);
@@ -2897,9 +3126,67 @@ async function fetchSingleDocumentCandidate(
   });
 }
 
+async function readDocumentResponse(
+  response: Response,
+  onProgress?: (percentage: number) => void,
+): Promise<Uint8Array> {
+  const reader = response.body?.getReader();
+
+  if (!reader) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+
+    onProgress?.(95);
+
+    return bytes;
+  }
+
+  const chunks: Uint8Array[] = [];
+  const state = { receivedBytes: 0 };
+  const totalBytes = Number(response.headers.get("content-length"));
+
+  while (true) {
+    const { done, value } = await reader.read();
+
+    if (done) break;
+    if (!value) continue;
+
+    chunks.push(value);
+    state.receivedBytes += value.byteLength;
+
+    const percentage = documentResponsePercentage(
+      state.receivedBytes,
+      totalBytes,
+    );
+
+    onProgress?.(Math.min(95, Math.max(5, percentage)));
+  }
+
+  const bytes = new Uint8Array(state.receivedBytes);
+  const offsetState = { byteOffset: 0 };
+
+  for (const chunk of chunks) {
+    bytes.set(chunk, offsetState.byteOffset);
+    offsetState.byteOffset += chunk.byteLength;
+  }
+
+  onProgress?.(95);
+
+  return bytes;
+}
+
+function documentResponsePercentage(
+  receivedBytes: number,
+  totalBytes: number,
+): number {
+  if (totalBytes > 0) return (receivedBytes / totalBytes) * 95;
+
+  return (receivedBytes / (receivedBytes + 1_000_000)) * 95;
+}
+
 async function fetchDocumentFile(
   asset: TopicFileAsset,
   signal: AbortSignal,
+  onProgress?: (percentage: number) => void,
 ): Promise<{ readonly bytes: Uint8Array; readonly contentType: string }> {
   const candidates = [asset.url, asset.fallbackUrl].filter(
     (value, index, all): value is string =>
@@ -2915,6 +3202,7 @@ async function fetchDocumentFile(
         asset.kind,
         asset.contentType || "",
         signal,
+        onProgress,
       );
     } catch (error) {
       if (isAbortError(error)) throw error;
@@ -2993,13 +3281,20 @@ async function runOptionalDocumentStep(
   throwIfAborted(context.signal);
 
   try {
+    context.onResourceState(context.activeResourceId, "downloading", 5);
     await task();
     throwIfAborted(context.signal);
+    settleDocumentResource(context, "completed");
     context.onStepDone?.();
 
     return 1;
   } catch (error) {
-    if (isAbortError(error)) throw error;
+    if (isAbortError(error)) {
+      settleDocumentResource(context, "pending");
+      throw error;
+    }
+
+    settleDocumentResource(context, "failed");
     onFailure?.();
     console.error(`OPFS Media Packager document (${label})`, error);
     context.warnings.push(label);
@@ -3336,11 +3631,13 @@ function existingDocumentFilenameOnDisk(
 async function downloadDocumentFiles(
   assets: readonly TopicFileAsset[],
   context: DocumentBatchContext,
+  resourceKind: "pdf" | "image" | "document",
 ): Promise<number> {
   const counter = { saved: 0 };
 
   for (const [index, asset] of assets.entries()) {
     throwIfAborted(context.signal);
+    beginDocumentResource(context, resourceKind, index);
     const fallbackStem = fileAssetFallbackStem(asset.kind, index);
 
     const lookup = tryReuseDownloadedDocument(
@@ -3350,7 +3647,11 @@ async function downloadDocumentFiles(
       context,
     );
 
-    if (lookup.reused) continue;
+    if (lookup.reused) {
+      settleDocumentResource(context, "skipped");
+
+      continue;
+    }
 
     const existingOnDisk = existingDocumentFilenameOnDisk(
       asset,
@@ -3374,6 +3675,7 @@ async function downloadDocumentFiles(
         true,
       );
 
+      settleDocumentResource(context, "skipped");
       context.onStepDone?.();
       continue;
     }
@@ -3385,6 +3687,12 @@ async function downloadDocumentFiles(
         const { bytes, contentType } = await fetchDocumentFile(
           asset,
           context.signal,
+          (percentage) =>
+            context.onResourceState(
+              context.activeResourceId,
+              "downloading",
+              percentage,
+            ),
         );
 
         const { extension, mimeType } = resolvedFileAssetFormat(
@@ -3497,6 +3805,7 @@ async function downloadDocumentLinks(
 
   for (const [index, link] of links.entries()) {
     throwIfAborted(context.signal);
+    beginDocumentResource(context, link.kind, index);
     const labelPrefix = link.kind === "diagram" ? "Diagram" : "Slides";
     const fallbackStem = `${labelPrefix} ${index + 1}`;
     const extension = link.kind === "diagram" ? "svg" : "pdf";
@@ -3508,7 +3817,11 @@ async function downloadDocumentLinks(
       context,
     );
 
-    if (lookup.reused) continue;
+    if (lookup.reused) {
+      settleDocumentResource(context, "skipped");
+
+      continue;
+    }
 
     const plannedName = peekUniqueDocumentFilename(
       resolvedBatchAssetName(
@@ -3535,6 +3848,7 @@ async function downloadDocumentLinks(
         true,
       );
 
+      settleDocumentResource(context, "skipped");
       context.onStepDone?.();
       continue;
     }
@@ -3592,6 +3906,7 @@ async function downloadDocumentNotes(
 
   for (const [index, note] of notes.entries()) {
     throwIfAborted(context.signal);
+    beginDocumentResource(context, "markdown", index + 1);
     const noteUrl = note.sourceUrl?.trim() || "";
     const noteLabel = note.title || `Note ${index + 1}`;
 
@@ -3599,13 +3914,21 @@ async function downloadDocumentNotes(
       ? tryReuseDownloadedDocument(noteUrl, "note", undefined, context)
       : null;
 
-    if (lookup?.reused) continue;
+    if (lookup?.reused) {
+      settleDocumentResource(context, "skipped");
+
+      continue;
+    }
 
     const repairedNote = cleanTopicMarkdown(
       repairDoubleEncodedUtf8(note.markdown),
     );
 
-    if (!repairedNote.trim()) continue;
+    if (!repairedNote.trim()) {
+      settleDocumentResource(context, "skipped");
+
+      continue;
+    }
 
     const noteStem = extraMaterialLabel(
       context.topicTitle,
@@ -3634,6 +3957,7 @@ async function downloadDocumentNotes(
       }
 
       context.onStepDone?.();
+      settleDocumentResource(context, "skipped");
       continue;
     }
 
@@ -3690,6 +4014,7 @@ async function saveMainTopicMarkdown(
   );
 
   if (!repairedMarkdown.trim()) return 0;
+  beginDocumentResource(context, "markdown", 0);
 
   const plannedNoteName = peekUniqueDocumentFilename(
     prefixedDocumentFilename(topicTitle, topicTitle, "md"),
@@ -3698,6 +4023,7 @@ async function saveMainTopicMarkdown(
 
   if (isAlreadyDownloadedFile(plannedNoteName)) {
     context.usedFilenames.add(plannedNoteName.toLowerCase());
+    settleDocumentResource(context, "skipped");
     context.onStepDone?.();
 
     return 0;
@@ -3729,6 +4055,16 @@ async function downloadTopicCompanionDocuments(
   signal: AbortSignal,
   options?: {
     readonly onStepDone?: () => void;
+    readonly topicOrder?: number;
+    readonly resourceIdFor?: (
+      kind: TrackResourceKind,
+      ordinal: number,
+    ) => string | null;
+    readonly onResourceState?: (
+      resourceId: string | null,
+      status: TrackResourceStatus,
+      percentage: number,
+    ) => void;
     readonly downloadedDocumentsByKey?: Map<string, DownloadedDocumentRecord>;
     readonly currentFolderPath?: readonly string[];
     readonly savedVideos?: readonly SavedTopicVideoArtifact[];
@@ -3748,6 +4084,7 @@ async function downloadTopicCompanionDocuments(
 
   const context: DocumentBatchContext = {
     topicTitle,
+    topicOrder: options?.topicOrder ?? 0,
     extraNoteOrdinals: extraOrdinals.notes,
     ordinalBySource: extraOrdinals.bySource,
     signal,
@@ -3758,6 +4095,9 @@ async function downloadTopicCompanionDocuments(
     topicArtifacts: [],
     currentFolderPath: options?.currentFolderPath ?? [],
     warnings,
+    resourceIdFor: options?.resourceIdFor ?? (() => null),
+    onResourceState: options?.onResourceState ?? (() => {}),
+    activeResourceId: null,
     onStepDone: options?.onStepDone,
   };
 
@@ -3774,9 +4114,20 @@ async function downloadTopicCompanionDocuments(
     }
   }
 
-  counts.saved += await downloadDocumentFiles(documents.pdfs, context);
-  counts.saved += await downloadDocumentFiles(documents.files ?? [], context);
-  counts.saved += await downloadDocumentFiles(documents.images, context);
+  counts.saved += await downloadDocumentFiles(documents.pdfs, context, "pdf");
+
+  counts.saved += await downloadDocumentFiles(
+    documents.files ?? [],
+    context,
+    "document",
+  );
+
+  counts.saved += await downloadDocumentFiles(
+    documents.images,
+    context,
+    "image",
+  );
+
   counts.saved += await downloadDocumentLinks(documents.diagrams, context);
   counts.saved += await downloadDocumentLinks(documents.slides, context);
 
@@ -3839,6 +4190,10 @@ async function runDocumentsDownloadPhase(
         item.documents,
         controller.signal,
         {
+          topicOrder: appState.currentTrackTopicOrder,
+          resourceIdFor: (kind, ordinal) =>
+            trackResourceId(appState.currentTrackTopicOrder, kind, ordinal),
+          onResourceState: setTrackResourceProgress,
           downloadedDocumentsByKey,
           currentFolderPath: item.folderPath || [],
           savedVideos,
@@ -3955,6 +4310,29 @@ async function downloadStandaloneTrackSubtitle(
   });
 }
 
+async function downloadTrackSubtitleResource(
+  item: TrackTopicDownload,
+  trackDownload: TrackDownloadPlan,
+  resourceId: string | null,
+): Promise<Awaited<ReturnType<typeof downloadStandaloneTrackSubtitle>>> {
+  appState.currentTrackResourceId = resourceId;
+  setTrackResourceProgress(resourceId, "downloading", 0);
+
+  try {
+    return await downloadStandaloneTrackSubtitle(item, trackDownload);
+  } catch (error) {
+    setTrackResourceProgress(
+      resourceId,
+      isAbortError(error) ? "pending" : "failed",
+      0,
+    );
+
+    throw error;
+  } finally {
+    appState.currentTrackResourceId = null;
+  }
+}
+
 async function runNonVideoTrackTopic(
   item: TrackTopicDownload,
   trackDownload: TrackDownloadPlan,
@@ -3982,14 +4360,29 @@ async function runNonVideoTrackTopic(
   ) {
     activity.hadContent = true;
 
-    const subResult = await downloadStandaloneTrackSubtitle(
+    const subtitleResourceId = trackResourceId(
+      appState.currentTrackTopicOrder,
+      "subtitle",
+      0,
+    );
+
+    const subResult = await downloadTrackSubtitleResource(
       item,
       trackDownload,
+      subtitleResourceId,
     );
 
     if (subResult.outcome === "cancelled" || appState.trackDownloadCancelled) {
+      setTrackResourceProgress(subtitleResourceId, "pending", 0);
+
       return Object.freeze({ status: "cancelled" });
     }
+
+    setTrackResourceProgress(
+      subtitleResourceId,
+      subResult.saved ? "completed" : "skipped",
+      100,
+    );
 
     if (subResult.saved) activity.downloadedAny = true;
   }
@@ -4326,6 +4719,8 @@ function topicVideoEntries(
 async function downloadTrackVideoEntry(
   videoEntry: TrackTopicDownload,
   trackDownload: TrackDownloadPlan,
+  videoResourceId: string | null,
+  subtitleResourceId: string | null,
 ): Promise<
   Awaited<ReturnType<typeof downloadDirectTrackVideo>> & {
     readonly skippedByUser: boolean;
@@ -4333,6 +4728,8 @@ async function downloadTrackVideoEntry(
 > {
   appState.trackVideoActive = true;
   appState.trackVideoSkipped = false;
+  appState.currentTrackResourceId = videoResourceId;
+  setTrackResourceProgress(videoResourceId, "downloading", 0);
 
   const isDirect =
     videoEntry.kind === "direct" || isDirectVideoUrl(videoEntry.url || "");
@@ -4345,11 +4742,37 @@ async function downloadTrackVideoEntry(
 
       const skippedByUser = appState.trackVideoSkipped;
 
+      if (skippedByUser) {
+        setTrackResourceProgress(videoResourceId, "skipped", 100);
+        setTrackResourceProgress(subtitleResourceId, "skipped", 100);
+      }
+
+      if (!skippedByUser && result.outcome === "completed") {
+        setTrackResourceProgress(
+          videoResourceId,
+          result.skipped ? "skipped" : "completed",
+          100,
+        );
+
+        setTrackResourceProgress(subtitleResourceId, "completed", 100);
+      }
+
       appState.trackVideoSkipped = false;
 
       return { ...result, skippedByUser };
     } catch (error) {
-      if (!appState.trackVideoSkipped || !isAbortError(error)) throw error;
+      if (!appState.trackVideoSkipped || !isAbortError(error)) {
+        setTrackResourceProgress(
+          videoResourceId,
+          isAbortError(error) ? "pending" : "failed",
+          0,
+        );
+
+        throw error;
+      }
+
+      setTrackResourceProgress(videoResourceId, "skipped", 100);
+      setTrackResourceProgress(subtitleResourceId, "skipped", 100);
 
       return {
         outcome: "cancelled",
@@ -4360,6 +4783,7 @@ async function downloadTrackVideoEntry(
     }
   } finally {
     appState.trackVideoActive = false;
+    appState.currentTrackResourceId = null;
     skipVideoButton.hidden = true;
     skipVideoButton.disabled = false;
     skipVideoButton.textContent = "Skip video";
@@ -4373,17 +4797,22 @@ async function runTrackTopicVideos(
   activity: {
     hadContent: boolean;
     downloadedAny: boolean;
-    skippedByUser: boolean;
+    skippedVideoCount: number;
   },
 ): Promise<boolean> {
-  for (const videoEntry of topicVideoEntries(item)) {
+  for (const [videoOrder, videoEntry] of topicVideoEntries(item).entries()) {
     activity.hadContent = true;
     const currentPlan = appState.activeTrackDownload ?? initialPlan;
 
-    const result = await downloadTrackVideoEntry(videoEntry, currentPlan);
+    const result = await downloadTrackVideoEntry(
+      videoEntry,
+      currentPlan,
+      trackResourceId(appState.currentTrackTopicOrder, "video", videoOrder),
+      trackResourceId(appState.currentTrackTopicOrder, "subtitle", videoOrder),
+    );
 
     if (result.skippedByUser) {
-      activity.skippedByUser = true;
+      activity.skippedVideoCount += 1;
 
       setStatus(
         "Video skipped",
@@ -4439,7 +4868,7 @@ async function runSingleTrackTopic(
     const activity = {
       hadContent: false,
       downloadedAny: false,
-      skippedByUser: false,
+      skippedVideoCount: 0,
     };
 
     const videosOk = await runTrackTopicVideos(
@@ -4485,7 +4914,7 @@ async function runSingleTrackTopic(
     return Object.freeze({
       status: "completed",
       skippedExisting: activity.hadContent && !activity.downloadedAny,
-      skippedByUser: activity.skippedByUser,
+      skippedVideoCount: activity.skippedVideoCount,
     });
   } catch (error) {
     if (appState.trackDownloadCancelled || isAbortError(error)) {
@@ -4507,14 +4936,20 @@ function completedTrackDetails(
   totalTopics: number,
   topicWord: string,
   mode: TrackDownloadMode,
-  runStats: {
-    readonly downloaded: number;
-    readonly skippedExisting: number;
-    readonly skippedByUser: number;
-  },
+  runStats: TrackRunStatistics,
 ): string {
-  if (runStats.skippedByUser > 0) {
-    return `${runStats.downloaded} topics processed, ${runStats.skippedByUser} videos skipped by request.`;
+  if (runStats.skippedVideoCount > 0) {
+    const skippedLabel =
+      runStats.skippedVideoCount === 1 ? "video skipped" : "videos skipped";
+
+    const processedTopicLabel =
+      runStats.completedTopics === 1 ? "topic processed" : "topics processed";
+
+    const existingSummary = runStats.skippedExisting
+      ? ` · ${runStats.skippedExisting} already existed`
+      : "";
+
+    return `${runStats.completedTopics} ${processedTopicLabel} · ${runStats.skippedVideoCount} ${skippedLabel} by request${existingSummary}.`;
   }
 
   if (runStats.skippedExisting > 0 && runStats.downloaded === 0) {
@@ -4536,19 +4971,42 @@ function completedTrackDetails(
   return `${totalTopics} videos saved in the selected track folders.`;
 }
 
+function setCompletedTrackDownloadNote(
+  totalTopics: number,
+  topicWord: string,
+  runStats: TrackRunStatistics,
+): void {
+  if (runStats.skippedVideoCount > 0) {
+    trackDownloadNote.textContent = `${runStats.skippedVideoCount} video${runStats.skippedVideoCount === 1 ? "" : "s"} skipped by request.`;
+
+    return;
+  }
+
+  if (runStats.skippedExisting > 0 && runStats.downloaded === 0) {
+    trackDownloadNote.textContent = `${totalTopics} ${topicWord} already downloaded (skipped).`;
+
+    return;
+  }
+
+  if (runStats.skippedExisting > 0) {
+    trackDownloadNote.textContent = `${runStats.downloaded} saved · ${runStats.skippedExisting} skipped (already present).`;
+
+    return;
+  }
+
+  trackDownloadNote.textContent = `${totalTopics} ${topicWord} saved.`;
+}
+
 function finalizeTrackQueueStatus(
   totalTopics: number,
   failures: readonly string[],
   haltedKind: TrackTopicFailureKind | null,
   mode: TrackDownloadMode = DEFAULT_DOWNLOAD_PREFERENCES.trackDownloadMode,
-  runStats: {
-    readonly downloaded: number;
-    readonly skippedExisting: number;
-    readonly skippedByUser: number;
-  } = {
+  runStats: TrackRunStatistics = {
     downloaded: totalTopics,
     skippedExisting: 0,
-    skippedByUser: 0,
+    skippedVideoCount: 0,
+    completedTopics: totalTopics,
   },
 ): void {
   const documentsOnly = mode === "documents";
@@ -4614,20 +5072,7 @@ function finalizeTrackQueueStatus(
   );
 
   setStatus(`${scope} finished`, completedDetails);
-
-  if (runStats.skippedExisting > 0 && runStats.downloaded === 0) {
-    trackDownloadNote.textContent = `${totalTopics} ${topicWord} already downloaded (skipped).`;
-
-    return;
-  }
-
-  if (runStats.skippedExisting > 0) {
-    trackDownloadNote.textContent = `${runStats.downloaded} saved · ${runStats.skippedExisting} skipped (already present).`;
-
-    return;
-  }
-
-  trackDownloadNote.textContent = `${totalTopics} ${topicWord} saved.`;
+  setCompletedTrackDownloadNote(totalTopics, topicWord, runStats);
 }
 
 function emptyTrackErrorMessage(mode: TrackDownloadMode): string {
@@ -4655,6 +5100,8 @@ async function processTrackQueueTopic(
     failures,
     settledRoots,
   } = context;
+
+  appState.currentTrackTopicOrder = index;
 
   if (isTopicAlreadyCompleted(item, appState.trackCompletedIndices)) {
     return true;
@@ -4693,8 +5140,9 @@ async function processTrackQueueTopic(
 
   if (attempt.status === "completed") {
     queueState.consecutiveAuthFailures = 0;
+    runStats.completedTopics += 1;
 
-    if (attempt.skippedByUser) runStats.skippedByUser += 1;
+    runStats.skippedVideoCount += attempt.skippedVideoCount || 0;
 
     if (attempt.skippedExisting) {
       runStats.skippedExisting += 1;
@@ -4905,6 +5353,7 @@ async function runTrackDownloads(
   appState.activeTrackDownload = initialPlan;
   appState.trackRunActive = true;
   appState.trackDownloadCancelled = false;
+  appState.trackVideoSkipped = false;
 
   for (const completedIndex of initialPlan.completedTopicIndices || []) {
     appState.trackCompletedIndices.add(completedIndex);
@@ -4913,7 +5362,13 @@ async function runTrackDownloads(
   updateDownloadButtonLabel();
   trackDownloadNote.hidden = false;
   const failures: string[] = [];
-  const runStats = { downloaded: 0, skippedExisting: 0, skippedByUser: 0 };
+
+  const runStats = {
+    downloaded: 0,
+    skippedExisting: 0,
+    skippedVideoCount: 0,
+    completedTopics: 0,
+  };
 
   const queueState: TrackQueueState = {
     consecutiveAuthFailures: 0,
@@ -5304,6 +5759,26 @@ if (trackDownloadId) {
       appState.trackDownloadedDocumentsByKey = new Map();
 
       const mode = trackDownloadModeOrDefault(trackDownload.trackDownloadMode);
+
+      const resourcePlan = createTrackResourcePlan(trackDownload.topics, {
+        mode,
+        includeSubtitles:
+          mode !== "documents" &&
+          trackDownload.subtitleDownloadPreference !== "none",
+      });
+
+      renderTrackResourceProgress(resourcePlan);
+
+      for (const resource of resourcePlan) {
+        const topic = trackDownload.topics[resource.topicOrder];
+
+        if (
+          typeof topic?.topicIndex === "number" &&
+          appState.trackCompletedIndices.has(topic.topicIndex)
+        ) {
+          setTrackResourceProgress(resource.id, "completed", 100);
+        }
+      }
 
       videoTitle.textContent = trackDownload.title || "Track";
       trackDownloadNote.hidden = false;
