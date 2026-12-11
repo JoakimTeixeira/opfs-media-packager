@@ -111,8 +111,15 @@ const resourceIconPaths: Readonly<
   quality: [
     "M12 3 14.8 8.7 21 9.6l-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z",
   ],
-  subtitle: ["M4 5h16v14H4z", "M7 10h10", "M7 14h6"],
-  markdown: ["M5 3h10l4 4v14H5z", "M15 3v5h4", "M8 12h8", "M8 16h6"],
+  subtitle: ["M4 4h16v13H11l-5 3v-3H4z", "M7 9h10", "M7 12.5h7"],
+  markdown: [
+    "M5 3h10l4 4v14H5z",
+    "M15 3v5h4",
+    "M8 12h8",
+    "M8 17h8",
+    "M10 10v5",
+    "M14 10v5",
+  ],
   pdf: ["M5 3h10l4 4v14H5z", "M15 3v5h4", "M8 15h8", "M8 18h5"],
   image: ["M4 4h16v16H4z", "m5 17 5-5 3 3 3-4 4 5", "M15.5 8.5h.01"],
   file: ["M5 3h10l4 4v14H5z", "M15 3v5h4", "M8 13h8", "M8 17h8"],

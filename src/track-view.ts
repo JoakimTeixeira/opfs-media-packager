@@ -86,7 +86,10 @@ export function topicResourceCounts(
     image: (topic.documents?.images.length ?? 0) + imageFiles,
     file: otherFiles,
     diagram: topic.documents?.diagrams.length ?? 0,
-    slides: topic.documents?.slides.length ?? 0,
+    slides:
+      topic.documents?.slides.filter(
+        (slide) => !/\.pdf(?:$|[?#])/i.test(slide.url),
+      ).length ?? 0,
   };
 
   return TOPIC_RESOURCE_COLUMNS.map((column) => ({
