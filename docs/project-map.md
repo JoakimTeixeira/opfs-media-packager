@@ -10,5 +10,6 @@
 | `lib/`                                         | Reusable rules and their colocated unit tests.                                 |
 | `vendor/ffmpeg/`                               | Bundled FFmpeg code used to package downloaded media.                          |
 | `tests/`                                       | Integration, browser, contract, and architecture tests, grouped by layer.      |
+| `test-results/`                                | Ignored Playwright output, including traces from failed browser tests.         |
 
 Related docs: [README](../README.md), [Ubiquitous language](ubiquitous-language.md), [Decisions](decisions.md), [Testing and quality](testing-and-quality.md), and [Security](../SECURITY.md).

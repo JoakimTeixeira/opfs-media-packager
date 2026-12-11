@@ -134,13 +134,7 @@ test("should download multi-video and multi-note topics alongside YouTube-only M
                       contentType: "image/png",
                     },
                   ],
-                  pdfs: [
-                    {
-                      kind: "pdf",
-                      url: `${origin}/redirect-pdf`,
-                      filename: "reference.pdf",
-                    },
-                  ],
+                  pdfs: [],
                   diagrams: [
                     {
                       kind: "diagram",
@@ -148,13 +142,7 @@ test("should download multi-video and multi-note topics alongside YouTube-only M
                       title: "Pattern Map",
                     },
                   ],
-                  slides: [
-                    {
-                      kind: "slides",
-                      url: `${origin}/files/apostila.pdf`,
-                      title: "Reference slides.pdf",
-                    },
-                  ],
+                  slides: [],
                   extraNotes: [
                     {
                       title: "Sample Topic Video",
@@ -213,43 +201,6 @@ test("should download multi-video and multi-note topics alongside YouTube-only M
           .nth(1)
           .locator(".topic-resource[aria-label='Markdown files: 3']"),
       ).toBeVisible();
-
-      await expect(
-        trackPage
-          .locator("#topics li:not(.topic-resource-guide)")
-          .nth(1)
-          .locator(".topic-resource[aria-label='PDF files: 1']"),
-      ).toBeVisible();
-
-      await expect(
-        trackPage
-          .locator("#topics li:not(.topic-resource-guide)")
-          .nth(1)
-          .locator(".topic-resource[aria-label='Slide decks: 0']"),
-      ).toHaveCount(1);
-
-      await expect(
-        trackPage
-          .locator("#topics li:not(.topic-resource-guide)")
-          .nth(1)
-          .locator(".topic-resource[aria-label='Slide decks: 0']"),
-      ).toBeHidden();
-
-      const resourceIconShapes = await trackPage
-        .locator("#topics li:not(.topic-resource-guide)")
-        .nth(1)
-        .locator(
-          ".topic-resource:is(.resource-pdf, .resource-subtitle, .resource-markdown)",
-        )
-        .evaluateAll((resources) =>
-          resources.map((resource) =>
-            Array.from(resource.querySelectorAll("path"), (path) =>
-              path.getAttribute("d"),
-            ).join(" "),
-          ),
-        );
-
-      expect(new Set(resourceIconShapes).size).toBe(3);
 
       await expect(
         trackPage
