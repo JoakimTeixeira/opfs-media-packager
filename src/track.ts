@@ -169,6 +169,20 @@ function buildResourceLegend(): HTMLLIElement {
   return legendRow;
 }
 
+function buildEmptyTopicState(status: TrackScan["status"]): HTMLLIElement {
+  const emptyState = document.createElement("li");
+
+  emptyState.className = "topic-empty-state";
+  emptyState.setAttribute("role", "status");
+
+  emptyState.textContent =
+    status === "scanning"
+      ? "Topics with downloadable content will appear here as the scan finds them."
+      : "No downloadable content was found for this Track.";
+
+  return emptyState;
+}
+
 function updateSelectionControls(scan: TrackScan): void {
   const mode = activeDownloadMode();
   const selectable = selectableTopicsForScan(scan, mode);
@@ -269,6 +283,8 @@ function buildTopicRow(
     const countLabel = `${resource.label}: ${resource.count}${languageDetail}`;
 
     resourceCount.className = `topic-resource resource-${resource.kind}`;
+    resourceCount.classList.toggle("is-empty", resource.count === 0);
+    resourceCount.setAttribute("role", "img");
     resourceCount.setAttribute("aria-label", countLabel);
     resourceCount.title = countLabel;
     resourceCount.append(resourceIcon(resource.kind));
@@ -321,8 +337,12 @@ function render(scan: TrackScan): void {
   pageState.lastRenderedSignature = signature;
 
   topicList.replaceChildren(
-    buildResourceLegend(),
-    ...sorted.map((topic) => buildTopicRow(topic, mode)),
+    ...(sorted.length
+      ? [
+          buildResourceLegend(),
+          ...sorted.map((topic) => buildTopicRow(topic, mode)),
+        ]
+      : [buildEmptyTopicState(scan.status)]),
   );
 }
 
