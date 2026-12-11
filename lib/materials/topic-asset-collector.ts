@@ -87,6 +87,22 @@ export function createDocumentCollector(): DocumentCollector {
       return;
     }
 
+    if (isSlidesDeckUrl(resolved, title)) {
+      if (seenSlides.has(resolved)) return;
+
+      seenSlides.add(resolved);
+
+      slides.push(
+        Object.freeze({
+          kind: "slides",
+          url: resolved,
+          title: title.trim() || "Slides",
+        }),
+      );
+
+      return;
+    }
+
     if (isExcalidrawUrl(resolved)) {
       if (seenDiagrams.has(resolved)) return;
 
@@ -97,20 +113,6 @@ export function createDocumentCollector(): DocumentCollector {
           kind: "diagram",
           url: resolved,
           title: title.trim() || "Excalidraw diagram",
-        }),
-      );
-
-      return;
-    }
-
-    if (isSlidesDeckUrl(resolved, title) && !seenSlides.has(resolved)) {
-      seenSlides.add(resolved);
-
-      slides.push(
-        Object.freeze({
-          kind: "slides",
-          url: resolved,
-          title: title.trim() || "Slides",
         }),
       );
     }

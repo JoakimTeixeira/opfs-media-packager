@@ -73,6 +73,17 @@ function isExcludedSlidesTarget(parsed: URL): boolean {
   );
 }
 
+function isNamedReadonlyExcalidrawDeck(
+  parsed: URL,
+  anchorTitle: string | undefined,
+): boolean {
+  return (
+    isExcalidrawUrl(parsed.href) &&
+    /^\/readonly\/[^/]+(?:\/|$)/i.test(parsed.pathname) &&
+    Boolean(anchorTitle && SLIDES_ANCHOR_TITLE_PATTERN.test(anchorTitle))
+  );
+}
+
 /**
  * Returns true when a safe HTTPS URL looks like an interactive slide deck
  * rather than a repo, video, track topic, or static binary asset.
@@ -83,6 +94,8 @@ export function isSlidesDeckUrl(rawUrl: string, anchorTitle?: string): boolean {
   if (!safe) return false;
 
   const parsed = new URL(safe);
+
+  if (isNamedReadonlyExcalidrawDeck(parsed, anchorTitle)) return true;
 
   if (isExcludedSlidesTarget(parsed)) return false;
 
