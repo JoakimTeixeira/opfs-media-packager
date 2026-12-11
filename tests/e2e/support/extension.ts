@@ -92,8 +92,8 @@ async function launchExtensionContext(downloadsDir: string): Promise<{
 }
 
 export const test = base.extend<
-  object,
-  { sharedBrowser: Browser; extensionFixture: ExtensionFixture }
+  { extensionFixture: ExtensionFixture },
+  { sharedBrowser: Browser }
 >({
   sharedBrowser: [
     async ({ browserName: _browserName }, use) => {
@@ -129,7 +129,7 @@ export const test = base.extend<
         await rm(downloadsDir, { force: true, recursive: true });
       }
     },
-    { scope: "worker" },
+    { scope: "test" },
   ],
 });
 
