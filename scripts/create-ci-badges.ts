@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+import type { ExternalValue } from "../src/lib/security/external-values.ts";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";

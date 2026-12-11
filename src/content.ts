@@ -1,11 +1,11 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+import type { ExternalValue } from "./lib/security/external-values.ts";
 import {
   trackRootFolderName,
   normalizeTopicTitleKey,
   stripTrailingSiteSuffixes,
   type TrackOutline,
   type UsableTrackTopic as TrackOutlineTopic,
-} from "../lib/track/track-plan.ts";
+} from "./lib/track/track-plan.ts";
 import {
   activeStorageBlobUrl,
   countTopicCompanionDocuments,
@@ -17,14 +17,14 @@ import {
   type EmbeddedVideoLink,
   type QuizQuestionInput,
   type TopicCompanionDocuments,
-} from "../lib/materials/topic-assets.ts";
-import { scoreLinkedVideoUrl } from "../lib/materials/linked-video.ts";
-import { normalizeEmbedPlayerUrl } from "../lib/media/embed-player.ts";
-import { isDirectVideoUrl } from "../lib/media/stream-identity.ts";
+} from "./lib/materials/topic-assets.ts";
+import { scoreLinkedVideoUrl } from "./lib/materials/linked-video.ts";
+import { normalizeEmbedPlayerUrl } from "./lib/media/embed-player.ts";
+import { isDirectVideoUrl } from "./lib/media/stream-identity.ts";
 import {
   isStoryboardSubtitleUrl,
   isSubtitleResourceUrl,
-} from "../lib/subtitles/subtitle-tracks.ts";
+} from "./lib/subtitles/subtitle-tracks.ts";
 
 interface PendingTrackProbe {
   readonly ackTimer: ReturnType<typeof setTimeout>;

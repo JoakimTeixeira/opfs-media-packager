@@ -23,4 +23,4 @@ The scan can discover some topics at each stage. The minimized window is used on
 
 The page request path reserves slots at least 550 milliseconds apart. It uses the server's `Retry-After` delay within a bounded range of 1.5 to 15 seconds. HTTP 429 means the host received too many requests. HTTP 503 means the host is temporarily unavailable. A second consecutive rate-limit response stops this scan and keeps items already found. Download requests use a separate retry policy.
 
-Page adapters in `lib/` are selected from stable route and page structures. They do not depend on website names.
+Page adapters in `src/lib/` are selected from stable route and page structures. They do not depend on website names.

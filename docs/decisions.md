@@ -8,11 +8,11 @@ Each entry states the problem, the chosen approach, and the observable result. T
 
 **Problem:** Earlier code mixed Chrome APIs, page HTML reading, and download rules in the same files. A change to a quality list could fail only after the extension ran.
 
-**Decision:** Move many reusable rules into the TypeScript modules in [`lib/`](../lib/). Some modules also handle browser elements or network requests.
+**Decision:** Move many reusable rules into the TypeScript modules in [`src/lib/`](../src/lib/). Some modules also handle browser elements or network requests.
 
 **Result:** Type checks and Node.js tests can catch certain mistakes before the browser workflow runs. Page-supplied data still needs runtime validation.
 
-**Architecture technique:** Functional core and imperative shell is a useful direction for separating calculations from browser actions. The current `lib/` directory includes both kinds of code, so this separation is partial.
+**Architecture technique:** Functional core and imperative shell is a useful direction for separating calculations from browser actions. The current `src/lib/` directory includes both kinds of code, so this separation is partial.
 
 **Concrete example:** The page reads a requested parallel count and calls a shared rule to limit it. See the [reusable rule comparison](decision-examples/reusable-rules.md).
 
@@ -28,7 +28,7 @@ Each entry states the problem, the chosen approach, and the observable result. T
 
 **Alternatives and trade-off:** Visible tabs provide a full page environment but can interrupt the user. Page requests are quieter but may miss content created only after rendering. Hidden frames and a minimized window provide fallback paths and add coordination complexity.
 
-**Evidence and review trigger:** The track scanner in `src/` and the scan tests in [`tests/integration/`](../tests/integration/) cover pacing and repeated responses. Revisit the approach when a supported page requires a different execution environment or the host changes its request policy.
+**Evidence and review trigger:** The track scanner in `src/` and the scan tests in [`src/tests/integration/`](../src/tests/integration/) cover pacing and repeated responses. Revisit the approach when a supported page requires a different execution environment or the host changes its request policy.
 
 **Concrete example:** Two consecutive HTTP 429 responses stop the current scan. The [track scan sequence](decision-examples/track-scan-pacing.md) shows both requests and responses.
 
@@ -44,7 +44,7 @@ The download coordinator decides whether the track queue continues. The track sc
 
 **Architecture technique:** A discriminated union models valid topic outcomes. A central policy function maps a typed failure category to one queue action. This is a finite-state model, not a broad exception handler that decides several unrelated behaviours.
 
-**Trade-off and evidence:** Continuing after one refused request can attempt another topic before the queue stops. Stopping at the first refusal would make an isolated media failure block the entire track. The queue policy in [`lib/`](../lib/) defines these decisions. The rule tests in [`tests/`](../tests/) and browser flows in [`tests/e2e/`](../tests/e2e/) cover failure decisions, cancellation, resume, rate limiting, and repeated access denial.
+**Trade-off and evidence:** Continuing after one refused request can attempt another topic before the queue stops. Stopping at the first refusal would make an isolated media failure block the entire track. The queue policy in [`src/lib/`](../src/lib/) defines these decisions. The rule tests in [`src/tests/`](../src/tests/) and browser flows in [`src/tests/browser/`](../src/tests/browser/) cover failure decisions, cancellation, resume, rate limiting, and repeated access denial.
 
 | Input                                    | Decision                       | Reason                                                                              |
 | ---------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------- |
@@ -89,7 +89,7 @@ The second example is illustrative and omits failure classification. See the [qu
 
 **Alternatives and limits:** Keeping the full video in memory increases memory pressure. A native helper requires installation outside Chrome. The chosen browser storage still depends on available disk space and browser storage rules. When that storage is unavailable, the code has a memory-backed fallback that may be unsuitable for large videos. Review the decision if browser storage or supported file sizes change.
 
-**Evidence:** The download coordinator in `src/`, checkpoint rules in [`lib/`](../lib/), and checkpoint and resume tests in [`tests/`](../tests/).
+**Evidence:** The download coordinator in `src/`, checkpoint rules in [`src/lib/`](../src/lib/), and checkpoint and resume tests in [`src/tests/`](../src/tests/).
 
 **Concrete example:** A resumed download validates saved parts before deciding what to fetch. See the [checkpoint flow](decision-examples/large-downloads-and-checkpoints.md).
 
@@ -103,7 +103,7 @@ The second example is illustrative and omits failure classification. See the [qu
 
 **Architecture technique:** Explicit application state. Track-plan preferences and queue progress are persisted independently from transient user interface controls. A page refresh can rebuild the view from the saved state.
 
-**Trade-off and evidence:** Chrome session storage is available to extension contexts for the browser session. It is not a permanent backup across all browser restarts or storage clearing. The browser tests in [`tests/e2e/`](../tests/e2e/) cover updated preferences and track resume. Revisit persistence requirements if users need recovery after a full browser restart.
+**Trade-off and evidence:** Chrome session storage is available to extension contexts for the browser session. It is not a permanent backup across all browser restarts or storage clearing. The browser tests in [`src/tests/browser/`](../src/tests/browser/) cover updated preferences and track resume. Revisit persistence requirements if users need recovery after a full browser restart.
 
 **Concrete example:** Retrying a track reads the saved output format. See the [preference comparison](decision-examples/track-download-preferences.md).
 
@@ -111,7 +111,7 @@ The second example is illustrative and omits failure classification. See the [qu
 
 **Problem:** Website names in code make the extension depend on a specific provider.
 
-**Decision:** Match stable route and page structures through the page adapters in [`lib/`](../lib/). Keep provider names out of source, tests, and documentation.
+**Decision:** Match stable route and page structures through the page adapters in [`src/lib/`](../src/lib/). Keep provider names out of source, tests, and documentation.
 
 **Result:** Track detection works across equivalent page structures while the code stays independent of provider branding.
 
@@ -119,12 +119,12 @@ The second example is illustrative and omits failure classification. See the [qu
 
 **Alternative and limitation:** A fixed list of site hostnames is simple to recognize but does not cover custom domains. Route matching supports those domains, yet a matching route alone does not prove that the page has a supported track structure. Review page parsing and tests when a supported site changes its layout.
 
-**Evidence:** Page adapters in [`lib/`](../lib/) and detection tests in [`tests/`](../tests/) and [`tests/integration/`](../tests/integration/).
+**Evidence:** Page adapters in [`src/lib/`](../src/lib/) and detection tests in [`src/tests/`](../src/tests/) and [`src/tests/integration/`](../src/tests/integration/).
 
 **Example: select a reader from the page route.** This example runs from the project root with Node.js and uses fictional URLs. A supported route selects the same reader on different hosts. An unrelated route returns `null`.
 
 ```ts
-import { trackAdapterId } from "./lib/track/track-adapters.ts";
+import { trackAdapterId } from "./src/lib/track/track-adapters.ts";
 
 trackAdapterId("https://media.example/c/topic/sections/1/lessons/2");
 // "sidebar-track"
@@ -148,7 +148,7 @@ Route selection only chooses the reader. The page still needs compatible content
 
 **Alternative and limitation:** Asking the user to export browser credentials would add sensitive handling and setup. The extension relies on the user's browser session. A host can still reject a request because of its own access policy, expired signed URLs, cookies or headers.
 
-**Evidence:** Media authorization and request rules in [`lib/`](../lib/) and their tests in [`tests/`](../tests/). Revisit the design when Chrome changes request rules or a supported host changes its authorization mechanism.
+**Evidence:** Media authorization and request rules in [`src/lib/`](../src/lib/) and their tests in [`src/tests/`](../src/tests/). Revisit the design when Chrome changes request rules or a supported host changes its authorization mechanism.
 
 **Concrete example:** An untrusted media URL is checked before the extension requests it. See the [media access flow](decision-examples/media-access-and-credentials.md).
 

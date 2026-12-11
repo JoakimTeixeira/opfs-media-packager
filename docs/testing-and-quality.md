@@ -8,7 +8,7 @@ New or changed test names should start with `should` and describe one observable
 
 | Layer       | Command                    | What it proves                                                                                                                  |
 | ----------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Unit        | `npm run test:unit`        | Checks individual `lib/` and `src/` behaviours. Some tests supply mock browser objects or request functions.                    |
+| Unit        | `npm run test:unit`        | Checks individual `src/lib/` and `src/` behaviours. Some tests supply mock browser objects or request functions.                |
 | Integration | `npm run test:integration` | Several modules work together with a local server and mocked Chrome APIs.                                                       |
 | Contract    | `npm run test:contract`    | Built files, manifest entries, HTML pages, documentation limits, security expectations, and Copilot hook behavior remain valid. |
 | Browser     | `npm run test:e2e`         | A real Chromium extension flow works with Playwright.                                                                           |
@@ -16,11 +16,11 @@ New or changed test names should start with `should` and describe one observable
 
 The test pyramid keeps most tests fast at the unit layer. Integration and browser tests cover the connections that unit tests cannot observe. Mutation testing checks whether the tests would catch common implementation mistakes.
 
-Colocate unit tests with the modules that own their behavior. The root `lib/` folder holds reusable extension code, including rules shared by browser entry points. The `src/` folder holds those entry points, their pages, and their supporting modules. A large entry point such as `src/background.ts` can be exercised through its messages in integration tests.
+Group unit tests by their production owner in `src/tests/unit/extension/` or `src/tests/unit/lib/`. The `src/lib/` folder holds reusable extension code, including rules shared by browser entry points. The `src/` folder holds those entry points, their pages, and their supporting modules. A large entry point such as `src/background.ts` can be exercised through its messages in integration tests.
 
-The root `tests/` folder holds checks that cross module or artifact boundaries. Vitest runs integration, contract, and architecture tests. Playwright runs the browser tests in `tests/e2e/` and writes ignored traces and other artifacts into `test-results/`. The extension build bundles production imports from `src/` and `lib/`.
+The `src/tests/` folder holds all test sources. Its top-level folders describe the scope of each check. Vitest runs integration, contract, and architecture tests. Playwright runs the browser tests in `src/tests/browser/` and writes ignored traces and other artifacts into `reports/playwright/`. The extension build bundles production imports from `src/` and `src/lib/`.
 
-Feature-specific `__fixtures__/` folders hold prepared test inputs. Feature-specific `__mocks__/` folders hold simulated dependencies, such as the track scan's mocked Chrome APIs. Shared browser lifecycle helpers live in `tests/e2e/support/`. These helpers use explicit imports; folder names do not enable automatic mocking in this project.
+Feature-specific `__fixtures__/` folders hold prepared test inputs. Feature-specific `__mocks__/` folders hold simulated dependencies, such as the track scan's mocked Chrome APIs. Shared browser lifecycle helpers live in `src/tests/browser/support/`. These helpers use explicit imports; folder names do not enable automatic mocking in this project.
 
 Each source module owns its matching unit test file. Source-page tests replace browser dependencies with test doubles, and wider integration, contract, and browser tests exercise the connections between modules. Track scans exercise `background.ts`, `content.ts`, and `page-track-probe.ts`, while browser download and track flows exercise `app.ts`, `popup.ts`, and `track.ts`.
 
@@ -47,7 +47,7 @@ Each source module owns its matching unit test file. Source-page tests replace b
 | `npm run lint`               | Run ESLint and HTMLHint. Any warning fails the command.                                                                     |
 | `npm run typecheck`          | Run strict TypeScript checks.                                                                                               |
 | `npm test`                   | Run all unit, integration, contract, and architecture tests with Vitest.                                                    |
-| `npm run coverage:check`     | Require 100% line coverage, at least 96% branch coverage, and at least 97% function coverage for `lib/`.                    |
+| `npm run coverage:check`     | Require 100% line coverage, at least 96% branch coverage, and at least 97% function coverage for `src/lib/`.                |
 | `npm run test:e2e`           | Run the real Chromium extension workflow. Run `npm run setup:e2e` once when Playwright's browser is missing.                |
 | `npm run test:mutation`      | Run Stryker against the modules listed in `stryker.config.mjs`. The configured score threshold is 100%.                     |
 | `npm run check:quality`      | Reject duplicated production code and unused code.                                                                          |
@@ -94,15 +94,15 @@ The lint configuration also enforces the Object Calisthenics profile used by thi
 
 | Review question                                                                | Evidence                                                                                                                           |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Does a browser page accept untrusted data safely?                              | Security and message tests in `tests/`, the contract suite, and [security controls](../SECURITY.md).                               |
-| Does an HLS download preserve segment order and recover after an interruption? | Segment and checkpoint tests in `tests/`, local integration tests, and browser download flows.                                     |
+| Does a browser page accept untrusted data safely?                              | Security and message tests in `src/tests/`, the contract suite, and [security controls](../SECURITY.md).                           |
+| Does an HLS download preserve segment order and recover after an interruption? | Segment and checkpoint tests in `src/tests/`, local integration tests, and browser download flows.                                 |
 | Does a track scan respect host request limits?                                 | Track-probe integration tests cover one request in flight, `Retry-After`, and the repeated-429 circuit breaker.                    |
 | Can an implementation change evade the tests?                                  | The Stryker report shows which generated changes were killed, survived, lacked coverage, or timed out within the configured scope. |
 | Can a packaging or documentation change break the extension?                   | The contract suite checks the manifest, built files, HTML, security requirements, anonymization, and documentation size.           |
 
 For a review, start with `npm run verify`. Run `npm run test:mutation` when core rules, security boundaries, queue transitions, or retry behaviour change. Keep the command output or continuous-integration record with the release evidence.
 
-Coverage thresholds apply to production modules in `lib/`, excluding colocated test files. Mutation testing covers the modules explicitly listed in [stryker.config.mjs](../stryker.config.mjs). Run `npm run test:mutation -- --mutate lib/materials/topic-pdf-recovery.ts` for focused feedback on PDF recovery. Continuous integration runs coverage and browser checks. Run the mutation gate separately and record its scope, killed mutants, survivors, and timeouts with review evidence.
+Coverage thresholds apply to production modules in `src/lib/`. Mutation testing covers the modules explicitly listed in [stryker.config.mjs](../stryker.config.mjs). Run `npm run test:mutation -- --mutate src/lib/materials/topic-pdf-recovery.ts` for focused feedback on PDF recovery. Continuous integration runs coverage and browser checks. Run the mutation gate separately and record its scope, killed mutants, survivors, and timeouts with review evidence.
 
 ## Reading behind the guide
 

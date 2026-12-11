@@ -15,13 +15,7 @@
     "noUnusedParameters": true,
     "skipLibCheck": true
   },
-  "include": [
-    "*.ts",
-    "lib/**/*.ts",
-    "scripts/**/*.ts",
-    "tests/**/*.ts",
-    "src/**/*.ts"
-  ],
+  "include": ["*.ts", "scripts/**/*.ts", "src/**/*.ts"],
   "exclude": [
     "dist",
     "node_modules",

@@ -4,16 +4,16 @@ This guide helps a contributor locate the code and verify changes to OPFS Media 
 
 ## Find the owning code
 
-The browser entry points are in [`src/`](../src/). The [architecture map](project-map.md) identifies each entry point and its responsibility. Reusable rules and their unit tests are grouped by feature in [`lib/`](../lib/). Cross-module checks are in [`tests/`](../tests/), grouped into integration tests, browser flows, contracts, and architecture checks.
+The browser entry points are in [`src/`](../src/). The [architecture map](project-map.md) identifies each entry point and its responsibility. Reusable rules live in [`src/lib/`](../src/lib/). Tests live in [`src/tests/`](../src/tests/), grouped into unit, integration, browser, contract, and architecture checks.
 
-| Change                          | Where to start                                                           | Evidence to find or add                                             |
-| ------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| Track page detection            | Page adapters in `lib/` and the page-observation entry points in `src/`. | Adapter rules and track-scan integration tests.                     |
-| Topic request pacing            | Track scanning entry points in `src/`.                                   | Integration tests for request spacing, retries, and host limits.    |
-| Download queue and cancellation | Downloader entry point in `src/` and queue rules in `lib/`.              | Browser tests for cancellation, resume, and access failures.        |
-| File names and destination      | Filename and download-folder rules in `lib/`.                            | Tests for valid names, matching subtitles, and destination folders. |
-| Stored video parts and resume   | Download coordination in `src/` and checkpoint rules in `lib/`.          | Checkpoint validation and browser download recovery tests.          |
-| Subtitle language and filtering | Subtitle rules in `lib/`.                                                | Tests for language recognition and usable subtitle tracks.          |
+| Change                          | Where to start                                                               | Evidence to find or add                                             |
+| ------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Track page detection            | Page adapters in `src/lib/` and the page-observation entry points in `src/`. | Adapter rules and track-scan integration tests.                     |
+| Topic request pacing            | Track scanning entry points in `src/`.                                       | Integration tests for request spacing, retries, and host limits.    |
+| Download queue and cancellation | Downloader entry point in `src/` and queue rules in `src/lib/`.              | Browser tests for cancellation, resume, and access failures.        |
+| File names and destination      | Filename and download-folder rules in `src/lib/`.                            | Tests for valid names, matching subtitles, and destination folders. |
+| Stored video parts and resume   | Download coordination in `src/` and checkpoint rules in `src/lib/`.          | Checkpoint validation and browser download recovery tests.          |
+| Subtitle language and filtering | Subtitle rules in `src/lib/`.                                                | Tests for language recognition and usable subtitle tracks.          |
 
 Search for the named responsibility or behaviour within these folders. Run the relevant tests before and after changing it, then run the release checks below.
 
