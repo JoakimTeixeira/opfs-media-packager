@@ -3,9 +3,9 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   forbidOnly: true,
   fullyParallel: true,
-  outputDir: "test-results",
+  outputDir: "reports/playwright",
   reporter: "list",
-  testDir: "tests/e2e",
+  testDir: "src/tests/browser",
   timeout: 45000,
   use: { trace: "retain-on-failure" },
   workers: 6,

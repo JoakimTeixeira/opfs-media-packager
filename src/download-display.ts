@@ -1,4 +1,4 @@
-import type { ThrownValue } from "../lib/security/external-values.ts";
+import type { ThrownValue } from "./lib/security/external-values.ts";
 
 export function errorMessageOf(error: ThrownValue): string {
   if (error instanceof Error) return error.message;

@@ -1,13 +1,13 @@
-import type { TrackDownloadMode } from "../lib/downloads/download-preferences.ts";
+import type { TrackDownloadMode } from "./lib/downloads/download-preferences.ts";
 import {
   isTopicDownloadableForMode,
   type TopicCompanionDocuments,
-} from "../lib/materials/topic-assets.ts";
-import type { VideoQualityOption } from "../lib/media/hls-master.ts";
+} from "./lib/materials/topic-assets.ts";
+import type { VideoQualityOption } from "./lib/media/hls-master.ts";
 import {
   uniqueKnownSubtitleTracks,
   type KnownSubtitleTrack,
-} from "../lib/subtitles/subtitle-tracks.ts";
+} from "./lib/subtitles/subtitle-tracks.ts";
 
 export interface DiscoveredTopic {
   readonly topicIndex: number;

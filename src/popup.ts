@@ -1,10 +1,10 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
-import type { TrackOutline } from "../lib/track/track-plan.ts";
+import type { ExternalValue } from "./lib/security/external-values.ts";
+import type { TrackOutline } from "./lib/track/track-plan.ts";
 import {
   countTopicCompanionDocuments,
   summarizeTopicCompanionDocuments,
   type TopicCompanionDocuments,
-} from "../lib/materials/topic-assets.ts";
+} from "./lib/materials/topic-assets.ts";
 import {
   DEFAULT_OUTPUT_FORMAT,
   DEFAULT_TRACK_DOWNLOAD_MODE,
@@ -16,16 +16,16 @@ import {
   segmentConcurrencyOrDefault,
   trackDownloadModeOrDefault,
   type TrackDownloadMode,
-} from "../lib/downloads/download-preferences.ts";
-import { DEFAULT_SEGMENT_CONCURRENCY } from "../lib/downloads/segments.ts";
-import type { VideoQualityOption } from "../lib/media/hls-master.ts";
-import { icon } from "../lib/shared/icons.ts";
-import { mergeDetectedStreams } from "../lib/media/stream-collection.ts";
+} from "./lib/downloads/download-preferences.ts";
+import { DEFAULT_SEGMENT_CONCURRENCY } from "./lib/downloads/segments.ts";
+import type { VideoQualityOption } from "./lib/media/hls-master.ts";
+import { icon } from "./lib/shared/icons.ts";
+import { mergeDetectedStreams } from "./lib/media/stream-collection.ts";
 import {
   uniqueKnownSubtitleTracks,
   type KnownSubtitleTrack,
   type SubtitleTrackCandidate,
-} from "../lib/subtitles/subtitle-tracks.ts";
+} from "./lib/subtitles/subtitle-tracks.ts";
 
 interface DetectedStream {
   readonly key: string;

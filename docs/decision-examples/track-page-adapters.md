@@ -11,7 +11,7 @@ const supported = new URL(pageUrl).hostname === "media.example";
 Better example. Run the following TypeScript from the project root with the documented Node.js version. Both fictional URLs select the same track reader.
 
 ```ts
-import { trackAdapterId } from "./lib/track/track-adapters.ts";
+import { trackAdapterId } from "./src/lib/track/track-adapters.ts";
 
 trackAdapterId("https://media.example/c/topic/sections/1/lessons/2");
 // "sidebar-track"
