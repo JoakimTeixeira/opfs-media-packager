@@ -22,7 +22,7 @@ test("should show subtitle languages and filter selected Topics on the Track pag
           {
             id: "2",
             url: "https://training.example/courses/a?conteudo=2",
-            fileTitle: "1.2 Messaging",
+            fileTitle: "2.2 Messaging",
             folderPath: ["Sample Section"],
           },
           {
@@ -63,7 +63,7 @@ test("should show subtitle languages and filter selected Topics on the Track pag
           },
           {
             topicIndex: 1,
-            title: "1.2 Messaging",
+            title: "2.2 Messaging",
             folderPath: ["Sample Section"],
             url: "https://media.example.net/2/playlist.m3u8",
             qualityOptions: [
@@ -76,6 +76,19 @@ test("should show subtitle languages and filter selected Topics on the Track pag
                 label: "en.vtt",
               },
             ],
+            documents: {
+              markdown: "",
+              images: [],
+              pdfs: [],
+              diagrams: [],
+              slides: [
+                {
+                  kind: "slides",
+                  url: "https://link.excalidraw.com/readonly/demo-board",
+                  title: "Class slides",
+                },
+              ],
+            },
           },
           {
             topicIndex: 2,
@@ -151,6 +164,13 @@ test("should show subtitle languages and filter selected Topics on the Track pag
         .locator("#topics li:not(.topic-resource-guide)")
         .nth(1)
         .locator(".topic-resource[aria-label='Subtitles: 1 (English)']"),
+    ).toBeVisible();
+
+    await expect(
+      page
+        .locator("#topics li:not(.topic-resource-guide)")
+        .nth(1)
+        .locator(".topic-resource[aria-label='Slide decks: 1']"),
     ).toBeVisible();
 
     await expect(page.locator("#selection-count")).toHaveText(
