@@ -123,9 +123,19 @@ test("should download a topic with a primary HLS video, subtitle, and linked dir
         `chrome-extension://${extensionId}/src/track.html?scan=${scanId}`,
       );
 
-      await expect(trackPage.locator(".topic-meta").first()).toContainText(
-        "2 videos · Portuguese · MD · 1 image",
-      );
+      await expect(
+        trackPage.locator(".topic-resource[aria-label='Videos: 2']").first(),
+      ).toBeVisible();
+
+      await expect(
+        trackPage
+          .locator(".topic-resource[aria-label='Subtitles: 1 (Portuguese)']")
+          .first(),
+      ).toBeVisible();
+
+      await expect(
+        trackPage.locator(".topic-resource[aria-label='Images: 1']").first(),
+      ).toBeVisible();
 
       const queuePagePromise = context.waitForEvent("page");
 

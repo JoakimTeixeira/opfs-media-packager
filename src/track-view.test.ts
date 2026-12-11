@@ -4,7 +4,7 @@ import {
   emptySelectionLabel,
   hasTopicVideo,
   isTopicSelectable,
-  topicMetaText,
+  topicResourceCounts,
   trackRenderSignature,
   scanStatusCopy,
   selectedIndicesForScan,
@@ -59,7 +59,7 @@ test("should select eligible topics while respecting unchecked topics", () => {
   expect(deselected.has(0)).toBe(false);
 });
 
-test("should describe selection and available media", () => {
+test("should describe selection and count available topic resources", () => {
   expect(downloadButtonLabel(0, 0, "documents")).toBe("Download documents");
   expect(downloadButtonLabel(0, 2, "all")).toBe("Select at least one topic");
   expect(downloadButtonLabel(1, 2, "videos")).toBe("Download 1 selected topic");
@@ -71,7 +71,99 @@ test("should describe selection and available media", () => {
     "No companion documents detected yet",
   );
 
-  expect(topicMetaText(video, "all")).toContain("English");
+  expect(topicResourceCounts(video)).toMatchObject([
+    { kind: "video", count: 1 },
+    { kind: "quality", count: 0 },
+    { kind: "subtitle", count: 1 },
+    { kind: "markdown", count: 0 },
+    { kind: "pdf", count: 0 },
+    { kind: "image", count: 0 },
+    { kind: "file", count: 0 },
+    { kind: "diagram", count: 0 },
+    { kind: "slides", count: 0 },
+  ]);
+});
+
+test("should count companion resources by downloadable file type", () => {
+  const topic: DiscoveredTopic = {
+    ...video,
+    extraVideos: [
+      {
+        title: "Alternate stream",
+        url: "https://media.example/alternate.m3u8",
+      },
+    ],
+    qualityOptions: [
+      { label: "720p", url: "https://media.example/720.m3u8" },
+      { label: "1080p", url: "https://media.example/1080.m3u8" },
+    ],
+    subtitles: [
+      ...(video.subtitles ?? []),
+      {
+        url: "https://media.example/fr.vtt",
+        language: "French",
+        label: "French",
+      },
+    ],
+    documents: {
+      markdown: "# Notes",
+      extraNotes: [{ title: "Reference", markdown: "Notes" }],
+      pdfs: [
+        {
+          kind: "pdf",
+          url: "https://assets.example/guide.pdf",
+          filename: "guide.pdf",
+        },
+      ],
+      images: [
+        {
+          kind: "image",
+          url: "https://assets.example/diagram.png",
+          filename: "diagram.png",
+        },
+      ],
+      files: [
+        {
+          kind: "md",
+          url: "https://assets.example/reference.md",
+          filename: "reference.md",
+        },
+        {
+          kind: "pdf",
+          url: "https://assets.example/appendix.pdf",
+          filename: "appendix.pdf",
+        },
+        {
+          kind: "image",
+          url: "https://assets.example/photo.png",
+          filename: "photo.png",
+        },
+        {
+          kind: "docx",
+          url: "https://assets.example/brief.docx",
+          filename: "brief.docx",
+        },
+      ],
+      diagrams: [
+        { kind: "diagram", url: "https://assets.example/flow", title: "Flow" },
+      ],
+      slides: [
+        { kind: "slides", url: "https://assets.example/deck", title: "Deck" },
+      ],
+    },
+  };
+
+  expect(topicResourceCounts(topic)).toMatchObject([
+    { kind: "video", count: 2 },
+    { kind: "quality", count: 2 },
+    { kind: "subtitle", count: 2 },
+    { kind: "markdown", count: 3 },
+    { kind: "pdf", count: 2 },
+    { kind: "image", count: 2 },
+    { kind: "file", count: 1 },
+    { kind: "diagram", count: 1 },
+    { kind: "slides", count: 1 },
+  ]);
 });
 
 test("should describe scanning and rate limiting and update render signatures", () => {

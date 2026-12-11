@@ -1,7 +1,6 @@
 import type { TrackDownloadMode } from "../lib/downloads/download-preferences.ts";
 import {
   isTopicDownloadableForMode,
-  summarizeTopicCompanionDocuments,
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
 import type { VideoQualityOption } from "../lib/media/hls-master.ts";
@@ -28,6 +27,69 @@ export interface TrackScan {
   readonly status: "scanning" | "ready";
   readonly rateLimited?: boolean;
   readonly discovered: readonly DiscoveredTopic[];
+}
+
+export type TopicResourceKind =
+  | "video"
+  | "quality"
+  | "subtitle"
+  | "markdown"
+  | "pdf"
+  | "image"
+  | "file"
+  | "diagram"
+  | "slides";
+
+interface TopicResourceCount {
+  readonly kind: TopicResourceKind;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly count: number;
+}
+
+export const TOPIC_RESOURCE_COLUMNS: readonly Omit<
+  TopicResourceCount,
+  "count"
+>[] = Object.freeze([
+  { kind: "video", label: "Videos", shortLabel: "Video" },
+  { kind: "quality", label: "Quality options", shortLabel: "Quality" },
+  { kind: "subtitle", label: "Subtitles", shortLabel: "Subtitles" },
+  { kind: "markdown", label: "Markdown files", shortLabel: "Markdown" },
+  { kind: "pdf", label: "PDF files", shortLabel: "PDF" },
+  { kind: "image", label: "Images", shortLabel: "Images" },
+  { kind: "file", label: "Other files", shortLabel: "Files" },
+  { kind: "diagram", label: "Diagrams", shortLabel: "Diagrams" },
+  { kind: "slides", label: "Slide decks", shortLabel: "Slides" },
+]);
+
+export function topicResourceCounts(
+  topic: DiscoveredTopic,
+): readonly TopicResourceCount[] {
+  const files = topic.documents?.files ?? [];
+  const markdownFiles = files.filter((file) => file.kind === "md").length;
+  const pdfFiles = files.filter((file) => file.kind === "pdf").length;
+  const imageFiles = files.filter((file) => file.kind === "image").length;
+  const otherFiles = files.length - markdownFiles - pdfFiles - imageFiles;
+
+  const counts: Readonly<Record<TopicResourceKind, number>> = {
+    video: hasTopicVideo(topic) ? 1 + (topic.extraVideos?.length ?? 0) : 0,
+    quality: topic.qualityOptions.length,
+    subtitle: topic.subtitles?.length ?? 0,
+    markdown:
+      (topic.documents?.markdown ? 1 : 0) +
+      (topic.documents?.extraNotes?.length ?? 0) +
+      markdownFiles,
+    pdf: (topic.documents?.pdfs.length ?? 0) + pdfFiles,
+    image: (topic.documents?.images.length ?? 0) + imageFiles,
+    file: otherFiles,
+    diagram: topic.documents?.diagrams.length ?? 0,
+    slides: topic.documents?.slides.length ?? 0,
+  };
+
+  return TOPIC_RESOURCE_COLUMNS.map((column) => ({
+    ...column,
+    count: counts[column.kind],
+  }));
 }
 
 export function hasTopicVideo(topic: DiscoveredTopic): boolean {
@@ -86,7 +148,7 @@ export function trackRenderSignature(
       topic.qualityOptions.length,
       topic.extraVideos?.length ?? 0,
       topic.subtitles?.[0]?.language || "",
-      summarizeTopicCompanionDocuments(topic.documents),
+      topicResourceCounts(topic).map((resource) => resource.count),
     ]),
   ]);
 }
@@ -132,49 +194,6 @@ export function emptySelectionLabel(mode: TrackDownloadMode): string {
   if (mode === "videos") return "No videos detected yet";
 
   return "No downloadable topics detected yet";
-}
-
-function videoSummaryText(
-  qualityCount: number,
-  extraVideoCount: number,
-): string {
-  if (extraVideoCount > 0) return `${1 + extraVideoCount} videos`;
-
-  if (qualityCount > 0) {
-    return `${qualityCount} ${pluralize(qualityCount, "quality option")}`;
-  }
-
-  return "Video stream";
-}
-
-export function topicMetaText(
-  topic: DiscoveredTopic,
-  mode: TrackDownloadMode,
-): string {
-  const qualityCount = topic.qualityOptions.length;
-  const hasVideo = hasTopicVideo(topic);
-  const documentBadges = summarizeTopicCompanionDocuments(topic.documents);
-  const parts: string[] = [];
-
-  if (hasVideo) {
-    parts.push(videoSummaryText(qualityCount, topic.extraVideos?.length ?? 0));
-  }
-
-  if (mode !== "documents" && topic.subtitles?.[0]?.language) {
-    parts.push(topic.subtitles[0].language);
-  }
-
-  if (!hasVideo && mode !== "documents") {
-    parts.push(documentBadges.length > 0 ? "Documents only" : "Subtitle only");
-  }
-
-  parts.push(...documentBadges);
-
-  if (mode === "documents" && !documentBadges.length) {
-    parts.push("No documents");
-  }
-
-  return parts.join(" · ");
 }
 
 function readyStatusLabels(
