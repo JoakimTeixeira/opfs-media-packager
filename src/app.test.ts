@@ -8,7 +8,7 @@ test("should restore the saved downloads subfolder on the download page", async 
   loadPage("index.html");
 
   vi.stubGlobal("chrome", {
-    runtime: { getManifest: () => ({ version: "2.49.0" }) },
+    runtime: { getManifest: () => ({ version: "3.0.0" }) },
     storage: {
       local: {
         get: vi.fn(async (defaults: object) => ({

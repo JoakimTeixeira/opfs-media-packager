@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/chrome-manifest",
   "manifest_version": 3,
-  "name": "OPFS Media Packager v2.49",
-  "version": "2.49.0",
+  "name": "OPFS Media Packager v3.0",
+  "version": "3.0.0",
   "description": "Saves unencrypted HLS streams to a configured Chrome Downloads subfolder.",
   "permissions": [
     "storage",
@@ -19,7 +19,7 @@
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
   "action": {
-    "default_title": "OPFS Media Packager v2.49",
+    "default_title": "OPFS Media Packager v3.0",
     "default_popup": "src/popup.html"
   },
   "background": {
