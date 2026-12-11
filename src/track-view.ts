@@ -4,7 +4,10 @@ import {
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
 import type { VideoQualityOption } from "../lib/media/hls-master.ts";
-import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
+import {
+  uniqueKnownSubtitleTracks,
+  type KnownSubtitleTrack,
+} from "../lib/subtitles/subtitle-tracks.ts";
 
 export interface DiscoveredTopic {
   readonly topicIndex: number;
@@ -74,7 +77,7 @@ export function topicResourceCounts(
   const counts: Readonly<Record<TopicResourceKind, number>> = {
     video: hasTopicVideo(topic) ? 1 + (topic.extraVideos?.length ?? 0) : 0,
     quality: topic.qualityOptions.length,
-    subtitle: topic.subtitles?.length ?? 0,
+    subtitle: uniqueTopicSubtitleLanguages(topic).length,
     markdown:
       (topic.documents?.markdown ? 1 : 0) +
       (topic.documents?.extraNotes?.length ?? 0) +
@@ -90,6 +93,14 @@ export function topicResourceCounts(
     ...column,
     count: counts[column.kind],
   }));
+}
+
+export function uniqueTopicSubtitleLanguages(
+  topic: DiscoveredTopic,
+): readonly string[] {
+  return uniqueKnownSubtitleTracks(topic.subtitles).map(
+    (subtitle) => subtitle.language,
+  );
 }
 
 export function hasTopicVideo(topic: DiscoveredTopic): boolean {
@@ -147,7 +158,7 @@ export function trackRenderSignature(
       topic.folderPath,
       topic.qualityOptions.length,
       topic.extraVideos?.length ?? 0,
-      topic.subtitles?.[0]?.language || "",
+      uniqueTopicSubtitleLanguages(topic),
       topicResourceCounts(topic).map((resource) => resource.count),
     ]),
   ]);

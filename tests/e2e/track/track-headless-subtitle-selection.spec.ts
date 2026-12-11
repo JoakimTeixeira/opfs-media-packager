@@ -49,6 +49,16 @@ test("should show subtitle languages and filter selected Topics on the Track pag
                 language: "Portuguese",
                 label: "pt.vtt",
               },
+              {
+                url: "https://media.example.net/1/pt-copy.vtt",
+                language: " portuguese ",
+                label: "pt-copy.vtt",
+              },
+              {
+                url: "https://media.example.net/1/en.vtt",
+                language: "English",
+                label: "en.vtt",
+              },
             ],
           },
           {
@@ -106,7 +116,9 @@ test("should show subtitle languages and filter selected Topics on the Track pag
       page
         .locator("#topics li:not(.topic-resource-guide)")
         .nth(0)
-        .locator(".topic-resource[aria-label='Subtitles: 1 (Portuguese)']"),
+        .locator(
+          ".topic-resource[aria-label='Subtitles: 2 (Portuguese, English)']",
+        ),
     ).toBeVisible();
 
     await expect(page.locator(".topic-resource-legend")).toContainText("Vid.");

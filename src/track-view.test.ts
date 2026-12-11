@@ -6,6 +6,7 @@ import {
   isTopicSelectable,
   topicResourceCounts,
   trackRenderSignature,
+  uniqueTopicSubtitleLanguages,
   scanStatusCopy,
   selectedIndicesForScan,
   setTopicSelected,
@@ -82,6 +83,52 @@ test("should describe selection and count available topic resources", () => {
     { kind: "diagram", count: 0 },
     { kind: "slides", count: 0 },
   ]);
+});
+
+test("should count each subtitle language once per Topic", () => {
+  const topic: DiscoveredTopic = {
+    ...video,
+    subtitles: [
+      {
+        url: "https://media.example/first-portuguese.vtt",
+        language: "Portuguese",
+        label: "Portuguese",
+      },
+      {
+        url: "https://media.example/duplicate-portuguese.vtt",
+        language: " portuguese ",
+        label: "Portuguese",
+      },
+      {
+        url: "https://media.example/english.vtt",
+        language: "English",
+        label: "English",
+      },
+    ],
+  };
+
+  expect(
+    topicResourceCounts(topic).find((resource) => resource.kind === "subtitle")
+      ?.count,
+  ).toBe(2);
+
+  expect(uniqueTopicSubtitleLanguages(topic)).toEqual([
+    "Portuguese",
+    "English",
+  ]);
+
+  const updatedTopic: DiscoveredTopic = {
+    ...topic,
+    subtitles: topic.subtitles?.map((subtitle) =>
+      subtitle.language === "English"
+        ? { ...subtitle, language: "French" }
+        : subtitle,
+    ),
+  };
+
+  expect(trackRenderSignature("all", [updatedTopic])).not.toBe(
+    trackRenderSignature("all", [topic]),
+  );
 });
 
 test("should count companion resources by downloadable file type", () => {
