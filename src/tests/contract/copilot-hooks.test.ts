@@ -4,7 +4,7 @@ import nodeFs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const hookScript = path.resolve("scripts/copilot-hooks.mjs");
+const hookScript = path.resolve("scripts/copilot-hooks.ts");
 const fixturePath = path.resolve("src/tests/contract/copilot-hook-fixture.md");
 
 function runHook(event: ExternalValue): Record<string, ExternalValue> {

@@ -2,15 +2,6 @@ import stylistic from "@stylistic/eslint-plugin";
 import prettierConfig from "eslint-config-prettier";
 import sonarjs from "eslint-plugin-sonarjs";
 import tseslint from "typescript-eslint";
-import { builtinRules } from "eslint/use-at-your-own-risk";
-
-const eslintRecommendedRules = Object.freeze(
-  Object.fromEntries(
-    [...builtinRules.entries()]
-      .filter(([, rule]) => rule.meta?.docs?.recommended === true)
-      .map(([name]) => [name, "error"]),
-  ),
-);
 
 const paddingLineRules = Object.freeze([
   { blankLine: "always", prev: "import", next: "*" },
@@ -144,23 +135,6 @@ export default [
       ".github/skills/**",
     ],
   },
-  {
-    files: ["**/*.{js,mjs}"],
-    plugins: { "@stylistic": stylistic, sonarjs },
-    languageOptions: {
-      ecmaVersion: 2022,
-      sourceType: "module",
-    },
-    rules: {
-      ...eslintRecommendedRules,
-      ...sharedBestPracticeRules,
-      "no-shadow": "error",
-      "no-unused-vars": [
-        "error",
-        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
-      ],
-    },
-  },
   ...tseslint.configs.recommended.map((config) => ({
     ...config,
     files: ["**/*.ts"],
@@ -211,7 +185,7 @@ export default [
   prettierConfig,
   // Re-enable multi-line braces after prettierConfig for unambiguous wrapped blocks
   {
-    files: ["**/*.{ts,js,mjs}"],
+    files: ["**/*.ts"],
     rules: {
       curly: ["error", "multi-line"],
     },
