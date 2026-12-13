@@ -40,6 +40,8 @@ flowchart TD
   Downloads -->|"Writes finished file"| Folder
 ```
 
+_Figure: The diagram places the extension inside Chrome and shows how page details, scan requests, media files, temporary storage, and saved downloads move between the person, extension, browser, and media host._
+
 Chrome manages private extension storage on the computer, while the Downloads folder is where the operating system makes finished files visible. The extension stores temporary video parts there so it does not have to keep the entire download in memory. If private storage is unavailable, it can use temporary browser memory, although memory is less suitable for large videos.
 
 ## How the code divides work
@@ -74,6 +76,8 @@ flowchart TD
   Saved -->|"Yes"| Finish["Remove temporary files"]
   Saved -->|"No"| Report["Show that the file was not saved"]
 ```
+
+_Figure: A video download resumes from saved progress, fetches missing parts, packages the complete streams, then either cleans up after a successful save or reports a save failure._
 
 MPEG-4 Part 14 (MP4) and Matroska (MKV) are the supported output file formats. Remuxing copies the downloaded streams into one of these formats without compressing them again. The [download and resume guide](download-and-resume.md) explains how subtitles, saved files, and interrupted downloads fit into this flow.
 

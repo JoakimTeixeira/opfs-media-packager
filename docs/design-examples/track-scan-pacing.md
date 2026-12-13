@@ -18,4 +18,6 @@ sequenceDiagram
   Scanner-->>Person: Report that scanning stopped
 ```
 
+_Figure: After the host returns status 429 twice, the scanner reports that it stopped, while Topics discovered before the limit remain available._
+
 The scan has its own retry limit, separate from retries for video downloads, because these requests affect different work. See the [Track scan guide](../track-scan.md) for other page-reading methods.

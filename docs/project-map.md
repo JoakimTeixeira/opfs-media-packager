@@ -14,6 +14,8 @@ src/
 └── tests/
 ```
 
+_Figure: Browser entry points, shared rules, and tests are grouped under the extension's `src/` directory._
+
 | Area                                                                  | Responsibility                                                                                          | Start here when…                                                  |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Background coordinator ([`src/background.ts`](../src/background.ts))  | Receives messages, coordinates scans, and applies request permission to selected media.                 | A scan or download request stops between extension pages.         |

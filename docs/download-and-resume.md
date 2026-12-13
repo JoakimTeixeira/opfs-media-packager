@@ -6,6 +6,23 @@ The Downloader fetches the video's ordered segments, groups them into temporary 
 
 Hypertext Transfer Protocol (HTTP) Live Streaming (HLS) splits a video into ordered segments, which are small pieces the extension can fetch separately. The Downloader groups consecutive segments into a temporary file called a **part**. It stores those files and their checkpoint in the Origin Private File System (OPFS), browser-managed storage for extension data. If OPFS is unavailable, the extension can use temporary browser memory, although that option may not support large downloads as well.
 
+The next diagram connects the manifest terms in the [glossary](ubiquitous-language.md) to the media the Downloader packages. Some HLS sources provide quality choices through a master manifest. Other sources provide a media manifest directly.
+
+```mermaid
+flowchart TD
+  Source["HLS source"] --> MasterChoice{"Does the source provide a master manifest?"}
+  MasterChoice -->|"Yes"| Master["Master manifest lists quality choices"]
+  Master --> Select["Choose a quality"]
+  Select --> Media["Selected media manifest or manifests"]
+  MasterChoice -->|"No"| Direct["Source is a media manifest"]
+  Direct --> Media
+  Media --> Segments["Manifest lists ordered media segments"]
+  Segments --> Fetch["Downloader fetches the segments"]
+  Fetch --> Package["FFmpeg packages the selected audio and video"]
+```
+
+_Figure: An HLS source may point directly to a media manifest or use a master manifest to offer quality choices before the Downloader fetches ordered media segments._
+
 ```mermaid
 flowchart TD
   Start["Start or resume a video download"] --> Resume["Read the checkpoint and compare it with saved parts"]
@@ -21,6 +38,8 @@ flowchart TD
   Save -->|"Yes"| Cleanup["Remove temporary files"]
   Save -->|"No"| Report["Show that the file was not saved"]
 ```
+
+_Figure: The download flow checks saved progress, reuses a valid prefix, fetches remaining segments, then packages and saves the completed video._
 
 FFmpeg is the bundled media program that packages the downloaded video and audio. This step is called **remuxing**: FFmpeg copies the existing streams into the selected file format without compressing them again. MPEG-4 Part 14 (MP4) saves a selected Web Video Text Tracks (WebVTT) subtitle as a matching file beside the video, while Matroska (MKV) can store that subtitle inside the video file.
 
@@ -46,6 +65,8 @@ sequenceDiagram
     Extension-->>Person: Show the save result
   end
 ```
+
+_Figure: Chrome returns a download identifier for status checks and later sends an event when an ongoing save completes or stops._
 
 Chrome returns an identifier for the save request. The extension uses it to check whether that specific file is still downloading, has finished, or was interrupted. If it is still in progress, Chrome sends a later notification when its state changes.
 
