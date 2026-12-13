@@ -133,6 +133,8 @@ For example, a Track scan can receive Hypertext Transfer Protocol (HTTP) status 
 
 Mutation testing changes a rule temporarily to see whether a test detects the change. Stryker is the tool used here, and each changed version is a **mutant**. A failing test or timeout detects a mutant. One that cannot run because of a build or runtime error does not count toward the **mutation score**, the proportion of runnable mutants detected by tests. Review surviving mutants to find behaviours the tests do not check.
 
+For example, a queue test expects a cancelled Topic to remain unfinished. If a mutant changes the cancellation action to mark the Topic complete, the test should fail. If it passes, the test did not catch that change.
+
 ## Run project checks
 
 Node.js runs the build and test tools outside the browser. npm is Node.js's package manager, which installs reusable code called **packages**. The `package-lock.json` file records the exact package versions, and `npm ci` installs those same versions for each checkout.

@@ -13,7 +13,7 @@ flowchart TD
   Limited -->|"Yes"| Stop["Stop the scan and keep Topics already found"]
   Limited -->|"No"| Missing{"Are any Topics still unresolved?"}
   Missing -->|"No"| Review["Show discovered Topics for review"]
-  Missing -->|"Yes"| Frame["Load page in a hidden frame on the same site"]
+  Missing -->|"Yes"| Frame["Load page in a hidden frame from the same website"]
   Frame --> More{"Are any Topics still unresolved?"}
   More -->|"No"| Review
   More -->|"Yes"| Window["Use a minimized Chrome window if framing is blocked or the Topic is on another site"]
@@ -26,7 +26,7 @@ The hidden frame reuses the open page's sign-in session. The minimized window is
 
 ## Example: a fallback finds the remaining Topic
 
-Consider a fictional **Product workshop** Track with a **Planning** Section. The signed-in page exposes two Topics in its initial details, while page code has not yet loaded the final Topic. The scanner uses a hidden same-site frame to read that missing page information.
+Consider a fictional **Product workshop** Track with a **Planning** Section. The signed-in page exposes two Topics in its initial details, while page code has not yet loaded the final Topic. The scanner uses a hidden frame from the same website to read that missing page information.
 
 ```text
 Initial page details:
@@ -50,10 +50,62 @@ A media host can rate-limit a scan, meaning it asks the extension to slow down o
 
 Hypertext Transfer Protocol (HTTP) status code 429 means the host received too many requests. The scanner retries after the required wait, and if the host returns another 429, it stops while keeping Topics already found. Status code 503 means the service is temporarily unavailable, so the scan may also stop if the host cannot continue serving requests.
 
-Scan requests and video segment downloads use separate retry rules because their failures have different consequences. A scan can still display Topics discovered before a host limit, while a missing segment can prevent the Downloader from packaging a video. See the [scan guidance](design-guidelines.md#start-track-scans-from-the-signed-in-page) and the [pacing example](design-examples/track-scan-pacing.md).
+The sequence gives a concrete case: the host returns 429, the scanner waits, then retries once. When the second response is also 429, the scan stops and keeps the Topics already found.
+
+```mermaid
+sequenceDiagram
+  actor Person as Person using Chrome
+  participant Scanner as Track scanner
+  participant Host as Media host
+  Person->>Scanner: Start scanning the Track
+  Scanner->>Host: Request Topic information
+  Host-->>Scanner: Return status 429 and optional Retry-After wait
+  Note over Scanner: Wait before retrying
+  Scanner->>Host: Retry the request
+  Host-->>Scanner: Return status 429 again
+  Scanner-->>Person: Report that scanning stopped
+```
+
+_Figure: The scanner waits after the first status 429, retries once, then reports that scanning stopped when the host returns 429 again._
+
+Scan requests and video segment downloads use separate retry rules because their failures have different consequences. A scan can still display Topics discovered before a host limit, while a missing segment can prevent the Downloader from packaging a video. The [design guidelines](design-guidelines.md) explain how these different failures affect the queue.
 
 ## Read different page structures
 
-A page adapter is a reader chosen from the path in a page's web address. For example, a path containing `/c/.../sections/.../lessons/...` matches the Topic page pattern on supported sites, even when the sites use different domain names. The selected reader then checks that the page actually contains the expected Track and Topic information, because a matching path alone is not enough.
+A page adapter is a reader chosen from the path in a page's secure web address. For example, two supported websites may use the same `/c/.../sections/.../lessons/...` Topic route even though their domain names differ. The classifier selects a route family, then the background coordinator follows the matching scan path and validates the information the page provides. A matching path alone does not prove that the expected content loaded.
 
-The [adapter example](design-examples/track-page-adapters.md) shows two fictional web addresses selecting the same reader. The [project map](project-map.md) shows which extension area owns page reading and Track display.
+### Example: the same route on two websites
+
+The diagram shows route classification followed by scan validation. It does not claim that matching a route is enough to accept the page content.
+
+```mermaid
+flowchart TD
+  Address["Secure page address"] --> Classify["Classify its path pattern"]
+  Classify --> Family{"Which supported route family matches?"}
+  Family -->|"/courses/ path"| Api["API Track route"]
+  Family -->|"/c/.../sections/.../lessons/... path"| Sidebar["Sidebar Track route"]
+  Family -->|"No supported path"| Reject["Do not start a Track scan"]
+  Api --> Scan["Background coordinator follows the matching scan path"]
+  Sidebar --> Scan
+  Scan --> Details["Read Track, Topic, and resource details"]
+  Details --> Validate["Validate page sender and resource details"]
+  Validate --> Results["Add valid Topics and resources to scan results"]
+```
+
+_Figure: The route family guides scan handling, while sender and resource checks determine which discovered Topics enter the results._
+
+The `trackAdapterId` function returns a route-family name for a supported secure address. It returns `api-track` for a `/courses/` route, `sidebar-track` for supported `/c/...` routes, and `null` for an unrelated page.
+
+```typescript
+import { trackAdapterId } from "../src/lib/track/track-adapters.ts";
+
+const firstPage = "https://learning.example/c/program/sections/one/lessons/two";
+const secondPage = "https://classes.example/c/program/sections/one/lessons/two";
+const unrelatedPage = "https://learning.example/about";
+
+trackAdapterId(firstPage); // "sidebar-track"
+trackAdapterId(secondPage); // "sidebar-track"
+trackAdapterId(unrelatedPage); // null
+```
+
+Both fictional sites select the same route family because their path structure matches. The scan still checks actual Track and Topic details before using them. The [project map](project-map.md) shows which extension area owns page reading and Track display.

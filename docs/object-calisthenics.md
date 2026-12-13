@@ -1,8 +1,8 @@
 # Object Calisthenics profile
 
-Object Calisthenics is a set of exercises for keeping code focused, with product concepts and decisions that readers can recognize. This project applies those ideas in TypeScript, which describes the values functions accept and return.
+Object Calisthenics is a set of exercises for keeping code focused, with product concepts and decisions that readers can recognize. TypeScript declarations show the values a function accepts and returns, while its type checker flags mismatches before the extension is built. The [shared calculation example](design-guidelines.md#keep-calculations-separate-from-browser-actions) shows how a named rule separates a saved setting from a page control.
 
-For example, the Track page reads the saved **Parallel segments** setting, and the shared `clampConcurrency` function limits it to a supported number. That named function gives the rule one clear owner, and a unit test can check it without opening the Track page. The [worked example](design-examples/reusable-rules.md) shows this boundary from saved setting to validated value.
+For example, the Track page reads the saved **Parallel segments** setting, and the shared `clampConcurrency` function limits it to a supported number. That named function gives the rule one clear owner, and a unit test can check it without opening the Track page. The [worked example](design-guidelines.md#keep-calculations-separate-from-browser-actions) shows the setting moving from saved input to validated dropdown value.
 
 | Principle                    | Use it this way                                                                                 | Example in this extension                                                  |
 | ---------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -17,5 +17,3 @@ For example, the Track page reads the saved **Parallel segments** setting, and t
 | Give results explicit fields | Name the values a caller needs to read or validate.                                             | A Track scan result exposes its status and discovered Topics.              |
 
 Some syntax checks can be automated by a linter, a tool that flags code patterns and style problems. A linter cannot decide whether a type groups the right values or whether two modules have clear responsibilities. Review those design choices with the [architecture guide](architecture.md) and check the names against the [glossary](ubiquitous-language.md).
-
-The [reusable rules example](design-examples/reusable-rules.md) shows a page reading an input and passing the value to a shared calculation.

@@ -51,4 +51,4 @@ These external names are part of the website's protocol, the required field name
 
 Keep literal external field names, web addresses, filenames, and Chrome function names where a website or browser requires them. Do not copy those names into new internal identifiers or user-facing text.
 
-For an example of a website route that keeps its external wording while the extension uses Topic, see [Track page adapters](design-examples/track-page-adapters.md). The [project map](project-map.md) links product areas to the code that owns them.
+For an example of a website route that keeps its external wording while the extension uses Topic, see [Track page structure](track-scan.md#read-different-page-structures). The [project map](project-map.md) links product areas to the code that owns them.

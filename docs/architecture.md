@@ -85,14 +85,32 @@ MPEG-4 Part 14 (MP4) and Matroska (MKV) are the supported output file formats. R
 
 Track scanning finds Topics and their resources, then the download coordinator processes selected Topics in order. The [Track scan guide](track-scan.md) describes how the scanner reads pages and respects host limits, while the [design guidelines](design-guidelines.md) explain how the queue handles cancellation and failures.
 
+For example, a scan can find three Topics in a Track. If someone selects two, the coordinator adds only those two to the queue and processes them in Track order.
+
 ## Security boundaries
 
 Page content and messages can contain incorrect or unsafe values. The background coordinator checks the sender and message fields before the extension uses browser permissions, requests media, or saves a file. Chrome keeps the website's sign-in information in the browser, so the extension can use the current session without copying credentials or temporary access tokens into its messages.
 
-| Boundary                              | Check                                                                                     | Further reading                                                          |
-| ------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Page to extension                     | Validate the message sender and each field before the extension uses browser permissions. | [Security requirements](../SECURITY.md)                                  |
-| Extension to media host               | Check the media address and allow only the selected media request.                        | [Media access example](design-examples/media-access-and-credentials.md)  |
-| Temporary storage to resumed download | Verify saved progress and parts before reuse.                                             | [Checkpoint example](design-examples/large-downloads-and-checkpoints.md) |
+| Boundary                              | Check                                                                                     | Further reading                                              |
+| ------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Page to extension                     | Validate the message sender and each field before the extension uses browser permissions. | [Security requirements](../SECURITY.md)                      |
+| Extension to media host               | Check the media address and allow only the selected media request.                        | [Security requirements](../SECURITY.md)                      |
+| Temporary storage to resumed download | Verify saved progress and parts before reuse.                                             | [Resume example](download-and-resume.md#resuming-a-download) |
+
+A media address can point to an unrelated server or contain a temporary access token. The coordinator checks the message sender and address before applying a temporary browser permission. When a host requires a signed-in request, Chrome supplies the current session. A **referrer** is the address of the page that initiated a request, and some media hosts require it too.
+
+```mermaid
+flowchart TD
+  Page["Source page sends media details"] --> Sender["Check which page sent the message"]
+  Sender --> Address["Validate the media web address"]
+  Address --> Allowed{"Is this request allowed?"}
+  Allowed -->|"No"| Reject["Reject the request"]
+  Allowed -->|"Yes"| Permission["Apply temporary permission to the selected media request"]
+  Permission --> Request["Use the signed-in session or required referrer"]
+```
+
+_Figure: The extension checks the page sender and media address before applying permission to one media request, then uses the browser session or required referrer when the host needs it._
+
+The extension does not export cookies, small browser records that keep someone signed in, or access tokens, temporary values that grant access to media. A host can still reject a request or a temporary token can expire. The [security requirements](../SECURITY.md) describe the checks at each boundary.
 
 The [project map](project-map.md) links these responsibilities to source code. The [glossary](ubiquitous-language.md) defines Track, Section, Topic, and media terms.
