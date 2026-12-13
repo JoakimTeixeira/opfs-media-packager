@@ -1,15 +1,28 @@
 # Project map
 
-| Path                                           | Responsibility                                                                 |
-| ---------------------------------------------- | ------------------------------------------------------------------------------ |
-| `src/background.ts`                            | Tracks media requests, coordinates scans, and applies temporary request rules. |
-| `src/content.ts` and `src/page-track-probe.ts` | Read page structure, detect players, and scan track topics.                    |
-| `src/popup.ts` and `src/popup.html`            | Show detected video streams and start a single download or track scan.         |
-| `src/track.ts` and `src/track.html`            | Let the user select track topics and track download settings.                  |
-| `src/app.ts` and `src/index.html`              | Download segments, resume work, package media, and show progress.              |
-| `src/lib/`                                     | Reusable production rules for media, downloads, Track scans, and security.     |
-| `vendor/ffmpeg/`                               | Bundled FFmpeg code used to package downloaded media.                          |
-| `src/tests/`                                   | Unit, integration, contract, architecture, and browser tests.                  |
-| `reports/playwright/`                          | Ignored Playwright output, including traces from failed browser tests.         |
+OPFS Media Packager is a Chrome extension whose browser pages connect page reading, user controls, media downloads, and saved files. Use this map to find the code that owns a behaviour, then follow the related tests to see how that behaviour is checked.
 
-Related docs: [README](../README.md), [Ubiquitous language](ubiquitous-language.md), [Decisions](decisions.md), [Testing and quality](testing-and-quality.md), and [Security](../SECURITY.md).
+```text
+src/
+├── background.ts
+├── content.ts
+├── page-track-probe.ts
+├── popup.ts / popup.html
+├── track.ts / track.html
+├── app.ts / index.html
+├── lib/
+└── tests/
+```
+
+| Area                                                                  | Responsibility                                                                                          | Start here when…                                                  |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Background coordinator ([`src/background.ts`](../src/background.ts))  | Receives messages, coordinates scans, and applies request permission to selected media.                 | A scan or download request stops between extension pages.         |
+| Page reader ([`src/content.ts`](../src/content.ts))                   | Detects media on the open site and reports it to the extension.                                         | A video, quality, or subtitle is missing from the popup.          |
+| Track probe ([`src/page-track-probe.ts`](../src/page-track-probe.ts)) | Observes page requests and responses to find Track Topics and their resources.                          | The Track scan misses a Topic or companion document.              |
+| Popup ([`src/popup.ts`](../src/popup.ts))                             | Shows detected video streams and their download options.                                                | The popup shows the wrong video, quality, or subtitle.            |
+| Track page ([`src/track.ts`](../src/track.ts))                        | Shows discovered Topics, resource counts, and Track download settings.                                  | A Topic row, count, selection, or setting is wrong.               |
+| Downloader ([`src/app.ts`](../src/app.ts))                            | Fetches video parts, packages the selected output, saves files, and resumes interrupted work.           | A video, subtitle, or companion document is missing or incorrect. |
+| Shared rules ([`src/lib/`](../src/lib/))                              | Applies media, security, Track scan, and download decisions.                                            | More than one page needs the same rule.                           |
+| Tests ([`src/tests/`](../src/tests/))                                 | Check a rule, messages between extension parts, file agreements, browser behaviour, or code boundaries. | You need to reproduce a behaviour or protect it from regression.  |
+
+The [architecture guide](architecture.md) shows how these areas communicate, and the [testing guide](testing-and-quality.md) explains which test scope fits each change. See the [glossary](ubiquitous-language.md) for product terms used in source, tests, and these guides.

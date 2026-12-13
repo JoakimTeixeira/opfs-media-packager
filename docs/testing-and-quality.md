@@ -1,148 +1,163 @@
-# Testing and Quality
+# Testing and quality
 
-OPFS Media Packager uses several test layers because a passing unit test does not prove that Chrome pages, downloaded files, or bundled extension files work together.
+Tests protect behaviours people can observe. A unit test checks one rule, an integration test checks connected parts exchanging information, and an end-to-end browser test follows a person's action through the extension. The [glossary](ubiquitous-language.md) explains the Track, Section, Topic, and media terms used in these examples.
 
-New or changed test names should start with `should` and describe one observable behaviour. Some existing integration tests do not yet follow this convention. Tests use the same terms as the product: HLS manifest, video stream, subtitles, companion documents, track scan, track queue, and resume point.
+## Choose the test scope
 
-## Test layers
+```text
+          A few complete user flows
+          End-to-end browser tests
+        Several connected extension parts
+             Integration tests
+       Many focused rule checks
+                Unit tests
+```
 
-| Layer       | Command                    | What it proves                                                                                                                  |
-| ----------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Unit        | `npm run test:unit`        | Checks individual `src/lib/` and `src/` behaviours. Some tests supply mock browser objects or request functions.                |
-| Integration | `npm run test:integration` | Several modules work together with a local server and mocked Chrome APIs.                                                       |
-| Contract    | `npm run test:contract`    | Built files, manifest entries, HTML pages, documentation limits, security expectations, and Copilot hook behavior remain valid. |
-| Browser     | `npm run test:e2e`         | A real Chromium extension flow works with Playwright.                                                                           |
-| Mutation    | `npm run test:mutation`    | Tests detect intentional small code changes, such as a reversed condition.                                                      |
+This distribution is called the **test pyramid**. The wide base represents many quick checks of individual rules, while the narrow top represents fewer tests that run a complete user flow in a browser. Contract tests check that files agree on names and formats. Architecture tests check which parts are allowed to depend on each other. Mutation testing is a separate technique that checks whether tests notice a deliberate change to a rule.
 
-The test pyramid keeps most tests fast at the unit layer. Integration and browser tests cover the connections that unit tests cannot observe. Mutation testing checks whether the tests would catch common implementation mistakes.
+| Check type         | What the check runs                                                                                                            | Example in the extension                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Unit               | One rule with controlled inputs.                                                                                               | Count Portable Document Format (PDF) files in a Topic's document lists.              |
+| Integration        | Connected extension code with browser or network calls under test control.                                                     | Send a Track scan message and check the returned Topic resources.                    |
+| Contract           | Two files or systems that must agree on names or formats.                                                                      | Check that every extension page named by the manifest exists in the generated build. |
+| Architecture       | Code that must obey a dependency boundary.                                                                                     | Check that shared rules do not import a browser page.                                |
+| End-to-end browser | The built extension running in Chromium, the open-source browser behind Chrome, controlled by Playwright, a browser test tool. | Navigate between Tracks and check that the visible Topic list matches the open page. |
+| Mutation           | A temporary, deliberate change to a rule plus the tests that cover it.                                                         | Change a decision and check that a test fails or times out.                          |
 
-Group unit tests by their production owner in `src/tests/unit/extension/` or `src/tests/unit/lib/`. The `src/lib/` folder holds reusable extension code, including rules shared by browser entry points. The `src/` folder holds those entry points, their pages, and their supporting modules. A large entry point such as `src/background.ts` can be exercised through its messages in integration tests.
+Browser tests use sample media and local pages that imitate supported sites. They cannot establish compatibility with every real video player, so inspect a sample output's format, duration, subtitles, and audio/video alignment when changing video packaging.
 
-The `src/tests/` folder holds all test sources. Its top-level folders describe the scope of each check. Vitest runs integration, contract, and architecture tests. Playwright runs the browser tests in `src/tests/browser/` and writes ignored traces and other artifacts into `reports/playwright/`. The extension build bundles production imports from `src/` and `src/lib/`.
+## Keep tests in a clear group
 
-| Test group                       | Boundary exercised                                                                                |
-| -------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `src/tests/unit/`                | A production rule or a small group of related rules with controlled dependencies.                 |
-| `src/tests/integration/`         | A boundary such as the background message handler, the Track scanner, or the compiled page probe. |
-| `src/tests/contract/`            | Agreements such as manifest permissions, bundled script imports, or valid documentation links.    |
-| `src/tests/architecture/`        | Production import boundaries and browser globals in selected reusable rules.                      |
-| `src/tests/browser/integration/` | Real Chromium page behavior with a simulated extension message boundary.                          |
-| `src/tests/browser/extension/`   | The packaged extension with Chrome storage, messaging, pages, and downloads.                      |
+The project groups all test sources under `src/tests/`. Unit tests are grouped by the page or shared rule they check, while the other directories group tests by what they verify.
 
-Use `npm run test:e2e -- --project=extension` for packaged extension flows or `--project=integration` for browser integration. Judge the test pyramid by the behavior and dependencies covered. The two Playwright projects use the same runner at different scopes.
+```text
+src/tests/
+├── unit/
+│   ├── extension/     Popup and Track page rules
+│   └── lib/           Shared media, security, and download rules
+├── integration/       Messages, network replies, and connected rules
+├── contract/          Agreements between files and browser permissions
+├── architecture/      Allowed and forbidden code dependencies
+├── browser/
+│   ├── integration/   Page behaviour with test messages
+│   ├── extension/     The built extension in Chromium
+│   └── support/       Shared browser setup
+└── support/           Reusable test inputs
+```
 
-Feature-specific `__fixtures__/` folders hold prepared test inputs. Feature-specific `__mocks__/` folders hold simulated dependencies, such as the track scan's mocked Chrome APIs. Shared browser lifecycle helpers live in `src/tests/browser/support/`. These helpers use explicit imports; folder names do not enable automatic mocking in this project.
+The production extension must not import helpers from `support/`, where tests keep reusable setup and sample inputs. Each test should receive fresh browser, queue, and storage state so one test cannot change another test's result.
 
-Use `src/tests/support/` for inputs or infrastructure genuinely shared by different layers, such as the synthetic attachment URL factory. Keep mutable Chrome state inside the layer that runs it. The browser fixture creates an isolated extension profile and download folder for each packaged flow. The Track integration harness relies on Vitest file isolation and resets its fake Chrome state for each scenario.
+## Set up repeatable examples
 
-Popup fixtures seed detections for an active source tab and open the extension popup in a separate tab. Loading an extension page in the source tab clears its page detections during navigation.
+A **dependency** is a browser service, clock, server, or file store that the extension calls. Because those outside services can return different results, a **test double** supplies a controlled response in their place. For example, a test double can return the same Track scan reply each time, so the test can check the extension's decision consistently.
 
-Each source module owns its matching unit test file. Source-page tests replace browser dependencies with test doubles, and wider integration, contract, and browser tests exercise the connections between modules. Track scans exercise `background.ts`, `content.ts`, and `page-track-probe.ts`, while browser download and track flows exercise `app.ts`, `popup.ts`, and `track.ts`.
+A **fixture** is prepared input shared by tests, such as a fictional Topic with companion documents. A **characterization test** records what the code does before a change. Review that result first to confirm it represents behaviour the project intends to keep.
 
-## Test techniques and intent
+## Follow a document count from page to test
 
-| Technique                 | How it is used                                                                                                                 | Value for maintenance and audit                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Test pyramid              | Put rule variants in fast unit tests. Use integration, contract, and browser tests where each can observe a distinct boundary. | The cost of the test follows the risk it can detect.                             |
-| Characterization test     | A focused test records current behaviour before a risky legacy-code change.                                                    | Maintainers can refactor with a known behavioural baseline.                      |
-| Seam creation             | A dependency on a browser API, clock, request, or storage boundary is isolated behind a small function or module.              | A test can control the dependency without a real browser or network host.        |
-| Contract test             | The test asserts an agreement between files or layers, such as a manifest entry that must point to a built script.             | Packaging and security regressions are caught before manual testing.             |
-| Integration test          | Local servers and Chrome mocks run several real modules together.                                                              | Request, authorization, retry, and scan behaviour stays repeatable.              |
-| End-to-end test           | Playwright loads the built extension in Chromium and follows user flows.                                                       | The packaged extension is checked through Chrome's real interfaces.              |
-| Mutation test             | Stryker changes production expressions or conditions and runs relevant tests.                                                  | Review survivors for missing assertions, uncovered code, or equivalent behavior. |
-| Risk-based test selection | Security boundaries, queue transitions, retries, downloads, and adapters receive unit plus wider-flow coverage.                | The most damaging regressions receive overlapping evidence.                      |
+After scanning, the Track page counts each Topic's Portable Document Format (PDF) files from the returned companion-document details. The diagram shows where unit, integration, and browser tests can check that count as it moves from the page response to the visible row.
 
-## Required checks
+```mermaid
+flowchart TD
+  Source["Topic page provides companion files"] --> Reply["Track scan returns the Topic's document details"]
+  Reply --> Count["Track page counts the PDF files"]
+  Count --> Row["Track row displays the PDF total"]
+  Unit["Unit test checks the counting rule"] -. "checks" .-> Count
+  Integration["Integration test checks document details in the reply"] -. "checks" .-> Reply
+  Browser["Browser test checks the visible Track row"] -. "checks" .-> Row
+```
 
-| Command                      | Purpose                                                                                                                     |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `npm ci`                     | Install exactly the dependency versions recorded in `package-lock.json`.                                                    |
-| `npm run build`              | Bundle every extension entry file and confirm browser pages reference existing files.                                       |
-| `npm run format:check`       | Verify consistent formatting with Prettier.                                                                                 |
-| `npm run lint`               | Run ESLint and HTMLHint. Any warning fails the command.                                                                     |
-| `npm run typecheck`          | Run strict TypeScript checks.                                                                                               |
-| `npm test`                   | Run all unit, integration, contract, and architecture tests with Vitest.                                                    |
-| `npm run coverage:check`     | Require 100% line coverage, at least 96% branch coverage, and at least 97% function coverage for `src/lib/`.                |
-| `npm run test:e2e`           | Run the real Chromium extension workflow. Run `npm run setup:e2e` once when Playwright's browser is missing.                |
-| `npm run test:mutation`      | Run Stryker against the modules listed in `stryker.config.mjs`. The configured score threshold is 100%.                     |
-| `npm run check:quality`      | Reject duplicated production code and unused code.                                                                          |
-| `npm run check:architecture` | Check selected browser-global access and library dependencies on browser entry points.                                      |
-| `npm run verify`             | Run build, formatting, lint, quality, type checks, Vitest tests, coverage and browser tests. Run mutation tests separately. |
+For example, the sample Topic has one PDF in `documents.pdfs` and another in `documents.files`. Both fields are lists of downloadable documents, so the test should expect a count of two. The code below is an adapted excerpt from [`track-view.test.ts`](../src/tests/unit/extension/track-view.test.ts). Its import path assumes that the excerpt is placed under `src/tests/unit/extension/`.
 
-## Test design rules
+TypeScript checks data types before the extension is built, while Vitest runs the project's tests. The `expect(...).toBe(...)` expression is an **assertion**, a check that fails when the actual count differs from the expected value:
 
-- Keep test files at or below 400 physical lines, including blank lines and comments. ESLint enforces the limit for test and spec files.
-- Group unit tests by the module they exercise and name scenario files after the behaviour they cover.
-- Keep the inputs that explain a scenario next to its assertions. Share repeatable setup such as a Chrome harness, a local server, or a fixture builder that supplies incidental defaults. Keep prepared inputs that are reused or bulky in the feature's `__fixtures__/` directory and simulated dependencies in `__mocks__/`. Create fresh mutable state for each test.
-- Write the expected behavior first. Run the new test against the old rule and confirm that it fails at the relevant outcome. A setup error or a test that selects zero cases gives no regression evidence. Repair the rule, rerun the same test, then refactor with the test passing. Use characterization tests to record existing behavior before a risky refactor and check whether each observed outcome is part of the intended contract.
-- Assert visible behaviour and meaningful state. Avoid asserting private implementation details unless they enforce a security or browser contract.
-- Write the expected result independently of the production rule. Keep exact values where the value is the contract, such as a resource count. Match the relevant fields when wording, order, or metadata can vary without changing behavior.
-- Use local fake servers for network cases. They make authorization, rate-limit, retry, and timeout behaviour repeatable.
-- Cover the success path, cancellation, one-topic failure, session-wide failure, and resume behaviour for a track queue.
-- Add a browser test when a change crosses extension pages, Chrome APIs, or a real download flow.
-- Run mutation testing after changing protected logic. Compare each survivor with the intended behavior. Add a test for a meaningful counterexample, simplify unreachable logic where appropriate, and record the reason for any equivalent mutant that has the same observable behavior. Keep the existing mutation threshold.
+```typescript
+import { expect, test } from "vitest";
+import {
+  topicResourceCounts,
+  type DiscoveredTopic,
+} from "../../../track-view.ts";
 
-## Track resource example
+test("should count PDFs from both document lists", () => {
+  const topic: DiscoveredTopic = {
+    topicIndex: 0,
+    title: "Sample topic",
+    folderPath: [],
+    qualityOptions: [],
+    documents: {
+      markdown: "",
+      images: [],
+      pdfs: [
+        {
+          kind: "pdf",
+          url: "https://files.example/guide.pdf",
+          filename: "guide.pdf",
+        },
+      ],
+      files: [
+        {
+          kind: "pdf",
+          url: "https://files.example/appendix.pdf",
+          filename: "appendix.pdf",
+        },
+      ],
+      diagrams: [],
+      slides: [],
+    },
+  };
 
-| Layer       | What the PDF regression test proves                                                                                                                                                             |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit        | A PDF reported as a slide link becomes a downloadable PDF. Repeated links count once, existing attachment metadata wins, and an interactive deck stays in Slides when its query mentions a PDF. |
-| Integration | A Topic document message preserves the recovered PDF. A saved Track scan hands the same file to the table and the download queue.                                                               |
-| Browser     | Chromium displays a PDF count and a Slides count on a Topic that has both resources. The download browser test continues to cover its multi-video and companion document workflow.              |
-| Mutation    | Stryker changes recovery and deduplication decisions to check whether the tests catch the altered outcomes.                                                                                     |
+  const pdfCount = topicResourceCounts(topic).find(
+    (resource) => resource.kind === "pdf",
+  )?.count;
 
-Use the browser to inspect visual distinctions such as icon silhouettes. Comparing the serialized drawing paths can pass for two icons that are hard to tell apart. A visual snapshot is useful when the team can maintain a stable rendering environment and review intentional changes.
+  expect(pdfCount).toBe(2);
+});
+```
 
-PDF recovery uses the URL path and existing attachment references. A link with an opaque destination and no recorded PDF metadata may still require the page adapter to supply its format.
+The expected value comes directly from the two input files, so the assertion fails if the counting rule stops including either list. A related integration test could check that the scan message carries both documents. A browser test could check that the matching Topic row displays the total of two.
 
-## Reviewing the existing suite
+## Write a failing test before the fix
 
-Review the runner inventory before and after a folder move. A green run proves only the collected cases. Compare the production files included in coverage and mutation reports, then check the build's source maps for test dependencies.
+Test-driven development uses a **red-green-refactor** cycle: add a test for the missing behaviour and confirm that it fails for the expected reason, change the code until the test passes, then improve the code while keeping the test passing. A setup error or a command that discovers no tests does not show whether the behaviour works.
 
-Use a representative fault to validate each repaired assertion. Try a manifest whose qualities arrive out of order, a quality option that renders disabled, a video file missing its audio track, or an extension bundle with an unresolved import. For a test that expects no message, first observe a message that proves the relevant detection ran. Use the resulting behavior as evidence before replacing a check that searches source text.
+Keep the expected result independent from the function being tested: when the input contains two PDF files, list those files and expect a total of two rather than calling the same counting helper to calculate the expected value.
 
-The audit replaced selected source checks with runtime tests and retained explicit manifest and request settings. The remaining source text checks in the security contract provide a static backstop. They can miss dead code and should be paired with boundary tests where possible.
+Share setup only when it helps several tests express the same behaviour, and keep each test's important input near its assertion. Give tests fresh state whenever they change browser, queue, or storage values so one result cannot affect another.
 
-Several probe fixtures still use a short delay while the page script observes a response that has no completion message. Where a message or state transition is observable, wait for that outcome before making assertions.
+## Cover failures as well as successful downloads
 
-These practices follow the legacy-code workflow of first creating a seam, then writing a characterization test, then making the smallest safe change. They also support refactoring practices such as extracting focused methods, moving behaviour to the object that owns the data, replacing primitive flags with named types, and removing duplicate logic only after behaviour is covered.
+Track queue tests should cover a successful Topic, cancellation, one broken Topic while later Topics continue, a host limit that pauses the queue, and resuming saved progress. For media safety, give the selected Topic a valid document and a stale response from the previously selected Topic with the same filename. The download must include only the selected Topic's document.
 
-## Code quality rules
+For example, a Track scan can receive Hypertext Transfer Protocol (HTTP) status code 429, which means the host received too many requests. The scanner waits for the `Retry-After` time, then retries once. If the host returns another 429, it stops scanning and keeps the Topics found so far. A **retry** is another attempt after a temporary problem, a **timeout** means the response did not arrive within the allowed wait, and a **rate limit** asks the extension to slow down. See the [Track scan guide](track-scan.md) for how the scanner handles those responses.
 
-The project uses strict TypeScript, immutable values where practical, small focused functions, and named domain types. Code should state the product concept it handles with full, unabbreviated names instead of generic names (`data`, `value`, `result`) or cryptic abbreviations (`ch`, `ext`, `ff`, `msg`, `res`); ESLint enforces this via `id-length` (`min: 3`, exceptions `id` and `_`) and `id-denylist`.
+### Check whether tests notice changed code
 
-ESLint limits branching complexity. jscpd detects copied production code. knip finds unused files, exports, types, and packages. These checks protect maintainers from hidden coupling and code that has no active owner.
+Mutation testing changes a rule temporarily to see whether a test detects the change. Stryker is the tool used here, and each changed version is a **mutant**. A failing test or timeout detects a mutant. One that cannot run because of a build or runtime error does not count toward the **mutation score**, the proportion of runnable mutants detected by tests. Review surviving mutants to find behaviours the tests do not check.
 
-The lint configuration also enforces the Object Calisthenics profile used by this functional TypeScript project. It rejects `let`, `var`, `else`, nested ternaries, parameter reassignment, deep nesting, and high cognitive complexity. Named context objects replace long parameter lists as the code is refactored. [Object Calisthenics profile](object-calisthenics.md) explains the complete profile and the rules that require design review.
+## Run project checks
 
-## Release evidence and audit review
+Node.js runs the build and test tools outside the browser. npm is Node.js's package manager, which installs reusable code called **packages**. The `package-lock.json` file records the exact package versions, and `npm ci` installs those same versions for each checkout.
 
-| Review question                                                                | Evidence                                                                                                                           |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Does a browser page accept untrusted data safely?                              | Security and message tests in `src/tests/`, the contract suite, and [security controls](../SECURITY.md).                           |
-| Does an HLS download preserve segment order and recover after an interruption? | Segment and checkpoint tests in `src/tests/`, local integration tests, and browser download flows.                                 |
-| Does a track scan respect host request limits?                                 | Track-probe integration tests cover one request in flight, `Retry-After`, and the repeated-429 circuit breaker.                    |
-| Can an implementation change evade the tests?                                  | The Stryker report shows which generated changes were killed, survived, lacked coverage, or timed out within the configured scope. |
-| Can a packaging or documentation change break the extension?                   | The contract suite checks the manifest, built files, HTML, security requirements, anonymization, and documentation size.           |
+```sh
+npm ci
+npm run verify
+npm run test:mutation
+```
 
-For a review, start with `npm run verify`. Run `npm run test:mutation` when core rules, security boundaries, queue transitions, or retry behaviour change. Keep the command output or continuous-integration record with the release evidence.
+`npm run verify` builds the extension, checks formatting and lint rules, checks TypeScript types, runs unit, integration, contract, and architecture tests, measures coverage, and runs browser tests in Chromium. A **linter** is an automated tool that checks code style and common errors. TypeScript checks that code uses the declared fields and value types.
 
-Coverage thresholds apply to production modules in `src/lib/`. Mutation testing covers the modules explicitly listed in [stryker.config.mjs](../stryker.config.mjs). Run `npm run test:mutation -- --mutate src/lib/materials/topic-pdf-recovery.ts` for focused feedback on PDF recovery. Continuous integration runs coverage and browser checks. Run the mutation gate separately and record its scope, killed mutants, survivors, and timeouts with review evidence.
+Test coverage reports which production code the tests execute. It can point to rules that lack tests, although it cannot show whether an assertion checks the right behaviour. Run mutation testing separately when a change affects security, media validation, downloads, or queue decisions.
 
-## Reading behind the guide
+For a release review, check [security requirements](../SECURITY.md), video order, resume behaviour, Track request limits, and the links between the extension manifest and generated browser files. The [regression guide](regression-checks.md) provides user-facing examples for these checks.
 
-- Michael Feathers, _Working Effectively with Legacy Code_, chapters 4, 8, 11, 13, and 18. Find a seam where a rule can be exercised, characterize behavior around the affected area, and keep diagnostic tests readable.
-- Waldemar Neto, _Construindo APIs testáveis com Node.js_, chapters on test driven development, integration, and directory structure. Start with a meaningful boundary when its wiring is uncertain, then move variations to the smaller rule that owns them. Keep startup and reusable configuration separable so a test can run with controlled dependencies.
-- Mauricio Aniche, _Effective Software Testing_, chapters 1–3 and 6–10. Derive cases from the specification first, then use coverage to inspect missed code and mutations to challenge the assertions. Keep larger tests for risks that require interacting components.
-- Roy Osherove and Vladimir Khorikov, _The Art of Unit Testing_, chapters 7–10 and 12. Assert outcomes, use deterministic inputs, keep per-case setup visible, and share narrowly scoped helpers when they improve readability.
-- Online references for test scope, setup, failing test evidence, browser assertions, and mutation interpretation. Ham Vocke's _The Practical Test Pyramid_, Google Testing Blog's _Tests Too DRY? Make Them DAMP!_, Martin Fowler's _Test Driven Development_, Playwright's _Best Practices_, and Stryker's _Mutant States and Metrics_.
+## Further reading
 
-The books support starting at different layers for different risks. Feathers and Neto start at a wider boundary when dependencies or wiring make the behavior hard to observe. Aniche then separates specification cases from structural checks, while Osherove and Khorikov explain why repeating the same case through the browser adds maintenance cost. For a Track scan, the integration test can establish that a saved Topic reaches the download queue, and unit tests can explore the file variants that make the queue input correct.
+- Michael Feathers's [_Working Effectively with Legacy Code_](https://www.pearson.com/en-us/subject-catalog/p/working-effectively-with-legacy-code/P200000008984) and Waldemar Neto's [_Construindo APIs testáveis com Node.js_](https://leanpub.com/construindo-apis-testaveis-com-nodejs) explain how to test existing code and control browser, server, and storage calls.
+- Mauricio Aniche's [_Effective Software Testing_](https://www.manning.com/books/effective-software-testing?from=oreilly) covers choosing test cases from behaviour and using mutation tests. Roy Osherove and Vladimir Khorikov's [_The Art of Unit Testing, Third Edition_](https://www.manning.com/books/the-art-of-unit-testing-third-edition) covers clear, repeatable test setup.
+- [The Practical Test Pyramid](https://martinfowler.com/articles/practical-test-pyramid.html) explains why tests at different scopes have different speed and feedback.
+- [Test Driven Development](https://martinfowler.com/bliki/TestDrivenDevelopment.html) describes the red-green-refactor cycle.
+- [Playwright best practices](https://playwright.dev/docs/best-practices) explain browser tests that check user-visible behaviour.
+- [Stryker mutant states and metrics](https://stryker-mutator.io/docs/mutation-testing-elements/mutant-states-and-metrics/) explain how mutation results are classified.
+- Google's [Tests Too DRY? Make Them DAMP!](https://testing.googleblog.com/2019/12/testing-on-the-toilet-tests-too-dry-make.html) explains when repeating test setup helps readability. DRY in the title means “Don't Repeat Yourself,” and DAMP means “Descriptive And Meaningful Phrases.”
 
-Folder location is a navigation choice. Neto's Node.js example groups tests at the repository root, and Next.js also uses a central test tree by scope. Vue keeps unit tests near the packages they protect. In this extension, `src/tests/` provides a single group with a project map back to the production owners in `src/lib/` and the extension entry points.
-
-The current browser suite uses local test media and simulated sites. It does not establish compatibility with every real site or prove audio and video synchronization across every player. When modifying packaging, inspect a representative output file and record the media format, duration and subtitle behaviour.
-
-The documentation link test checks local paths in all Markdown files under `docs/` and rejects cross-file section links, which may not navigate in every preview. It does not validate external websites or whether documentation claims still match the implementation. A reviewer should compare changed claims with their referenced code and tests.
-
-Related docs: [README](../README.md), [Architecture](architecture.md), [Decisions](decisions.md), and [Security](../SECURITY.md).
+The [architecture guide](architecture.md) describes extension boundaries. The [project map](project-map.md) shows where those boundaries are implemented.

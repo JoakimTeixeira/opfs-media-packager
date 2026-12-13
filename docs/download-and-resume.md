@@ -1,27 +1,32 @@
 # Download and resume
 
-An HLS manifest lists segments, which are small pieces of the video. The Downloader page fetches the selected quality, stores temporary pieces on disk, and asks FFmpeg to package them into the selected file format.
+The Downloader fetches the video's ordered segments, groups them into temporary files, then asks FFmpeg to package the video and audio for Chrome to save. If a download stops early, a checkpoint can let the next attempt reuse the completed temporary files and fetch the remaining segments.
 
-**Download: completed output and interrupted work**
+## From video parts to a saved file
+
+Hypertext Transfer Protocol (HTTP) Live Streaming (HLS) splits a video into ordered segments, which are small pieces the extension can fetch separately. The Downloader groups consecutive segments into a temporary file called a **part**. It stores those files and their checkpoint in the Origin Private File System (OPFS), browser-managed storage for extension data. If OPFS is unavailable, the extension can use temporary browser memory, although that option may not support large downloads as well.
 
 ```mermaid
-%%{init: {"flowchart": {"curve": "linear"}}}%%
 flowchart TD
-  Start["Start a video download"] --> Resume["Read a saved checkpoint if one exists"]
-  Resume --> Fetch["Fetch missing video parts with retries"]
-  Fetch --> Outcome{"Parts available?"}
-  Outcome -->|"Yes"| Package["FFmpeg packages video and audio"]
-  Outcome -->|"Stopped or failed"| Preserve["Keep verified parts when a checkpoint can be saved"]
-  Package -->|"Packaging succeeded"| Save["Ask Chrome Downloads to save the output"]
-  Package -->|"Packaging failed"| PackagingFailure["Keep verified parts when a checkpoint can be saved"]
-  Save --> Result{"Chrome download result"}
-  Result -->|"Completed"| Cleanup["Remove temporary workspace"]
-  Result -->|"Interrupted or cancelled"| Report["Report that the file was not saved"]
+  Start["Start or resume a video download"] --> Resume["Read the checkpoint and compare it with saved parts"]
+  Resume --> Valid{"Does the checkpoint match the saved parts?"}
+  Valid -->|"Yes"| Prefix["Reuse the saved part files"]
+  Prefix --> Fetch["Fetch remaining segments"]
+  Valid -->|"No"| Restart["Start again from the first segment"]
+  Restart --> Fetch
+  Fetch --> Ready{"Are all video segments available?"}
+  Ready -->|"Yes"| Package["Package video and audio"]
+  Ready -->|"No, stopped, or failed"| Keep["Try to close the current part and save progress"]
+  Package --> Save{"Did Chrome save the output file?"}
+  Save -->|"Yes"| Cleanup["Remove temporary files"]
+  Save -->|"No"| Report["Show that the file was not saved"]
 ```
 
-**Save sequence: request acceptance and completed output**
+FFmpeg is the bundled media program that packages the downloaded video and audio. This step is called **remuxing**: FFmpeg copies the existing streams into the selected file format without compressing them again. MPEG-4 Part 14 (MP4) saves a selected Web Video Text Tracks (WebVTT) subtitle as a matching file beside the video, while Matroska (MKV) can store that subtitle inside the video file.
 
-This sequence shows the current save path. Chrome can report that a file has already completed when the extension checks its status. Otherwise, Chrome sends a later status event. Dashed event arrows are the visual convention used in this documentation. Unified Modeling Language (UML) normally uses a solid open arrow for an asynchronous signal.
+## Chrome saving a completed file
+
+Chrome can finish saving a file after the extension first requests the save. The extension checks the current status and listens for a later status event if the file is still in progress.
 
 ```mermaid
 sequenceDiagram
@@ -29,25 +34,29 @@ sequenceDiagram
   participant Extension as Extension downloader
   participant Downloads as Chrome Downloads
   Person->>Extension: Start the video download
-  Extension->>Downloads: Request the output file save
-  Downloads-->>Extension: Return the download identifier
-  Extension->>Downloads: Check the download status
+  Extension->>Downloads: Request a file save
+  Downloads-->>Extension: Return a download identifier
+  Extension->>Downloads: Check the current status
   Downloads-->>Extension: Return the current status
   alt Chrome reports completion or interruption
     Extension-->>Person: Show the save result
-  else Download still in progress
-    Note over Downloads: Chrome continues saving the file
-    Downloads-->>Extension: Event: download completed or interrupted
+  else Chrome is still saving the file
+    Note over Downloads: Chrome continues the save
+    Downloads-->>Extension: Event: file completed or interrupted
     Extension-->>Person: Show the save result
   end
 ```
 
-For a track download, the extension also checks Chrome's download history and can skip a file that still exists. If private storage is unavailable, the memory-backed fallback does not provide the same disk checkpoint. The diagram omits individual segment retries and subtitle handling.
+Chrome returns an identifier for the save request. The extension uses it to check whether that specific file is still downloading, has finished, or was interrupted. If it is still in progress, Chrome sends a later notification when its state changes.
 
-OPFS is Chrome's private disk area for the extension. It reduces the need to hold downloaded parts in browser memory when available. If OPFS cannot be opened, the download uses a memory-backed fallback. A checkpoint records which parts have completed. The downloader attempts to save a checkpoint after each complete part and when a download stops, so it can reuse verified parts later.
+## Resuming a download
 
-Chrome's downloads history may report a deleted file as existing until an asynchronous filesystem check finishes. Chrome limits how frequently it checks. See [maintenance and troubleshooting](maintenance.md) before diagnosing a skipped file. The bundled browser test waits for Chrome to update its record before checking a retry.
+Before reusing saved parts, the extension compares the checkpoint with the expected total segment count and the saved files' names and sizes. A checkpoint records closed files, how many segments each contains, and each file's expected size. This detects a missing file or a size mismatch, but it does not prove that every byte in a file is unchanged.
 
-FFmpeg performs a remux. A remux copies the existing video and audio into MP4 or MKV without changing their quality. An MP4 download can save a matching WebVTT subtitle file. An MKV download can store the selected subtitle inside the video file.
+If the checkpoint matches, the downloader reuses the saved prefix and fetches the remaining segments. If it is missing or invalid, the extension removes those temporary files and starts again from the first segment. When a download stops while a part is being written, the downloader tries to close the part and save progress. That attempt can fail, so the latest part may need to be fetched again.
 
-Related docs: [Architecture](architecture.md), [Maintenance and troubleshooting](maintenance.md), and [Testing and quality](testing-and-quality.md).
+A stable resume key identifies the same video even if the host issues a new signed media address. A signed address contains a temporary token that can grant access to media, so keep it private.
+
+For a Track download, the extension can skip a completed file when Chrome's Downloads history still reports it as present. After deleting a file outside the extension, let Chrome refresh that history before resuming. The [maintenance guide](maintenance.md#retry-a-file-deleted-outside-chrome) explains this case.
+
+The [architecture guide](architecture.md) shows how the downloader, temporary storage, and Chrome Downloads relate. The [testing guide](testing-and-quality.md) describes checks for packaging, subtitles, and interrupted work.
