@@ -99,6 +99,25 @@ interface SpaceMetadata {
   readonly displayView: string;
 }
 
+interface SpaceSectionOutline {
+  readonly title: string;
+  readonly sectionIds: readonly string[];
+  readonly topics: readonly {
+    readonly id: string;
+    readonly url: string;
+    readonly fileTitle: string;
+    readonly folderPath: readonly string[];
+  }[];
+}
+
+interface CurrentPageOutlineTopic {
+  readonly slug: string;
+  readonly sectionId: string;
+  readonly topicId: string;
+  readonly title: string;
+  readonly sectionTitle: string;
+}
+
 interface SpacePostOutlineItem {
   readonly id: string;
   readonly slug: string;
@@ -294,6 +313,14 @@ interface PageMediaResponse {
   const observedSpaceMetadata: { current: SpaceMetadata | null } = {
     current: null,
   };
+
+  const observedSpaceSectionOutline: { current: SpaceSectionOutline | null } = {
+    current: null,
+  };
+
+  const currentPageOutlineTopic: {
+    current: CurrentPageOutlineTopic | null;
+  } = { current: null };
 
   const spacePostsState: SpacePostsState = {
     spaceKey: "",
@@ -1874,6 +1901,106 @@ interface PageMediaResponse {
     );
   }
 
+  function publishSpaceSectionOutline(): void {
+    const baseOutline = observedSpaceSectionOutline.current;
+
+    if (!baseOutline) return;
+
+    const pageTopic = currentPageOutlineTopic.current;
+    const route = sidebarRoutePath.exec(location.pathname);
+
+    if (
+      !pageTopic ||
+      !route ||
+      pageTopic.slug.toLowerCase() !== route[1].toLowerCase() ||
+      pageTopic.sectionId !== route[2] ||
+      pageTopic.topicId !== route[3] ||
+      baseOutline.topics.some((topic) => topic.id === pageTopic.topicId)
+    ) {
+      publishTrackOutlineIfChanged(baseOutline.title, baseOutline.topics);
+
+      return;
+    }
+
+    const knownSectionIndex = baseOutline.sectionIds.indexOf(
+      pageTopic.sectionId,
+    );
+
+    const sectionNumber =
+      knownSectionIndex < 0
+        ? baseOutline.sectionIds.length + 1
+        : knownSectionIndex + 1;
+
+    const sectionTopicCount = baseOutline.topics.filter((topic) => {
+      const topicRoute = sidebarRoutePath.exec(new URL(topic.url).pathname);
+
+      return topicRoute?.[2] === pageTopic.sectionId;
+    }).length;
+
+    const topicNumber = sectionTopicCount + 1;
+    const sectionTitle = pageTopic.sectionTitle || `Section ${sectionNumber}`;
+
+    const activeTopic = Object.freeze({
+      id: pageTopic.topicId,
+      url: location.href,
+      fileTitle: `${sectionNumber}.${topicNumber} ${pageTopic.title}`,
+      folderPath: Object.freeze([
+        baseOutline.topics[0]?.folderPath[0] ||
+          trackRootFolderName(baseOutline.title, location.href),
+        `${sectionNumber}. ${sectionTitle}`,
+      ]),
+    });
+
+    publishTrackOutlineIfChanged(baseOutline.title, [
+      ...baseOutline.topics,
+      activeTopic,
+    ]);
+  }
+
+  function observeCurrentPageOutlineTopic(
+    resolved: URL | null,
+    parsed: ExternalValue,
+  ): void {
+    const route = sidebarRoutePath.exec(location.pathname);
+
+    if (!route || !resolved || !isObjectRecord(parsed)) return;
+
+    const topicRoute =
+      /^\/internal_api\/courses\/(\d+)\/sections\/([^/]+)\/lessons\/([^/]+)\/?$/i.exec(
+        resolved.pathname,
+      );
+
+    if (
+      !topicRoute ||
+      topicRoute[1] !== observedState.spaceId ||
+      topicRoute[2] !== route[2] ||
+      topicRoute[3] !== route[3]
+    ) {
+      return;
+    }
+
+    const lesson = isObjectRecord(parsed.lesson) ? parsed.lesson : parsed;
+    const topicId = validIdentifierString(lesson.id);
+    const title = firstStringField(lesson, ["name", "display_title", "title"]);
+
+    if (topicId !== route[3] || !title) return;
+
+    const section = isObjectRecord(lesson.section) ? lesson.section : null;
+
+    currentPageOutlineTopic.current = Object.freeze({
+      slug: route[1],
+      sectionId: route[2],
+      topicId,
+      title,
+      sectionTitle:
+        firstStringField(lesson, ["section_name", "section_title"]) ||
+        (section && firstStringField(section, ["name", "title"])) ||
+        "",
+    });
+
+    publishSpaceSectionOutline();
+  }
+
   function publishSpacePostsOutline(): void {
     if (!spacePostsState.recordsByKey.size) return;
 
@@ -2250,7 +2377,20 @@ interface PageMediaResponse {
       parsed.course_sections,
     );
 
-    publishTrackOutlineIfChanged(trackTitle, topics);
+    observedSpaceSectionOutline.current = Object.freeze({
+      title: trackTitle,
+      sectionIds: Object.freeze(
+        parsed.course_sections.flatMap((rawSection) => {
+          const section = isObjectRecord(rawSection) ? rawSection : null;
+          const sectionId = validIdentifierString(section?.id);
+
+          return sectionId ? [sectionId] : [];
+        }),
+      ),
+      topics,
+    });
+
+    publishSpaceSectionOutline();
   }
 
   function observeSpaceAndFilesMetadata(
@@ -2261,6 +2401,7 @@ interface PageMediaResponse {
     withCredentials: boolean,
   ): void {
     maybePublishSpaceOutline(parsed);
+    observeCurrentPageOutlineTopic(resolved, parsed);
 
     if (!resolved) return;
 
