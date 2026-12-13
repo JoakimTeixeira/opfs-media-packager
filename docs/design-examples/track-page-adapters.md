@@ -20,6 +20,8 @@ flowchart TD
   Validate --> Results["Add valid Topics and resources to scan results"]
 ```
 
+_Figure: The route classifier selects a supported scan path, while message and resource checks decide which discovered Topics can enter the scan results._
+
 The route family helps the coordinator choose how to handle scan and media requests. A matching path does not prove that the page loaded correctly, so the coordinator still checks message senders and resource details before using them. The [Track scan guide](../track-scan.md) explains how page information is collected and how fallback readers work.
 
 ## Why classify the route instead of the website host

@@ -1,28 +1,23 @@
 # Testing and quality
 
-Tests protect behaviours people can observe. A unit test checks one rule, an integration test checks connected parts exchanging information, and an end-to-end browser test follows a person's action through the extension. The [glossary](ubiquitous-language.md) explains the Track, Section, Topic, and media terms used in these examples.
+Tests protect behaviours people can observe. A unit test checks one rule, an integration test checks connected parts exchanging information, and an end-to-end test follows a person's action through the extension from the page to the visible result. The [glossary](ubiquitous-language.md) explains the Track, Section, Topic, and media terms used in these examples.
 
 ## Choose the test scope
 
-```text
-          A few complete user flows
-          End-to-end browser tests
-        Several connected extension parts
-             Integration tests
-       Many focused rule checks
-                Unit tests
-```
+![A test pyramid with many unit tests at the broad base, several integration tests in the middle, and a few end-to-end tests at the narrow top.](images/test-pyramid.svg)
+
+_Figure: Tier width represents relative test quantity, with many unit tests below fewer integration checks and a small set of end-to-end flows. Feedback is typically faster near the base. Contract and architecture tests sit beside the pyramid, while mutation testing assesses how well tests detect code changes._
 
 This distribution is called the **test pyramid**. The wide base represents many quick checks of individual rules, while the narrow top represents fewer tests that run a complete user flow in a browser. Contract tests check that files agree on names and formats. Architecture tests check which parts are allowed to depend on each other. Mutation testing is a separate technique that checks whether tests notice a deliberate change to a rule.
 
-| Check type         | What the check runs                                                                                                            | Example in the extension                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Unit               | One rule with controlled inputs.                                                                                               | Count Portable Document Format (PDF) files in a Topic's document lists.              |
-| Integration        | Connected extension code with browser or network calls under test control.                                                     | Send a Track scan message and check the returned Topic resources.                    |
-| Contract           | Two files or systems that must agree on names or formats.                                                                      | Check that every extension page named by the manifest exists in the generated build. |
-| Architecture       | Code that must obey a dependency boundary.                                                                                     | Check that shared rules do not import a browser page.                                |
-| End-to-end browser | The built extension running in Chromium, the open-source browser behind Chrome, controlled by Playwright, a browser test tool. | Navigate between Tracks and check that the visible Topic list matches the open page. |
-| Mutation           | A temporary, deliberate change to a rule plus the tests that cover it.                                                         | Change a decision and check that a test fails or times out.                          |
+| Check type   | What the check runs                                                                                                            | Example in the extension                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Unit         | One rule with controlled inputs.                                                                                               | Count Portable Document Format (PDF) files in a Topic's document lists.              |
+| Integration  | Connected extension code with browser or network calls under test control.                                                     | Send a Track scan message and check the returned Topic resources.                    |
+| Contract     | Two files or systems that must agree on names or formats.                                                                      | Check that every extension page named by the manifest exists in the generated build. |
+| Architecture | Code that must obey a dependency boundary.                                                                                     | Check that shared rules do not import a browser page.                                |
+| End-to-end   | The built extension running in Chromium, the open-source browser behind Chrome, controlled by Playwright, a browser test tool. | Navigate between Tracks and check that the visible Topic list matches the open page. |
+| Mutation     | A temporary, deliberate change to a rule plus the tests that cover it.                                                         | Change a decision and check that a test fails or times out.                          |
 
 Browser tests use sample media and local pages that imitate supported sites. They cannot establish compatibility with every real video player, so inspect a sample output's format, duration, subtitles, and audio/video alignment when changing video packaging.
 
@@ -45,6 +40,8 @@ src/tests/
 └── support/           Reusable test inputs
 ```
 
+_Figure: Test sources are grouped under `src/tests/` by scope, while reusable test setup stays in support folders._
+
 The production extension must not import helpers from `support/`, where tests keep reusable setup and sample inputs. Each test should receive fresh browser, queue, and storage state so one test cannot change another test's result.
 
 ## Set up repeatable examples
@@ -66,6 +63,8 @@ flowchart TD
   Integration["Integration test checks document details in the reply"] -. "checks" .-> Reply
   Browser["Browser test checks the visible Track row"] -. "checks" .-> Row
 ```
+
+_Figure: The same PDF total can be checked at three boundaries, from the counting rule to the scan reply to the visible Track row._
 
 For example, the sample Topic has one PDF in `documents.pdfs` and another in `documents.files`. Both fields are lists of downloadable documents, so the test should expect a count of two. The code below is an adapted excerpt from [`track-view.test.ts`](../src/tests/unit/extension/track-view.test.ts). Its import path assumes that the excerpt is placed under `src/tests/unit/extension/`.
 

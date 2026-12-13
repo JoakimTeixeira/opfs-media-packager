@@ -1,0 +1,66 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 760 460"
+  role="img"
+  aria-labelledby="title description"
+>
+  <title id="title">Test pyramid</title>
+  <desc id="description">
+    Many focused unit tests form the wide base, several integration tests form
+    the middle, and a few end-to-end tests form the narrow top. Feedback is
+    typically faster near the base and slower near the top.
+  </desc>
+  <style>
+    text {
+      fill: #17212b;
+      font-family: Arial, Helvetica, sans-serif;
+      text-anchor: middle;
+      paint-order: stroke;
+      stroke: #ffffff;
+      stroke-linejoin: round;
+      stroke-width: 3px;
+    }
+    .tier-title {
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .tier-detail {
+      font-size: 16px;
+    }
+    .feedback {
+      font-size: 14px;
+      font-weight: 700;
+      stroke-width: 5px;
+    }
+  </style>
+  <path
+    d="M380 35 510 155H250Z"
+    fill="#f2f4f5"
+    stroke="#344250"
+    stroke-width="2"
+  />
+  <path
+    d="m250 165h260l78 120H172Z"
+    fill="#e2e6e9"
+    stroke="#344250"
+    stroke-width="2"
+  />
+  <path
+    d="m172 295h416l103 125H69Z"
+    fill="#d2d8dd"
+    stroke="#344250"
+    stroke-width="2"
+  />
+  <text class="tier-title" x="380" y="83">End-to-end</text>
+  <text class="tier-title" x="380" y="105">tests</text>
+  <text class="tier-detail" x="380" y="132">A few complete user flows</text>
+  <text class="tier-title" x="380" y="218">Integration tests</text>
+  <text class="tier-detail" x="380" y="247">
+    Several connected extension parts
+  </text>
+  <text class="tier-title" x="380" y="352">Unit tests</text>
+  <text class="tier-detail" x="380" y="382">Many focused rule checks</text>
+  <text class="feedback" x="380" y="448">
+    More tests and faster feedback toward the base
+  </text>
+</svg>

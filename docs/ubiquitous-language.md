@@ -10,6 +10,8 @@ Track
     └── Topic
 ```
 
+_Figure: A Track contains Sections, and each Section contains Topics._
+
 A **Track** is an ordered set of learning or event content. A **Section** groups related Topics inside a Track. A **Topic** is one entry in a Section and may have a video, subtitles, companion documents, or any combination of them.
 
 ## Product terms
