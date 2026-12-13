@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "npm run build:extension && node scripts/check-extension-files.ts",
-    "build:extension": "esbuild src/app.ts src/background.ts src/track.ts src/popup.ts --bundle --format=esm --target=chrome120 --sourcemap --tree-shaking=true --outdir=dist && esbuild src/content.ts src/page-track-probe.ts --bundle --format=iife --target=chrome120 --sourcemap --tree-shaking=true --outdir=dist",
+    "build:styles": "sass --no-source-map --style=expanded src/scss/app/index.scss:dist/styles.css src/scss/popup/index.scss:dist/popup.css src/scss/track/index.scss:dist/track.css",
+    "build:extension": "npm run build:styles && esbuild src/app.ts src/background.ts src/track.ts src/popup.ts --bundle --format=esm --target=chrome120 --sourcemap --tree-shaking=true --outdir=dist && esbuild src/content.ts src/page-track-probe.ts --bundle --format=iife --target=chrome120 --sourcemap --tree-shaking=true --outdir=dist",
     "test": "vitest run",
     "test:unit": "vitest run src/tests/unit",
     "test:integration": "vitest run src/tests/integration",
@@ -56,6 +57,7 @@
     "knip": "^5.88.1",
     "lucide": "^1.73.0",
     "prettier": "^3.10.1",
+    "sass": "^1.109.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.57.1",
     "vitest": "^5.1.1"

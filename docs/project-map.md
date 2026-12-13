@@ -10,21 +10,27 @@ src/
 ├── popup.ts / popup.html
 ├── track.ts / track.html
 ├── app.ts / index.html
+├── scss/
+│   ├── app.scss / popup.scss / track.scss
+│   ├── app/
+│   ├── popup/
+│   └── track/
 ├── lib/
 └── tests/
 ```
 
-_Figure: Browser entry points, shared rules, and tests are grouped under the extension's `src/` directory._
+_Figure: Browser entry points, SCSS page styles, shared rules, and tests are grouped under the extension's `src/` directory._
 
-| Area                                                                  | Responsibility                                                                                          | Start here when…                                                  |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Background coordinator ([`src/background.ts`](../src/background.ts))  | Receives messages, coordinates scans, and applies request permission to selected media.                 | A scan or download request stops between extension pages.         |
-| Page reader ([`src/content.ts`](../src/content.ts))                   | Detects media on the open site and reports it to the extension.                                         | A video, quality, or subtitle is missing from the popup.          |
-| Track probe ([`src/page-track-probe.ts`](../src/page-track-probe.ts)) | Observes page requests and responses to find Track Topics and their resources.                          | The Track scan misses a Topic or companion document.              |
-| Popup ([`src/popup.ts`](../src/popup.ts))                             | Shows detected video streams and their download options.                                                | The popup shows the wrong video, quality, or subtitle.            |
-| Track page ([`src/track.ts`](../src/track.ts))                        | Shows discovered Topics, resource counts, and Track download settings.                                  | A Topic row, count, selection, or setting is wrong.               |
-| Downloader ([`src/app.ts`](../src/app.ts))                            | Fetches video parts, packages the selected output, saves files, and resumes interrupted work.           | A video, subtitle, or companion document is missing or incorrect. |
-| Shared rules ([`src/lib/`](../src/lib/))                              | Applies media, security, Track scan, and download decisions.                                            | More than one page needs the same rule.                           |
-| Tests ([`src/tests/`](../src/tests/))                                 | Check a rule, messages between extension parts, file agreements, browser behaviour, or code boundaries. | You need to reproduce a behaviour or protect it from regression.  |
+| Area                                                                  | Responsibility                                                                                                   | Start here when…                                                  |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Background coordinator ([`src/background.ts`](../src/background.ts))  | Receives messages, coordinates scans, and applies request permission to selected media.                          | A scan or download request stops between extension pages.         |
+| Page reader ([`src/content.ts`](../src/content.ts))                   | Detects media on the open site and reports it to the extension.                                                  | A video, quality, or subtitle is missing from the popup.          |
+| Track probe ([`src/page-track-probe.ts`](../src/page-track-probe.ts)) | Observes page requests and responses to find Track Topics and their resources.                                   | The Track scan misses a Topic or companion document.              |
+| Popup ([`src/popup.ts`](../src/popup.ts))                             | Shows detected video streams and their download options.                                                         | The popup shows the wrong video, quality, or subtitle.            |
+| Track page ([`src/track.ts`](../src/track.ts))                        | Shows discovered Topics, resource counts, and Track download settings.                                           | A Topic row, count, selection, or setting is wrong.               |
+| Page styles ([`src/scss/`](../src/scss/))                             | Groups shared theme and accessibility rules with page styles. The build combines them into CSS files in `dist/`. | A page style changes or two pages need the same rule.             |
+| Downloader ([`src/app.ts`](../src/app.ts))                            | Fetches video parts, packages the selected output, saves files, and resumes interrupted work.                    | A video, subtitle, or companion document is missing or incorrect. |
+| Shared rules ([`src/lib/`](../src/lib/))                              | Applies media, security, Track scan, and download decisions.                                                     | More than one page needs the same rule.                           |
+| Tests ([`src/tests/`](../src/tests/))                                 | Check a rule, messages between extension parts, file agreements, browser behaviour, or code boundaries.          | You need to reproduce a behaviour or protect it from regression.  |
 
 The [architecture guide](architecture.md) shows how these areas communicate, and the [testing guide](testing-and-quality.md) explains which test scope fits each change. See the [glossary](ubiquitous-language.md) for product terms used in source, tests, and these guides.

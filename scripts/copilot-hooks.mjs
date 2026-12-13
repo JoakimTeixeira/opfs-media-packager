@@ -34,6 +34,7 @@ const formatExtensions = new Set([
   ".md",
   ".mdx",
   ".mjs",
+  ".scss",
   ".ts",
   ".tsx",
   ".yaml",

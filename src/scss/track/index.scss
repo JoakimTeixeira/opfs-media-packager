@@ -1,0 +1,7 @@
+@use "../index" as shared;
+@use "layout";
+@use "topics";
+@use "responsive";
+
+@include shared.focus-ring(var(--focus));
+@include shared.reduced-motion;
