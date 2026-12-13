@@ -4,19 +4,19 @@ Choose a guide for the task you are doing, then follow its links for related gui
 
 ## Choose a guide
 
-| If you need to…                                              | Read                                                                                |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| Understand the extension's parts and how they communicate    | [Architecture](architecture.md)                                                     |
-| Find the code area that owns a behaviour                     | [Project map](project-map.md)                                                       |
-| Learn the meanings of Track, Section, Topic, and media terms | [Ubiquitous language](ubiquitous-language.md)                                       |
-| Understand how Track scanning finds Topics                   | [Track scan](track-scan.md)                                                         |
-| Follow a video from download through save or resume          | [Download and resume](download-and-resume.md)                                       |
-| Apply the extension's design rules or see a code example     | [Design guidelines](design-guidelines.md) and [design examples](design-examples.md) |
-| Add or review tests                                          | [Testing and quality](testing-and-quality.md)                                       |
-| Diagnose a failed workflow                                   | [Maintenance and troubleshooting](maintenance.md)                                   |
-| Choose checks for a behaviour that could break               | [Regression checks](regression-checks.md)                                           |
-| Understand the code style rules                              | [Object Calisthenics profile](object-calisthenics.md)                               |
-| Review past releases                                         | [Changelog](CHANGELOG.md)                                                           |
+| If you need to…                                              | Read                                                  |
+| ------------------------------------------------------------ | ----------------------------------------------------- |
+| Understand the extension's parts and how they communicate    | [Architecture](architecture.md)                       |
+| Find the code area that owns a behaviour                     | [Project map](project-map.md)                         |
+| Learn the meanings of Track, Section, Topic, and media terms | [Ubiquitous language](ubiquitous-language.md)         |
+| Understand how Track scanning finds Topics                   | [Track scan](track-scan.md)                           |
+| Follow a video from download through save or resume          | [Download and resume](download-and-resume.md)         |
+| Apply the extension's design rules with worked examples      | [Design guidelines](design-guidelines.md)             |
+| Add or review tests                                          | [Testing and quality](testing-and-quality.md)         |
+| Diagnose a failed workflow                                   | [Maintenance and troubleshooting](maintenance.md)     |
+| Choose checks for a behaviour that could break               | [Regression checks](regression-checks.md)             |
+| Understand the code style rules                              | [Object Calisthenics profile](object-calisthenics.md) |
+| Review past releases                                         | [Changelog](CHANGELOG.md)                             |
 
 ## Reading paths
 

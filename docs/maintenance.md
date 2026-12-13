@@ -34,6 +34,8 @@ After someone deletes a file from the Downloads folder, Chrome's download histor
 
 When a code change breaks behaviour that used to work, add a test that reproduces the visible failure with fictional Track and Topic names and web addresses. Then make the smallest code change that fixes it and rerun the focused test.
 
+For example, when a Track navigation change affects browser Back, use the navigation case in the [regression guide](regression-checks.md) to check that the restored Track title and Topic list match the page.
+
 Also check nearby behaviours that share the same rule: a Track scan can affect resource counts, a queue change can affect cancellation and resume, and file validation can affect both videos and companion documents. Use the [regression guide](regression-checks.md) to choose related cases, then consult [testing and quality](testing-and-quality.md) for wider checks.
 
 Do not copy signed media addresses, session credentials, or personal information into documentation or shared test examples.

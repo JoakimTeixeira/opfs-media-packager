@@ -74,7 +74,21 @@ Chrome returns an identifier for the save request. The extension uses it to chec
 
 Before reusing saved parts, the extension compares the checkpoint with the expected total segment count and the saved files' names and sizes. A checkpoint records closed files, how many segments each contains, and each file's expected size. This detects a missing file or a size mismatch, but it does not prove that every byte in a file is unchanged.
 
-If the checkpoint matches, the downloader reuses the saved prefix and fetches the remaining segments. If it is missing or invalid, the extension removes those temporary files and starts again from the first segment. When a download stops while a part is being written, the downloader tries to close the part and save progress. That attempt can fail, so the latest part may need to be fetched again.
+For example, suppose a video has five ordered segments and the checkpoint lists a valid part file containing the first two. Resume reuses those two segments, then fetches the last three. If the checkpoint or a listed file is missing or does not match, the extension removes the temporary parts and starts from segment one.
+
+```mermaid
+flowchart TD
+  Start["Resume the video download"] --> Check["Compare checkpoint with saved part files"]
+  Check --> Valid{"Do the files match the checkpoint?"}
+  Valid -->|"Yes"| Reuse["Reuse the saved prefix"]
+  Reuse --> Fetch["Fetch remaining segments"]
+  Valid -->|"No"| Restart["Remove temporary parts and start at segment one"]
+  Restart --> Fetch
+```
+
+_Figure: A valid checkpoint reuses the saved prefix before fetching missing segments, while a mismatch restarts from the first segment._
+
+When a download stops while a part is being written, the Downloader tries to close the part and save progress. That attempt can fail, so the latest part may need to be fetched again.
 
 A stable resume key identifies the same video even if the host issues a new signed media address. A signed address contains a temporary token that can grant access to media, so keep it private.
 
