@@ -1,0 +1,159 @@
+.selection-bar {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 20px;
+}
+
+#selection-count {
+  color: var(--ink-track-selection);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.selection-actions {
+  display: flex;
+  gap: 8px;
+}
+
+ol {
+  list-style: none;
+  margin-bottom: 0;
+  margin-top: 10px;
+  overflow: hidden;
+  padding: 4px 18px;
+}
+
+li {
+  align-items: center;
+  border-bottom: 1px solid var(--line-soft);
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+  padding: 15px 0;
+  transition: background-color 120ms ease;
+
+  &:not(.topic-resource-guide):hover {
+    background: var(--surface-soft);
+  }
+
+  &.deselected {
+    opacity: 0.62;
+  }
+
+  &.unavailable {
+    opacity: 0.56;
+  }
+
+  &:last-child {
+    border: 0;
+  }
+}
+
+.topic-resource-guide {
+  align-items: end;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 8px 0 5px;
+}
+
+.topic-resource-legend,
+.topic-resources {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(9, 36px);
+}
+
+.topic-resource-legend {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.topic-resource-guide-spacer {
+  min-width: 0;
+}
+
+.topic-empty-state {
+  background: var(--surface-empty);
+  border: 0;
+  border-radius: 9px;
+  color: var(--ink-empty);
+  display: block;
+  line-height: 1.5;
+  margin: 8px 0;
+  padding: 18px;
+}
+
+li.unavailable .topic-row,
+.topic-select:disabled {
+  cursor: not-allowed;
+}
+
+.topic-row {
+  align-items: flex-start;
+  cursor: pointer;
+  display: flex;
+  flex: 1;
+  font-weight: 400;
+  gap: 12px;
+  min-width: 0;
+}
+
+.topic-select {
+  accent-color: var(--brand);
+  cursor: pointer;
+  flex-shrink: 0;
+  height: 16px;
+  margin: 2px 0 0;
+  width: 16px;
+}
+
+.topic-name {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.topic-folder {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+
+.topic-resources {
+  flex: none;
+}
+
+.topic-resource {
+  align-items: center;
+  color: var(--ink-resource);
+  display: inline-flex;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  gap: 3px;
+  justify-content: center;
+  min-height: 22px;
+  white-space: nowrap;
+
+  &.is-empty {
+    visibility: hidden;
+  }
+
+  svg {
+    fill: none;
+    flex: none;
+    height: 14px;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
+    width: 14px;
+  }
+}
+
+.topic-resource-count {
+  min-width: 8px;
+}

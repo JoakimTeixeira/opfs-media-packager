@@ -1,0 +1,115 @@
+.scan {
+  align-items: center;
+  background: var(--brand);
+  color: var(--ink-on-brand);
+  display: inline-flex;
+  flex: none;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.stream-header {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.icon-button {
+  align-items: center;
+  background: var(--surface-icon-button);
+  color: var(--ink-icon-button);
+  display: inline-flex;
+  justify-content: center;
+  min-height: 30px;
+  min-width: 30px;
+  padding: 6px;
+
+  &:hover,
+  &.copied {
+    background: var(--surface-icon-button-hover);
+    color: var(--ink-on-brand);
+  }
+}
+
+.badge {
+  background: var(--brand-badge);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 6px;
+}
+
+.copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host {
+  color: var(--ink-host);
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.controls {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 10px;
+}
+
+.quality,
+.subtitle,
+.output,
+.concurrency,
+.download-mode {
+  background: var(--surface-notice);
+  border: 1px solid var(--line-control);
+  border-radius: 7px;
+  color: var(--ink-on-brand);
+  font: inherit;
+  font-size: 12px;
+  min-width: 0;
+  padding: 7px;
+
+  &:hover {
+    border-color: var(--line-control-hover);
+  }
+}
+
+.download-mode {
+  grid-column: 1 / -1;
+}
+
+.download {
+  align-items: center;
+  background: var(--brand);
+  color: var(--ink-on-brand);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 5px;
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+
+.scan:hover,
+.download:hover {
+  background: var(--brand-hover);
+}
+
+.empty {
+  background: var(--surface-empty);
+  border: 1px dashed var(--line-empty);
+  border-radius: 10px;
+  color: var(--ink-empty);
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 5px 0;
+  padding: 16px;
+}
