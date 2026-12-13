@@ -54,7 +54,7 @@ test("should flag legacy domain terms in docs, HTML, identifiers, and production
 test("should allow documented external routes, API fields, remote playlist.m3u8 filenames, and changelog entries", () => {
   assert.deepStrictEqual(
     findUbiquitousLanguageViolations(
-      "docs/decisions.md",
+      "docs/design-examples/track-page-adapters.md",
       'trackAdapterId("https://media.example/c/topic/sections/1/lessons/2");\ntrackAdapterId("/courses/intro");\nfilename === "playlist.m3u8";',
     ),
     [],

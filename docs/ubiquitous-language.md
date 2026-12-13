@@ -1,57 +1,52 @@
-# Ubiquitous Language
+# Ubiquitous language
 
-OPFS Media Packager uses one shared vocabulary across source code, UI copy, tests, and documentation. Link to this glossary instead of repeating its definitions.
+Ubiquitous language means using the same product terms in the extension, source code, tests, and documentation. Shared names help a reader connect a button, a rule, and a test to the same behaviour.
 
-## Core domain hierarchy
+## The Track hierarchy
 
-`Track → Section → Topic`
+```text
+Track
+└── Section
+    └── Topic
+```
 
-- A **Track** is an ordered collection of learning or event pages discovered on a supported site.
-- A **Section** is a logical chapter, module, or grouping inside a track.
-- A **Topic** is one entry inside a track (which may have a video stream, subtitles, companion documents, or any combination).
+A **Track** is an ordered set of learning or event content. A **Section** groups related Topics inside a Track. A **Topic** is one entry in a Section and may have a video, subtitles, companion documents, or any combination of them.
 
-## Canonical glossary
+## Product terms
 
-| Term                | Meaning                                                                                                                |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Track               | Ordered collection of sections and topics (`TrackOutline`, `TrackScan`, `TrackDownloadPlan`).                          |
-| Section             | Logical grouping of topics inside a track, reflected in output folder paths.                                           |
-| Topic               | One entry within a track or section (`UsableTrackTopic`, `DiscoveredTopic`, `TrackTopicDownload`).                     |
-| Video stream        | Detected playable HLS or direct video source exposed in the popup or discovered for a topic.                           |
-| HLS manifest        | General `.m3u8` index describing a stream (`parseHlsManifest`, `hlsManifestKind`).                                     |
-| Master manifest     | Multivariant `.m3u8` manifest listing quality variants and audio or subtitle renditions (`MasterManifestAnalysis`).    |
-| Media manifest      | Segment-level `.m3u8` manifest listing ordered media segments (`MediaManifestAnalysis`).                               |
-| Companion documents | Supplemental non-video topic assets: Markdown notes, images, PDFs, attachments, diagrams, and slides.                  |
-| Track scan          | Headless or worker-assisted scan that resolves videos, subtitles, and companion documents across a track's topics.     |
-| Track queue         | Ordered batch download of selected topics with `topic`, `unauthorized`, `rate-limited`, and `engine` failure handling. |
-| Segment             | One sequential chunk referenced by a media manifest.                                                                   |
-| Checkpoint          | Verified OPFS resume metadata recording completed segment counts and part files.                                       |
-| Remux               | Lossless repackaging of downloaded video and audio segments into MP4 or MKV via FFmpeg.                                |
+| Term                                                    | Meaning in this extension                                                                                                                                                                                                   |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Video stream                                            | A playable video source discovered on a page or for a Topic. One source can offer several quality options.                                                                                                                  |
+| Hypertext Transfer Protocol (HTTP) Live Streaming (HLS) | A streaming method that describes ordered media segments in `.m3u8` manifests. A master manifest links quality choices to media manifests.                                                                                  |
+| Master manifest                                         | An HLS file that lists available quality choices and links to their media manifests.                                                                                                                                        |
+| Media manifest                                          | An HLS file that lists the ordered segments for one video or audio stream.                                                                                                                                                  |
+| Segment                                                 | A small, ordered piece of an HLS video or audio stream. The downloader fetches segments, then packages the complete media.                                                                                                  |
+| Temporary part file                                     | A browser-managed file that groups several consecutive video segments while the Downloader works. A checkpoint records its size and the segments it contains.                                                               |
+| Subtitle                                                | Text that displays spoken content, usually from a Web Video Text Tracks (WebVTT, `.vtt`) file.                                                                                                                              |
+| Companion document                                      | A non-video resource linked to or attached to a Topic. It can be a Markdown note, PDF, image, or diagram. A presentation link can be exported as a PDF, while an attached PowerPoint file keeps its `.ppt` or `.pptx` type. |
+| Media host                                              | The server that provides the learning page, its API responses, or media files.                                                                                                                                              |
+| Page adapter                                            | Route classification identifies a supported page pattern, then scan handling reads and validates its Track and Topic details. A matching route alone does not confirm that the page loaded correctly.                       |
+| Track scan                                              | A search that finds Topics and the videos, subtitles, and companion documents available for each one.                                                                                                                       |
+| Track queue                                             | The ordered set of Topics selected for download. The queue records which Topics completed, were cancelled, or failed so it can decide what to retry.                                                                        |
+| Checkpoint                                              | A saved list of closed temporary part files, their sizes, and the number of segments in each. The Downloader compares it with the saved files before reusing a completed prefix.                                            |
+| Origin Private File System (OPFS)                       | Browser-managed storage the extension uses for temporary part files and checkpoints.                                                                                                                                        |
+| Remux                                                   | Copying existing video and audio into MPEG-4 Part 14 (MP4) or Matroska (MKV) without compressing them again. The bundled FFmpeg media program performs this work.                                                           |
 
-## Disallowed legacy domain terms
+## Names at website boundaries
 
-Do not introduce or retain these legacy domain terms in extension UI, internal identifiers, comments, prose, or tests:
+Some websites use different words for the same product concept. A page response may call a Topic a `lesson`, for example. Keep the website's field name where the extension reads that response, then use **Topic** in extension logic, tests, and user-facing text. The same rule applies when an external page uses `course` for a Track or `playlist` for a media manifest.
 
-| Legacy term              | Replace with                                                           |
-| ------------------------ | ---------------------------------------------------------------------- |
-| `lesson`                 | `topic`                                                                |
-| `course`                 | `track`                                                                |
-| `playlist` (domain/UI)   | `track` (for topic collections) or `HLS` / `master` / `media manifest` |
-| `playlist item` / `item` | `topic` (when referring to a track entry or queue failure kind)        |
+These external names are part of the website's protocol, the required field names and data structure used to exchange information. Renaming a field while reading a response could stop the extension from understanding the page. The adapter can translate that field into **Topic** after it reads the response, which keeps the extension's vocabulary consistent without changing the website's format.
 
-## External boundary exceptions
+## Terms to avoid in product code and copy
 
-Third-party URL routes, JSON payloads, localized site DOM strings, media filenames, and browser APIs are external protocols and must stay intact at their anti-corruption boundaries:
+| Avoid when describing a Track         | Use     |
+| ------------------------------------- | ------- |
+| `course`                              | `Track` |
+| `lesson`                              | `Topic` |
+| `playlist` for a set of Topics        | `Track` |
+| `playlist item` or `item` for a Topic | `Topic` |
 
-- **External URL routes**: `/courses/`, `/c/<slug>/sections/<id>/lessons/<id>`, and `/internal_api/courses/.../lessons/...`.
-- **External API keys**: `lesson`, `lessons`, `course_sections`, `course_lessons`, `course_section_id`, `course_url`, `next_lesson_url`, `previous_lesson_url`, `prev_lesson_url`, `next_lesson`, `previous_lesson`, `prev_lesson`, `lesson_type`, `lessonType`, and API `items`.
-- **Localized site DOM tokens**: page-matching patterns such as `/(?:aula|lesson|...)/i` in page readers.
-- **Remote media filenames**: literal `.m3u8` filenames such as `playlist.m3u8` and `master.m3u8` in network URLs.
-- **Browser and library APIs**: Chrome `manifest.json` (`getManifest()`), `chrome.downloads.DownloadItem`, HTML `listItem`, and FFmpeg concat manifests (`buildConcatManifest`).
-- **Historical changelog**: `docs/CHANGELOG.md` preserves past release entries verbatim.
+Keep literal external field names, web addresses, filenames, and Chrome function names where a website or browser requires them. Do not copy those names into new internal identifiers or user-facing text.
 
-## Enforcement
-
-Run `npm run check:language` (`scripts/check-ubiquitous-language.ts`, included in `npm run check:quality` and `npm run verify`) to verify documentation, HTML copy, identifiers, and UI strings stay aligned with this glossary.
-
-Related docs: [Agent guide](../AGENTS.md), [Architecture](architecture.md), and [Project map](project-map.md).
+For an example of a website route that keeps its external wording while the extension uses Topic, see [Track page adapters](design-examples/track-page-adapters.md). The [project map](project-map.md) links product areas to the code that owns them.
