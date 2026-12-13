@@ -168,6 +168,13 @@ test("should keep page-originated data behind a validated message and URL bounda
 
 const ALLOWED_PUBLIC_INTEGRATION_HOSTS = new Set([
   "developer.chrome.com",
+  "www.pearson.com",
+  "leanpub.com",
+  "www.manning.com",
+  "martinfowler.com",
+  "testing.googleblog.com",
+  "playwright.dev",
+  "stryker-mutator.io",
   "nodejs.org",
   "www.w3.org",
   "unpkg.com",

@@ -1,47 +1,39 @@
 # Maintenance and troubleshooting
 
-This guide helps a contributor locate the code and verify changes to OPFS Media Packager.
+Start with the symptom someone can see. Use the [project map](project-map.md) to find the extension area that owns it, then use the [testing guide](testing-and-quality.md) to choose a check for the behaviour. For example, if the popup detects a video but the download is refused, check whether the signed-in page can still access that media.
 
-## Find the owning code
+## Find the responsible area
 
-The browser entry points are in [`src/`](../src/). The [architecture map](project-map.md) identifies each entry point and its responsibility. Reusable rules live in [`src/lib/`](../src/lib/). Tests live in [`src/tests/`](../src/tests/), grouped into unit, integration, browser, contract, and architecture checks.
+| Symptom or change                                 | First area to inspect                            | Behaviour to check                                                       |
+| ------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------ |
+| A video or Topic is missing                       | Page readers and Track scanning                  | The supported page structure and the message returned to the Track page. |
+| Track rows or resource counts are wrong           | Track page and resource counting rules           | The scan reply and the visible row for that Topic.                       |
+| A download stops or resumes at the wrong Topic    | Download coordinator and queue rules             | Cancellation, failure handling, and saved Track progress.                |
+| A subtitle is missing or belongs to another Topic | Subtitle discovery and media validation          | Language selection and the subtitle file saved for the selected Topic.   |
+| A document or image is wrong                      | Companion-document discovery and file validation | The source Topic, file type, and final filename.                         |
+| A video is incomplete or plays incorrectly        | Video download and packaging                     | Segment order, duration, audio/video alignment, and subtitle output.     |
 
-| Change                          | Where to start                                                               | Evidence to find or add                                             |
-| ------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Track page detection            | Page adapters in `src/lib/` and the page-observation entry points in `src/`. | Adapter rules and track-scan integration tests.                     |
-| Topic request pacing            | Track scanning entry points in `src/`.                                       | Integration tests for request spacing, retries, and host limits.    |
-| Download queue and cancellation | Downloader entry point in `src/` and queue rules in `src/lib/`.              | Browser tests for cancellation, resume, and access failures.        |
-| File names and destination      | Filename and download-folder rules in `src/lib/`.                            | Tests for valid names, matching subtitles, and destination folders. |
-| Stored video parts and resume   | Download coordination in `src/` and checkpoint rules in `src/lib/`.          | Checkpoint validation and browser download recovery tests.          |
-| Subtitle language and filtering | Subtitle rules in `src/lib/`.                                                | Tests for language recognition and usable subtitle tracks.          |
-
-Search for the named responsibility or behaviour within these folders. Run the relevant tests before and after changing it, then run the release checks below.
+Use the responsibility in this table to guide your search, and keep the product name **Topic** in internal code and tests even when an external page uses a different word. The [glossary](ubiquitous-language.md) explains this naming rule.
 
 ## Diagnose common failures
 
-| Symptom                            | First checks                                                                                                                                                                             |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No video appears in the popup      | Reload the source page after installing the extension, play the video and check whether its media request is supported. Verify the active tab and popup detection tests.                 |
-| HTTP 401 or 403                    | Confirm the page still plays the video in the signed-in session. Refresh the page and inspect how the media request is authorized. Do not copy or publish signed URLs or credentials.    |
-| HTTP 429 or 503                    | The host may be overloaded or asking for fewer requests. Check the page scan retry policy and the separate segment download retry policy. Wait before retrying.                          |
-| Save dialog appears for every file | Check Chrome's setting at `chrome://settings/downloads`. Automatic saving depends on the browser's configured download behaviour.                                                        |
-| Large video fails or cannot resume | Check available disk space and browser storage access. Review checkpoint validation, the browser download test and the memory-backed fallback.                                           |
-| Video plays incorrectly            | Check duration, audio and video synchronization in a media player. Capture a small reproducible media sample when authorized and compare input with output using media inspection tools. |
+| Symptom                                                     | Checks                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No video appears in the popup                               | Reload the source page after installing the extension, play the video, and confirm the page uses a supported media format. Check that the popup reads the active tab.                                                                                                         |
+| The page plays a video but the extension cannot download it | First check whether the popup detected the video. If it did, check whether the signed-in session can access the media. Hypertext Transfer Protocol (HTTP) status 401 or 403 means access was refused. Refresh the source page and retry. Keep signed media addresses private. |
+| Track scanning stops                                        | Check whether the Track page reports a rate limit. The server may ask the scanner to wait before retrying. Keep the Topics already found and try again after the host accepts requests.                                                                                       |
+| Chrome asks where to save every file                        | Check Chrome's download setting. Automatic saving depends on the person's browser configuration.                                                                                                                                                                              |
+| A large video fails or cannot resume                        | Check available disk space and browser-managed storage. A checkpoint records the temporary part files and the segments each contains, so the Downloader can reuse a valid prefix.                                                                                             |
+| A saved video plays incorrectly                             | Check duration, audio/video alignment, and subtitle selection in a media player. Use a small authorized sample when comparing input and output.                                                                                                                               |
 
-## Review and release
+## Retry a file deleted outside Chrome
 
-Run `npm ci`, `npm run build`, then the checks in [testing-and-quality.md](testing-and-quality.md). Run `npm run test:mutation` separately. Record the exact command and result in the change description.
+After someone deletes a file from the Downloads folder, Chrome's download history may still list it as present. Let Chrome refresh its Downloads history after the deletion, then resume the Track. If Chrome still lists the file, the extension may skip it. The [download guide](download-and-resume.md#resuming-a-download) explains how this history affects recovery.
 
-The current harness scan is L4 at 105/105. The read-only change verifier is available as both a Copilot custom agent and an OpenCode subagent.
+## Review a change
 
-For a reported regression, add a test that reproduces the user-visible behaviour before changing the implementation. Use fictional URLs and remove access tokens from shared test data and logs.
+When a code change breaks behaviour that used to work, add a test that reproduces the visible failure with fictional Track and Topic names and web addresses. Then make the smallest code change that fixes it and rerun the focused test.
 
-When reviewing a change, confirm the affected documents identify the entry point, behaviour, error handling and tests. Check whether any linked architecture decision still describes the implementation. Record unchecked assumptions and any manual media playback that was not performed.
+Also check nearby behaviours that share the same rule: a Track scan can affect resource counts, a queue change can affect cancellation and resume, and file validation can affect both videos and companion documents. Use the [regression guide](regression-checks.md) to choose related cases, then consult [testing and quality](testing-and-quality.md) for wider checks.
 
-## Agent hooks
-
-Run `npm run setup:hooks` once per clone to enable `.githooks/pre-commit`. It runs lint, strict type checking, and unit tests before each commit. Copilot workspace hooks in `.github/hooks/` block selected destructive shell commands and format supported edited files with Prettier. Review hook changes as executable code and run `npm run harness:score` after changing harness files.
-
-## Verify a deleted download
-
-Chrome's downloads history updates file existence asynchronously and may perform a filesystem check no more than once every 10 seconds. A search can therefore return a stale result immediately after deletion. The browser test for deleted subtitles allows up to 25 seconds for the history to update before verifying that the subtitle is downloaded again. This timing is a test condition and does not guarantee instant recognition of an externally deleted file in normal use. See [Chrome downloads documentation](https://developer.chrome.com/docs/extensions/reference/api/downloads).
+Do not copy signed media addresses, session credentials, or personal information into documentation or shared test examples.

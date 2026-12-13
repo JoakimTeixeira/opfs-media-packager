@@ -1,26 +1,37 @@
 # Track scan
 
-A track scan finds topics, streams, subtitles, and companion documents. It starts with a signed-in page request. A hidden same-site frame is used when a page must render its data. A minimized worker window is available for the small group of pages that need a complete tab environment.
+A Track scan finds the videos, subtitles, and companion documents available for each Topic. It begins with information already requested by the signed-in Track page, so Chrome can use the person's existing website session. A **media host** is the server that provides the page or media files.
 
-**Track scan: how unresolved topics move through fallback methods**
+## How the scan reads a Track
+
+The scanner first reads data already available from the signed-in page, including its response to earlier requests. If some Topics are still missing, it loads the Track page in a hidden same-site frame, which lets the site's page code run without opening a new visible tab. When the site blocks a frame or a Topic is on another site, the scanner opens a minimized Chrome window as a final method.
 
 ```mermaid
-%%{init: {"flowchart": {"curve": "linear"}}}%%
 flowchart TD
-  Start["Person selects Scan"] --> Request["Request topic data using the signed-in page"]
-  Request --> Limited{"Repeated host rate limit?"}
-  Limited -->|"Yes"| Pause["Stop scanning and keep topics already found"]
-  Limited -->|"No"| Pending{"Topics still unresolved?"}
-  Pending -->|"Yes"| Frame["Try a hidden same-site frame"]
-  Frame --> Remaining{"Topics still unresolved?"}
-  Remaining -->|"Yes"| Window["Try a minimized worker window"]
-  Remaining -->|"No"| ReviewFrame["Show discovered topics for review"]
-  Pending -->|"No"| ReviewRequest["Show discovered topics for review"]
-  Window --> ReviewWindow["Show discovered topics for review"]
+  Start["Person selects Scan"] --> Page["Read Track information from the signed-in page"]
+  Page --> Limited{"Did the host repeatedly limit requests?"}
+  Limited -->|"Yes"| Stop["Stop the scan and keep Topics already found"]
+  Limited -->|"No"| Missing{"Are any Topics still unresolved?"}
+  Missing -->|"No"| Review["Show discovered Topics for review"]
+  Missing -->|"Yes"| Frame["Load page in a hidden frame on the same site"]
+  Frame --> More{"Are any Topics still unresolved?"}
+  More -->|"No"| Review
+  More -->|"Yes"| Window["Use a minimized Chrome window if framing is blocked or the Topic is on another site"]
+  Window --> Review
 ```
 
-The scan can discover some topics at each stage. The minimized window is used only when the earlier methods leave topics unresolved and a full tab environment is needed. The diagram summarizes the fallback order and does not show every error path.
+The hidden frame reuses the open page's sign-in session. The minimized window is used only when framing cannot reach the Topic, and the scan keeps Topics found by earlier methods either way.
 
-The page request path reserves slots at least 550 milliseconds apart. It uses the server's `Retry-After` delay within a bounded range of 1.5 to 15 seconds. HTTP 429 means the host received too many requests. HTTP 503 means the host is temporarily unavailable. A second consecutive rate-limit response stops this scan and keeps items already found. Download requests use a separate retry policy.
+## Respect host limits
 
-Page adapters in `src/lib/` are selected from stable route and page structures. They do not depend on website names.
+A media host can rate-limit a scan, meaning it asks the extension to slow down or stop sending requests. The scanner spaces out requests and observes the `Retry-After` response header when the host provides one. This header says how long to wait before retrying the request.
+
+Hypertext Transfer Protocol (HTTP) status code 429 means the host received too many requests. The scanner retries after the required wait, and if the host returns another 429, it stops while keeping Topics already found. Status code 503 means the service is temporarily unavailable, so the scan may also stop if the host cannot continue serving requests.
+
+Scan requests and video segment downloads use separate retry rules because their failures have different consequences. A scan can still display Topics discovered before a host limit, while a missing segment can prevent the Downloader from packaging a video. See the [scan guidance](design-guidelines.md#start-track-scans-from-the-signed-in-page) and the [pacing example](design-examples/track-scan-pacing.md).
+
+## Read different page structures
+
+A page adapter is a reader chosen from the path in a page's web address. For example, a path containing `/c/.../sections/.../lessons/...` matches the Topic page pattern on supported sites, even when the sites use different domain names. The selected reader then checks that the page actually contains the expected Track and Topic information, because a matching path alone is not enough.
+
+The [adapter example](design-examples/track-page-adapters.md) shows two fictional web addresses selecting the same reader. The [project map](project-map.md) shows which extension area owns page reading and Track display.

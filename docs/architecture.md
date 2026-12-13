@@ -1,115 +1,94 @@
 # Architecture
 
-OPFS Media Packager keeps many reusable download rules in `src/lib/` and coordinates browser workflows in its entry files. Several rules run in Node.js tests. The separation is partial because some modules update page elements or perform network requests.
+OPFS Media Packager reads supported pages, finds videos and companion files, and saves the selected content. When a request needs website access, Chrome keeps the person's sign-in session and makes it available to the extension. Chrome also runs the extension, stores temporary video parts, and saves finished files.
 
-## Architectural styles and patterns
+## The extension and its environment
 
-The extension is an event-driven Manifest V3 browser application. Chrome wakes the background service worker for browser events, page scripts observe signed-in pages, and extension pages render user actions and progress.
+Chrome runs the background coordinator as a **service worker**, a browser-managed program that can stop between events and start again when a message arrives. The coordinator receives each request from the extension pages, then schedules the scan or download work.
 
-| Style or pattern                     | Meaning in this project                                                                                      | Code evidence                                                                                                                            | Why it matters                                                                              |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Functional core and imperative shell | Many calculations are separated from browser actions.                                                        | `src/lib/` includes pure rules and also contains network and page-element helpers. Browser entry files coordinate workflows.             | Pure rules can be tested without the browser.                                               |
-| Layered architecture                 | Page observation, extension coordination, user interface, and reusable rules have separate responsibilities. | Page observers, background coordinator, user interface entry points, and reusable rules in `src/lib/`.                                   | A change to page detection has a limited path to download behaviour.                        |
-| Ports and adapters influence         | Some browser and website details are handled by dedicated page scripts and helpers.                          | Chrome message handlers and page scripts adapt external values. Some `src/lib/` helpers also access browser-facing APIs.                 | The separation provides places to test selected boundaries.                                 |
-| Adapter pattern                      | One selected adapter reads one track-page structure.                                                         | The page adapter selects a reader from the URL structure. The player adapter handles adjacent quality manifests. Both are in `src/lib/`. | Provider branding stays out of behaviour and a new page structure gets an isolated adapter. |
-| Boundary validation                  | Page data is checked at selected message and request boundaries.                                             | Page observation, background coordination, and validation rules in `src/lib/`.                                                           | Checks reduce risk from untrusted page input. Review every new path.                        |
-| Immutable value objects              | A value is created as a complete description and then treated as read-only.                                  | `readonly` types and `Object.freeze` for streams, plans, quality options, and checkpoints.                                               | Async tasks share stable data and avoid accidental cross-task mutation.                     |
-| Single-writer queue                  | Concurrent scan workers submit updates through one serialized write chain per track scan.                    | The track scan update queue in the background coordinator.                                                                               | Parallel discovery cannot overwrite another worker's topics or progress.                    |
-| Finite-state model                   | A download topic has a limited set of outcomes and the queue has explicit pause rules.                       | Topic outcomes in the downloader and the track queue policy in `src/lib/`.                                                               | Cancellation, one-topic failure, and session-wide failure have distinct behaviour.          |
-| Checkpoint and idempotent retry      | Saved progress identifies completed work so retries can reuse it safely.                                     | OPFS checkpoints and stable stream keys in the downloader and `src/lib/`.                                                                | A paused download resumes without fetching completed segments again.                        |
-| Resilience patterns                  | Controlled retries, backoff, adaptive concurrency, and a circuit breaker handle temporary host failures.     | Segment retry and concurrency rules, plus the track scanner rate limiter.                                                                | The extension avoids rapid repeated requests when a host is overloaded.                     |
-| Defense in depth                     | Several independent checks protect the same boundary.                                                        | Sender checks, URL validation, folder validation, scoped request rules, CSP, and contract tests.                                         | A failed check at one layer does not grant unsafe browser access.                           |
-
-These pattern names describe design influences and selected examples. They are not claims that the whole project enforces a formal architecture. In particular, `src/lib/` includes browser-facing and network code. `npm run check:architecture` checks direct browser-global access in selected reusable modules. It does not establish complete dependency isolation.
-
-## Object Calisthenics profile
-
-The [Object Calisthenics profile](object-calisthenics.md) explains the project rules, their intent, and which checks enforce them.
-
-## Browser boundaries
-
-The diagram shows the current extension and its main external services. Page data is untrusted until its URL, length, and shape are validated. Chrome manages the website session. A media URL can contain a temporary access token.
-
-**System context: how the extension reaches external services**
+Page readers inspect the open site, while extension pages show the popup, Track table, and download progress. When a reader finds page details, it reports them to the background coordinator. The coordinator checks the message sender and its contents before using them. It does not receive the person's sign-in credentials. Chrome keeps those credentials in the browser session and uses them when a media host requires a signed-in request.
 
 ```mermaid
-%%{init: {"flowchart": {"curve": "linear"}}}%%
 flowchart TD
-  Person["Person using Chrome"]
+  Person["Person"]
   subgraph Device["Person's computer"]
     subgraph Browser["Chrome browser"]
-      Site["Source page"]
+      Site["Signed-in source page"]
       subgraph Extension["OPFS Media Packager extension"]
-        Observer["Page observer"]
-        Coordinator["Extension background and pages"]
+        Reader["Page readers"]
+        Coordinator["Background coordinator"]
+      Pages["Popup and Track pages"]
+      Downloader["Downloader page"]
       end
+      Storage["Private extension storage"]
+      Downloads["Chrome Downloads"]
     end
+    Folder["Downloads folder"]
   end
-  MediaHost["External media service"]
-  Person -->|"Opens page"| Site
-  Site -->|"Exposes page data"| Observer
-  Observer -->|"Sends validated messages"| Coordinator
-  Coordinator -->|"Requests video parts over HTTPS"| MediaHost
+  Host["Media host"]
+  Person -->|"Opens"| Site
+  Person -->|"Uses"| Pages
+  Person -->|"Uses"| Downloader
+  Site -->|"Page content"| Reader
+  Reader -->|"Reported page details"| Coordinator
+  Pages <-->|"Requests and replies"| Coordinator
+  Downloader <-->|"Requests and replies"| Coordinator
+  Coordinator -->|"Track information requests"| Host
+  Downloader -->|"Video and document requests"| Host
+  Downloader -->|"Temporary parts and checkpoints"| Storage
+  Downloader -->|"Save completed files"| Downloads
+  Downloads -->|"Writes finished file"| Folder
 ```
 
-**Local media: where the extension packages and saves a video**
+Chrome manages private extension storage on the computer, while the Downloads folder is where the operating system makes finished files visible. The extension stores temporary video parts there so it does not have to keep the entire download in memory. If private storage is unavailable, it can use temporary browser memory, although memory is less suitable for large videos.
+
+## How the code divides work
+
+Many shared functions calculate results from their inputs without reading Chrome or changing a page. A function with this property is called **pure**, because the same inputs produce the same result. Sending a browser message or writing a file is a **side effect** that changes something outside the returned value. Keeping calculations separate from those actions makes the rules easier to test and the browser work easier to follow.
+
+This separation is not complete: some shared modules also call Chrome functions or make network requests, so their responsibilities must be reviewed individually.
+
+| Design idea          | How the extension uses it                                                                                                 | Why it matters                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Page adapter         | Route classification identifies a supported page pattern, then scan handling reads and validates Track and Topic details. | Changes for one route family can stay within its scan path.                     |
+| Boundary validation  | The extension checks page messages and media addresses before storage or downloads use them.                              | A page cannot be trusted to send safe values.                                   |
+| Ordered scan updates | Scan tasks running at the same time send results through one ordered update queue.                                        | One task cannot overwrite another task's Topic list.                            |
+| Explicit outcomes    | A Topic reports `completed`, `cancelled`, or `failed`. The queue applies a rule for each result.                          | Cancellation and failure preserve the correct resume state.                     |
+| Checkpoint           | A saved record of closed temporary files, their sizes, and the video segments each file contains.                         | A valid checkpoint lets an interrupted download continue from the next segment. |
+| Controlled retries   | The scanner waits when a host returns a rate limit, then stops if the next request is still limited.                      | Topics found before the limit remain available for review.                      |
+
+The code uses a **layered architecture**, which gives page reading, coordination, the user interface, and shared rules separate responsibilities. These layers are not completely isolated, however. Architecture checks inspect selected imports and browser page access, but they do not prove that every module is independent. The [testing and quality guide](testing-and-quality.md) explains what those checks cover.
+
+## Where a video is saved
+
+Hypertext Transfer Protocol (HTTP) Live Streaming (HLS) delivers video through manifests that describe quality options and ordered segments. The Downloader page fetches those segments and stores them in temporary files. FFmpeg, the bundled media program, copies the downloaded video and audio into the selected output file. This packaging step is called **remuxing**. Chrome Downloads then saves that file.
 
 ```mermaid
-%%{init: {"flowchart": {"curve": "linear"}}}%%
 flowchart TD
-  subgraph Computer["Person's computer"]
-    subgraph Chrome["Chrome browser"]
-      subgraph ExtensionMedia["OPFS Media Packager extension"]
-        Downloader["Downloader page and FFmpeg worker"]
-      end
-      PrivateStorage["Chrome private extension storage"]
-      BrowserDownloads["Chrome Downloads"]
-    end
-    Destination["Operating system Downloads folder"]
-  end
-  Downloader -->|"Stores parts and packaged output"| PrivateStorage
-  Downloader -->|"Requests file save"| BrowserDownloads
-  BrowserDownloads -->|"Writes completed file"| Destination
+  Start["Start a video download"] --> Read["Read saved progress, if available"]
+  Read --> Fetch["Fetch missing video parts"]
+  Fetch --> Ready{"Are all required parts available?"}
+  Ready -->|"Yes"| Package["Package video and audio"]
+  Ready -->|"No, stopped, or failed"| Keep["Keep verified parts when a checkpoint can be saved"]
+  Package --> Saved{"Did Chrome save the output?"}
+  Saved -->|"Yes"| Finish["Remove temporary files"]
+  Saved -->|"No"| Report["Show that the file was not saved"]
 ```
 
-Chrome private extension storage is managed by the browser on the person's disk. The operating system Downloads folder is the user-visible destination. The downloader can also use a memory-backed workspace if private storage is unavailable. The source page requests its content from the external host. The downloader writes video parts to private storage and reads the packaged output. Some hosts require requests through the signed-in page context, which this overview does not expand.
+MPEG-4 Part 14 (MP4) and Matroska (MKV) are the supported output file formats. Remuxing copies the downloaded streams into one of these formats without compressing them again. The [download and resume guide](download-and-resume.md) explains how subtitles, saved files, and interrupted downloads fit into this flow.
 
-## Audit traceability
+## Track scanning and downloads
 
-| Concern                       | Control                                                       | Evidence to review                                                                    |
-| ----------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Page data trust               | Validate page messages before storage or downloads.           | Validation rules in `src/lib/` and message and security tests in `src/tests/`.        |
-| Provider independence         | Select readers by stable page structure.                      | Page adapters in `src/lib/` and detection and anonymization tests in `src/tests/`.    |
-| Concurrent scan safety        | Serialize state changes for each track scan.                  | The scan update queue in the background coordinator and track scan integration tests. |
-| Access and rate-limit failure | Classify the failure and apply a central queue policy.        | Failure classification and track queue rules in `src/lib/`.                           |
-| Resume correctness            | Verify saved parts before reusing them.                       | Checkpoint validation in `src/lib/` and large-file recovery tests in `src/tests/`.    |
-| Browser build integrity       | Confirm each manifest and HTML entry references a built file. | Build checks in `scripts/` and packaging contract tests in `src/tests/`.              |
+Track scanning finds Topics and their resources, then the download coordinator processes selected Topics in order. The [Track scan guide](track-scan.md) describes how the scanner reads pages and respects host limits, while the [design guidelines](design-guidelines.md) explain how the queue handles cancellation and failures.
 
-## Track scan
+## Security boundaries
 
-The [track scan guide](track-scan.md) explains request pacing, fallback methods, and rate-limit handling.
+Page content and messages can contain incorrect or unsafe values. The background coordinator checks the sender and message fields before the extension uses browser permissions, requests media, or saves a file. Chrome keeps the website's sign-in information in the browser, so the extension can use the current session without copying credentials or temporary access tokens into its messages.
 
-## Download and resume
+| Boundary                              | Check                                                                                     | Further reading                                                          |
+| ------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Page to extension                     | Validate the message sender and each field before the extension uses browser permissions. | [Security requirements](../SECURITY.md)                                  |
+| Extension to media host               | Check the media address and allow only the selected media request.                        | [Media access example](design-examples/media-access-and-credentials.md)  |
+| Temporary storage to resumed download | Verify saved progress and parts before reuse.                                             | [Checkpoint example](design-examples/large-downloads-and-checkpoints.md) |
 
-The [download and resume guide](download-and-resume.md) shows how the extension fetches video parts, packages the output, and handles interrupted work.
-
-## Track queue
-
-The download coordinator processes topics in order. Each topic returns `completed`, `cancelled`, or `failed`. A failure category tells the queue whether to continue or pause.
-
-| Category       | Example                                    | Queue action                          |
-| -------------- | ------------------------------------------ | ------------------------------------- |
-| `topic`        | One topic has invalid media.               | Record it and continue.               |
-| `unauthorized` | The host returns HTTP 401 or 403.          | Pause after two consecutive failures. |
-| `rate-limited` | The host returns HTTP 429 or 503.          | Pause immediately.                    |
-| `engine`       | The local download or FFmpeg engine fails. | Pause immediately.                    |
-
-The track scanner has its own request pacing and retry policy while discovering topics. The download coordinator handles download retries and queue pauses separately.
-
-## Project map
-
-The [project map](project-map.md) identifies the extension entry points and their responsibilities. See the [ubiquitous language glossary](ubiquitous-language.md) for canonical terms.
-
-## Automated architecture checks
-
-The architecture tests in [`src/tests/`](../src/tests/) use the TypeScript parser to inspect selected reusable rules for browser globals, including literal access through `globalThis`. The checks also reject imports from extension entry files in `src/lib/`, keeping library modules independent of page coordinators. The check examines source syntax. Aliases, computed names and indirect dependencies still need review.
+The [project map](project-map.md) links these responsibilities to source code. The [glossary](ubiquitous-language.md) defines Track, Section, Topic, and media terms.

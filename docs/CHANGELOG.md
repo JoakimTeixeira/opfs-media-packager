@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to OPFS Media Packager from early prototypes (`v0.1.x`) through `v3.0.0`, newest first. Original build folders prior to `v1.5` were not archived; those early entries summarize the initial prototype progression.
+Version history for OPFS Media Packager, newest first. The changelog preserves release-specific implementation details as a historical record.
 
 - **v3.0.0**
   - Expanded Track discovery to course overview APIs, embedded Iframely and Vimeo players, space event/card/post pages, modal content, inline PDF cards, attachments, quiz material, serialized rich text.
@@ -11,13 +11,13 @@ All notable changes to OPFS Media Packager from early prototypes (`v0.1.x`) thro
   - Strengthened the engineering workflow with strict TypeScript, modular unit/integration/browser tests, unknown-type linting, architecture and language checks, dynamic CI badges, Node.js 24 Actions.
 - **v2.49**: Extended architecture checks, added Mermaid diagram fence tests, verified MP4/MKV tracks and repeated access-failure pauses in Chromium, aligned ubiquitous terminology, and installed `harness-score` with the baseline Level 0 scan.
 - **v2.48**: Extracted the playlist queue failure policy into a reusable module, added `check:architecture` boundary tests, and documented the staged regression protection plan.
-- **v2.47**: Clarified setup, architecture boundaries, scan retries, test scope, and security evidence; added local documentation link checks, contributor troubleshooting, and resolved npm dev dependency advisories.
+- **v2.47**: Clarified setup, architecture boundaries, scan retries, test scope, and security evidence. The release also added local documentation link checks, contributor troubleshooting, and fixes for npm development dependency advisories.
 - **v2.46**: Added existing-download indexing to skip files Chrome Downloads confirms as present, preserved preferences on playlist resume, and added OPFS segment checkpoints and bounded retries with `Retry-After`.
 - **v2.45**: Added hidden subtitle discovery, double-encoded UTF-8 subtitle/document repair, companion document export (Markdown, SVG, generated PDF), and single-hop linked-page discovery.
 - **v2.44**: Added OPFS-backed FFmpeg remuxing for large MP4/MKV files, kept active download tabs eligible under Chrome Memory Saver, and surfaced actionable packaging failures.
 - **v2.43**: Modeled playlist item outcomes (`completed`, `cancelled`, `failed`) and classified failures (`item`, `unauthorized`, `rate-limited`, `engine`) for queue pause rules.
 - **v2.42**: Migrated the entire codebase (entry points, reusable modules, build scripts, and unit/integration/E2E tests) from JavaScript with JSDoc to strict TypeScript, and added `lint:fix`.
-- **v2.41**: Serialized playlist scan requests with pacing, `Retry-After` backoff, and a repeated-429 circuit breaker; extracted linked-video discovery and added `jscpd` duplication and `knip` dead-code quality gates.
+- **v2.41**: Serialized playlist scan requests with pacing, `Retry-After` backoff, and a repeated-429 circuit breaker. The release also extracted linked-video discovery and added `jscpd` duplication and `knip` dead-code quality checks.
 - **v2.40**: Added hidden same-site frames for headless playlist scanning without disturbing visible tabs.
 - **v2.39**: Validated playlist API responses and fixed multi-chapter route discovery.
 - **v2.38**: Added playlist item selection, spoken subtitle language detection, and improved subtitle discovery.
@@ -69,4 +69,4 @@ All notable changes to OPFS Media Packager from early prototypes (`v0.1.x`) thro
 - **v0.1.1**: Added a Downloads-oriented file picker, the Chrome `downloads` permission, typed JSDoc annotations, initial automated tests, and automatic matching subtitle saving.
 - **Initial prototypes**: Added manual HLS manifest downloads, active-tab request detection, initial `mux.js` MP4 packaging, quality option selection, subtitle discovery, title-based filenames, and configurable parallel segment fetching.
 
-Related docs: [README](../README.md), [Architecture](architecture.md), [Decisions](decisions.md), and [Testing and quality](testing-and-quality.md).
+Related docs: [Documentation index](README.md), [Architecture](architecture.md), [Design guidelines](design-guidelines.md), and [Testing and quality](testing-and-quality.md).
