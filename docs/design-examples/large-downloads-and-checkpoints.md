@@ -15,6 +15,8 @@ flowchart TD
   Fetch --> Package["Package the complete video"]
 ```
 
+_Figure: Resume either reuses the saved prefix or starts from the first segment, then fetches the remaining video data before packaging._
+
 The check compares the total segment count, the listed files, and their sizes. It detects a missing file or a size mismatch, but it does not prove that every byte in a file is unchanged. If a download stops while a part file is being written, the downloader tries to close that file and record it in the checkpoint. If that save fails, the downloader fetches the unrecorded segments again.
 
 The part files and checkpoint live in the Origin Private File System (OPFS), browser-managed storage. If OPFS is unavailable, temporary browser memory can hold the data, but it cannot provide the same disk-based resume.

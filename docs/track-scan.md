@@ -4,7 +4,7 @@ A Track scan finds the videos, subtitles, and companion documents available for 
 
 ## How the scan reads a Track
 
-The scanner first reads data already available from the signed-in page, including its response to earlier requests. If some Topics are still missing, it loads the Track page in a hidden same-site frame, which lets the site's page code run without opening a new visible tab. When the site blocks a frame or a Topic is on another site, the scanner opens a minimized Chrome window as a final method.
+The scanner first reads data already available from the signed-in page, including its response to earlier requests. If some Topics are still missing, it loads the Track page in a hidden frame from the same website, which lets the site's page code run without opening a new visible tab. When the site blocks a frame or a Topic is on another site, the scanner opens a minimized Chrome window as a final method.
 
 ```mermaid
 flowchart TD
@@ -20,7 +20,29 @@ flowchart TD
   Window --> Review
 ```
 
+_Figure: The scanner reads the signed-in page first, then uses a hidden frame from the same website or a minimized Chrome window when Topics remain unresolved._
+
 The hidden frame reuses the open page's sign-in session. The minimized window is used only when framing cannot reach the Topic, and the scan keeps Topics found by earlier methods either way.
+
+## Example: a fallback finds the remaining Topic
+
+Consider a fictional **Product workshop** Track with a **Planning** Section. The signed-in page exposes two Topics in its initial details, while page code has not yet loaded the final Topic. The scanner uses a hidden same-site frame to read that missing page information.
+
+```text
+Initial page details:
+  Track: Product workshop
+  Section: Planning
+  Topics: Set a goal, Choose a format
+
+Hidden frame from the same website:
+  Finds: Review the plan
+
+Track scan result:
+  Topics: Set a goal, Choose a format, Review the plan
+  Each Topic appears once for review
+```
+
+This example shows the fallback adding the missing Topic to the scan result while preserving the two Topics already found. The text is an illustrative scan trace, not a website response format.
 
 ## Respect host limits
 
