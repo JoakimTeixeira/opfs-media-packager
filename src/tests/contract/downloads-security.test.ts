@@ -25,9 +25,17 @@ async function listTextFiles(
     }
 
     if (
-      [".js", ".mjs", ".ts", ".mts", ".html", ".css", ".json", ".md"].includes(
-        extname(entry.name),
-      )
+      [
+        ".js",
+        ".mjs",
+        ".ts",
+        ".mts",
+        ".html",
+        ".css",
+        ".scss",
+        ".json",
+        ".md",
+      ].includes(extname(entry.name))
     ) {
       results.push(full);
     }

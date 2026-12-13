@@ -1,0 +1,18 @@
+@media (max-width: 380px) {
+  body {
+    min-width: 320px;
+    width: 100vw;
+  }
+
+  main {
+    padding: 9px;
+  }
+
+  .track-card {
+    align-items: flex-start;
+  }
+
+  .scan {
+    padding: 8px;
+  }
+}

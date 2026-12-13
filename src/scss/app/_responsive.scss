@@ -1,0 +1,27 @@
+@media (max-width: 620px) {
+  .topbar {
+    padding: 0 16px;
+  }
+
+  main {
+    padding: 20px 16px 40px;
+  }
+
+  .download-card {
+    padding: 17px;
+  }
+
+  .row {
+    grid-template-columns: 1fr;
+  }
+
+  .media-heading h1 {
+    font-size: 19px;
+  }
+
+  .download-location-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+}
