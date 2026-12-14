@@ -169,7 +169,7 @@ export default [
     },
   },
   {
-    files: ["src/lib/**/*.ts", "**/*.test.ts", "**/*.spec.ts"],
+    files: ["**/*.ts"],
     rules: {
       "max-lines": ["error", { max: 400 }],
     },
