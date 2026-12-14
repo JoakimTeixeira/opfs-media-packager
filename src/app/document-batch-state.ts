@@ -1,0 +1,238 @@
+import { isAbortError } from "../download-display.ts";
+import {
+  canonicalDocumentUrlKey,
+  type TopicFileAsset,
+} from "../lib/materials/topic-assets.ts";
+import type {
+  DocumentBatchContext,
+  DownloadedDocumentRecord,
+} from "./document-types.ts";
+import type {
+  TrackResourceKind,
+  TrackResourceStatus,
+} from "../lib/downloads/track-resources.ts";
+
+export function beginDocumentResource(
+  context: DocumentBatchContext,
+  kind: TrackResourceKind,
+  ordinal: number,
+): void {
+  context.activeResourceId = context.resourceIdFor(kind, ordinal);
+  context.onResourceState(context.activeResourceId, "downloading", 5);
+}
+
+export function settleDocumentResource(
+  context: DocumentBatchContext,
+  status: TrackResourceStatus,
+): void {
+  context.onResourceState(
+    context.activeResourceId,
+    status,
+    status === "failed" ? 5 : 100,
+  );
+
+  context.activeResourceId = null;
+}
+
+export function throwIfAborted(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw new DOMException("Download cancelled", "AbortError");
+  }
+}
+
+export function peekUniqueDocumentFilename(
+  candidate: string,
+  usedFilenames: ReadonlySet<string>,
+): string {
+  if (!usedFilenames.has(candidate.toLowerCase())) {
+    return candidate;
+  }
+
+  const dotIndex = candidate.lastIndexOf(".");
+  const stem = dotIndex > 0 ? candidate.slice(0, dotIndex) : candidate;
+  const extension = dotIndex > 0 ? candidate.slice(dotIndex) : "";
+
+  for (const suffix of Array.from({ length: 99 }, (_, offset) => offset + 2)) {
+    const next = `${stem} (${suffix})${extension}`;
+
+    if (!usedFilenames.has(next.toLowerCase())) {
+      return next;
+    }
+  }
+
+  return candidate;
+}
+
+export function uniqueDocumentFilename(
+  candidate: string,
+  usedFilenames: Set<string>,
+): string {
+  const chosen = peekUniqueDocumentFilename(candidate, usedFilenames);
+
+  usedFilenames.add(chosen.toLowerCase());
+
+  return chosen;
+}
+
+export function fileAssetFallbackStem(
+  kind: TopicFileAsset["kind"],
+  index: number,
+): string {
+  if (kind === "image") return `Image ${index + 1}`;
+
+  if (kind === "pptx") {
+    return index ? `Presentation ${index + 1}` : "Presentation";
+  }
+
+  if (kind === "xlsx" || kind === "csv") {
+    return index ? `Spreadsheet ${index + 1}` : "Spreadsheet";
+  }
+
+  return index ? `Document ${index + 1}` : "Document";
+}
+
+export async function runOptionalDocumentStep(
+  label: string,
+  context: DocumentBatchContext,
+  task: () => Promise<void>,
+  onFailure?: () => void,
+): Promise<number> {
+  throwIfAborted(context.signal);
+
+  try {
+    context.onResourceState(context.activeResourceId, "downloading", 5);
+    await task();
+    throwIfAborted(context.signal);
+    settleDocumentResource(context, "completed");
+    context.onStepDone?.();
+
+    return 1;
+  } catch (error) {
+    if (isAbortError(error)) {
+      settleDocumentResource(context, "pending");
+      throw error;
+    }
+
+    settleDocumentResource(context, "failed");
+    onFailure?.();
+    console.error(`OPFS Media Packager document (${label})`, error);
+    context.warnings.push(label);
+    context.onStepDone?.();
+
+    return 0;
+  }
+}
+
+function relativeFolderLabel(
+  savedFolderPath: readonly string[],
+  currentFolderPath: readonly string[],
+): string | undefined {
+  if (savedFolderPath.join("/") === currentFolderPath.join("/")) {
+    return undefined;
+  }
+
+  return savedFolderPath.join(" / ") || undefined;
+}
+
+function recordDocumentOutcome(
+  context: DocumentBatchContext,
+  keys: { readonly primaryKey: string; readonly fallbackKey: string },
+  record: DownloadedDocumentRecord,
+): void {
+  context.downloadedDocumentsByKey.set(keys.primaryKey, record);
+
+  if (keys.fallbackKey && keys.fallbackKey !== keys.primaryKey) {
+    context.downloadedDocumentsByKey.set(keys.fallbackKey, record);
+  }
+}
+
+export function recordSavedDocument(
+  url: string,
+  kind: DownloadedDocumentRecord["kind"],
+  fallbackUrl: string | undefined,
+  savedFilename: string,
+  keys: { readonly primaryKey: string; readonly fallbackKey: string },
+  context: DocumentBatchContext,
+  alreadyDownloaded = false,
+): void {
+  recordDocumentOutcome(context, keys, {
+    url,
+    canonicalKey: keys.primaryKey,
+    kind,
+    filename: savedFilename,
+    folderPath: [...context.currentFolderPath],
+    status: "downloaded",
+  });
+
+  context.topicArtifacts.push({
+    kind,
+    url,
+    ...(fallbackUrl ? { fallbackUrl } : {}),
+    filename: savedFilename,
+    ...(alreadyDownloaded ? { alreadyDownloaded: true } : {}),
+  });
+}
+
+export function recordFailedDocument(
+  url: string,
+  kind: DownloadedDocumentRecord["kind"],
+  keys: { readonly primaryKey: string; readonly fallbackKey: string },
+  context: DocumentBatchContext,
+): void {
+  recordDocumentOutcome(context, keys, {
+    url,
+    canonicalKey: keys.primaryKey,
+    kind,
+    filename: "",
+    folderPath: [...context.currentFolderPath],
+    status: "failed",
+  });
+}
+
+export function tryReuseDownloadedDocument(
+  url: string,
+  kind: DownloadedDocumentRecord["kind"],
+  fallbackUrl: string | undefined,
+  context: DocumentBatchContext,
+): {
+  readonly primaryKey: string;
+  readonly fallbackKey: string;
+  readonly reused: boolean;
+} {
+  const primaryKey = canonicalDocumentUrlKey(url, kind);
+
+  const fallbackKey = fallbackUrl
+    ? canonicalDocumentUrlKey(fallbackUrl, kind)
+    : "";
+
+  const existing =
+    context.downloadedDocumentsByKey.get(primaryKey) ??
+    (fallbackKey
+      ? context.downloadedDocumentsByKey.get(fallbackKey)
+      : undefined) ??
+    null;
+
+  if (!existing) {
+    return { primaryKey, fallbackKey, reused: false };
+  }
+
+  if (existing.status === "downloaded") {
+    const folderLabel = relativeFolderLabel(
+      existing.folderPath,
+      context.currentFolderPath,
+    );
+
+    context.topicArtifacts.push({
+      kind,
+      url,
+      ...(fallbackUrl ? { fallbackUrl } : {}),
+      filename: existing.filename,
+      alreadyDownloaded: true,
+      ...(folderLabel ? { folderLabel } : {}),
+    });
+  }
+
+  context.onStepDone?.();
+
+  return { primaryKey, fallbackKey, reused: true };
+}
