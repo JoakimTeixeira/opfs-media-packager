@@ -15,7 +15,7 @@ Apply the repository's clean-code guidance to code changes, code examples, and c
 
 ## Overview
 
-This skill provides a repeatable workflow for applying the complete teaching guide in the topic files under `docs/clean-code/`, selected through the `docs/clean-code-best-practices.md` index. It works alongside the repository's architecture, Object Calisthenics, ubiquitous-language, testing, and security instructions.
+This skill provides a repeatable workflow for applying the complete teaching guide in `references/`, selected through `references/index.md`. It works alongside the repository's architecture, Object Calisthenics, ubiquitous-language, testing, and security instructions.
 
 ## When to Use
 
@@ -30,7 +30,7 @@ Do not load this skill for unrelated implementation work or as a substitute for 
 
 ## Quick Start
 
-1. Read `AGENTS.md` and the clean-code guide sections related to the request.
+1. Read `AGENTS.md` and the clean-code references related to the request.
 2. Read the Object Calisthenics profile and ubiquitous-language guide when project design or product naming is involved.
 3. Apply the smallest relevant clean-code changes while preserving behavior and user-provided content.
 4. Review the result against the examples, immutability rules, project instructions, and formatting requirements.
@@ -40,7 +40,7 @@ Do not load this skill for unrelated implementation work or as a substitute for 
 ### 1. Establish the task and its boundaries
 
 - Read `AGENTS.md` and follow the repository's engineering, security, architecture, and verification instructions.
-- Read `docs/clean-code-best-practices.md` to choose the relevant topic files before applying clean-code principles. Read the index and the topic files involved in a focused documentation edit. Read every topic file before reorganizing the complete guide.
+- Read `references/index.md` to choose the relevant topic files before applying clean-code principles. Read the topic index and selected topic files for focused work. Read every guide file under `references/` before reorganizing the complete guide.
 - For project-specific design constraints, consult `docs/object-calisthenics.md`. For product names, consult `docs/ubiquitous-language.md`. Read `docs/architecture.md` when a code change touches module or browser boundaries.
 - Keep the work within the requested scope. Preserve observable behavior, existing public APIs, and established module ownership unless the user asks for a change.
 
@@ -63,8 +63,8 @@ Do not load this skill for unrelated implementation work or as a substitute for 
 
 ### 4. Handle examples and documentation
 
-- Read the index and the relevant topic file before editing a focused section. Before reorganizing the complete guide, read every file under `docs/clean-code/`. Preserve every existing section, paragraph, example, checklist item, and reference unless the user explicitly asks to remove content. When restructuring, account for each piece in its new location; never replace the full guide with a shorter outline.
-- Keep the full teaching guide, its explanations, and worked examples in the topic files under `docs/clean-code/`. Keep the checklist in `docs/clean-code/clean-code-checklist.md` and use `docs/clean-code-best-practices.md` as the navigation index. This skill contains the repeatable agent workflow and directs agents to the relevant documentation.
+- Read the reference index and relevant topic files before editing a focused section. Before reorganizing the complete guide, read every guide file under `references/`. Preserve every existing section, paragraph, example, checklist item, and reference unless the user explicitly asks to remove content. When restructuring, account for each piece in its new location; never replace the full guide with a shorter outline.
+- Keep the full teaching guide, its explanations, worked examples, and checklist in this skill's `references/` directory. Use `references/index.md` as the canonical topic index. Keep `docs/clean-code-best-practices.md` as a short link for readers browsing project documentation; do not copy guide content there.
 - Do not add exercises or practice prompts to the guide. Use clearly labeled **Bad example** and **Good example** snippets for direct comparisons. Use **Illustrative example** for a concept without a quality rating and **Comparison example** for alternatives.
 - Make examples meaningful and syntactically valid. Include enough implementation to show the behavior. If a snippet depends on helpers supplied by an application, state that clearly near the example. Avoid isolated braces, undefined placeholder fragments, or examples that contradict their label or explanation.
 - Keep good examples compatible with the project's functional style and immutability expectations. Keep JavaScript examples as JavaScript when preserving an original JavaScript example.
@@ -114,13 +114,18 @@ Compare the edited guide against its prior full text section by section. Restore
 
 ## Resources
 
-- `docs/clean-code-best-practices.md` — read first to choose topic files; read the full index and every topic file when reorganizing the guide.
-- `docs/clean-code/naming.md` — read for variable, property, function, and type naming.
-- `docs/clean-code/comments-and-formatting.md` — read for comments, spacing, file organization, and line length.
-- `docs/clean-code/functions.md` — read for parameters, function size, abstraction levels, splitting, and side effects.
-- `docs/clean-code/control-flow-and-errors.md` — read for conditions, nesting, guards, strategies, and error handling.
-- `docs/clean-code/clean-code-checklist.md` — read for a compact review checklist.
-- `docs/clean-code/functional-design.md` — read for data types, strategies, cohesion, the Law of Demeter, SOLID principles, and related language links.
+- `references/index.md` — read first to choose topic files; read every guide file under `references/` when reorganizing the full guide.
+- `references/naming.md` — read for variable, property, function, and type naming.
+- `references/comments-and-formatting.md` — read for comment, spacing, file organization, and line-length topics; follow its links to focused pages.
+- `references/functions.md` — read for the function topic index; follow its links to parameters, abstraction, splitting, and side-effect pages.
+- `references/control-flow-and-errors.md` — read for the control-flow index; follow its links to conditionals, nesting, guards, strategies, and error handling.
+- `references/clean-code-checklist.md` — read for a compact review checklist.
+- `references/functional-design.md` — read for the design topic index; follow its links to data types, strategies, cohesion, the Law of Demeter, SOLID principles, and related language references.
+- `references/abstraction-levels.md` and `references/abstraction-boundaries.md` — read for abstraction levels and boundaries within functions.
+- `references/capability-based-design.md`, `references/data-and-behavior.md`, and `references/responsibility-and-cohesion.md` — read for functional design strategies and responsibility boundaries.
+- `references/comments.md`, `references/vertical-formatting.md`, and `references/horizontal-formatting.md` — read for focused guidance on comments and source layout.
+- `references/control-structures.md`, `references/errors.md`, and `references/positive-checks.md` — read for focused guidance on conditions, errors, and positive checks.
+- `references/function-splitting-and-side-effects.md` and `references/parameters-and-focused-functions.md` — read for focused guidance on function decomposition, side effects, and parameters.
 - `docs/object-calisthenics.md` — read when a code or example change must follow the repository's Object Calisthenics profile.
 - `docs/ubiquitous-language.md` — read when naming or describing product concepts.
 - `docs/architecture.md` — read when a code change may cross module, browser API, network, or storage boundaries.
