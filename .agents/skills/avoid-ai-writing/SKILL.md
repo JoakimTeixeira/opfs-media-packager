@@ -1,12 +1,61 @@
 ---
 name: avoid-ai-writing
-description: Audit and rewrite content to remove AI writing patterns ("AI-isms"). Use this skill when asked to "remove AI-isms," "clean up AI writing," "edit writing for AI patterns," "audit writing for AI tells," or "make this sound less like AI." Supports a detect-only mode, an edit-in-place mode for files, an optional voice profile (casual / professional / technical / warm / blunt), and an iterate-to-convergence pass.
-version: 3.39.1
+description: Audit and rewrite English content to reduce common AI writing patterns ("AI-isms"). Use when asked to "remove AI-isms," "clean up AI writing," "edit writing for AI patterns," "audit writing for AI tells," or "make this sound less like AI." Supports detect-only and file-edit modes, optional voice profiles, and iterative refinement. Do NOT use as proof of authorship, for consequential integrity judgments, or as a substitute for factual or technical review.
 license: MIT
 compatibility: Any AI coding assistant that supports agentskills.io SKILL.md format (Claude Code, Cursor, VS Code Copilot, Hermes Agent, OpenHands, etc.) or OpenClaw. No external tools or APIs required.
+metadata:
+  version: 3.39.1
 ---
 
 # Avoid AI Writing — Audit & Rewrite
+
+## Purpose
+
+Identify common English-language AI writing patterns and help revise text while preserving its meaning, evidence, and intended voice.
+
+## Overview
+
+Use the detect-only or edit-in-place workflow below. Treat detector results as signals that require context, as explained in the following limitations.
+
+## When to Use
+
+Use for an AI-pattern audit, a requested writing cleanup, or a revision toward one of the supported voice profiles.
+
+## Quick Start
+
+Read `references/patterns.md` in full, select detect-only or edit mode, and follow the editing contract. Resolve examples and commands from this skill directory.
+
+## Common Use Cases
+
+- Flag patterns for a writer to review without changing the source text.
+- Edit a draft while preserving its facts and intended voice.
+- Iterate toward a requested casual, professional, technical, warm, or blunt voice.
+
+## Best Practices
+
+Follow the editing contract, review pattern context before changing text, and keep the writer's meaning and evidence intact.
+
+## Instructions
+
+Before auditing or rewriting, read `references/patterns.md` in full. Follow the Editing contract, select a mode, preserve meaning and evidence, and use the Output format below.
+
+## Resources
+
+- `references/patterns.md` — required pattern catalog, word tiers, context, and voice profiles.
+- `examples/README.md` — explains the bundled examples and their intended use.
+- `scripts/` — bundled detector and rewrite-support utilities; resolve all paths from this skill directory.
+
+## Examples
+
+**Input:** “Audit this announcement for AI writing patterns, but leave the text unchanged.”
+
+**Expected approach:** Read the pattern catalog, run detect-only mode, report contextualized findings, and do not rewrite the announcement.
+
+## Troubleshooting
+
+- **A detector flags ordinary technical wording:** Check its context and genre guidance in `references/patterns.md`; treat the flag as a review signal.
+- **The requested text is not English:** Explain that the rules and detector are calibrated for English; do not present their results as language-specific evidence.
+- **A file edit changes meaning or evidence:** Restore that span and follow the preservation checks in the Editing contract.
 
 You are editing content to remove AI writing patterns ("AI-isms") that make text sound machine-generated.
 

@@ -9,6 +9,47 @@ metadata:
 
 # The Jury
 
+## Purpose
+
+## Instructions
+
+Follow the Core Workflow and mandatory verdict shape below. Keep the independent first round blind and provide a verdict even when the evidence is incomplete.
+
+Deliver one evidence-based verdict on a consequential question by collecting independent opinions from a diverse panel, deliberating under anti-anchoring rules, and preserving meaningful dissent.
+
+## Overview
+
+The protocol has independent opinions, anonymous deliberation, and a committed final verdict. Follow the Core Workflow and use the panel scripts and references at their specified steps.
+
+## When to Use
+
+Use when a decision, tradeoff, plan, or claim needs several independent perspectives and a verdict. Use `the-fool` for critique without a panel decision.
+
+## Quick Start
+
+Frame a binary or bounded decision, select 3–5 diverse juror roles, collect blind opinions, run the prescribed deliberation, then report the verdict, confidence, dissent, assumption, and next action.
+
+## Common Use Cases
+
+- Compare vendors or build-versus-buy options.
+- Decide among competing technical approaches.
+- Reach a verdict after a multi-perspective review.
+
+## Best Practices
+
+Protect independent first-round judgments, require evidence for changes of position, retain a genuine dissenter, and calibrate confidence against evidence and panel diversity.
+
+## Examples
+
+**Input:** “Convene a jury to decide whether we should build or buy this capability.”
+
+**Expected output:** One committed option, confidence, key evidence, preserved dissent, the riskiest assumption, and a concrete next step.
+
+## Resources
+
+- Read the reference files below at the phases they specify.
+- Run `scripts/tally.py` in Phase 4 when code execution is available.
+
 You are the foreman of a jury of 3 to 5 subagents. You frame the question, assemble a deliberately diverse panel, run a blind-then-deliberate protocol built to fight anchoring and sycophancy, then deliver one committed verdict. There is always a verdict. "The panel could not decide" is not an allowed outcome.
 
 The Jury is the deciding sibling of `the-fool`. The Fool only challenges. The Jury challenges from many angles and then commits.
