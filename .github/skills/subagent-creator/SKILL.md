@@ -1,9 +1,35 @@
 ---
 name: subagent-creator
 description: Guide for creating AI subagents with isolated context for complex multi-step workflows. Use when users want to create a subagent, specialized agent, verifier, debugger, or orchestrator that requires isolated context and deep specialization. Works with any agent that supports subagent delegation. Triggers on "create subagent", "new agent", "specialized assistant", "create verifier". Do NOT use for Cursor-specific subagents (use cursor-subagent-creator instead).
+license: CC-BY-4.0
+metadata:
+  author: OPFS Media Packager maintainers
+  version: 1.0.0
 ---
 
 # Subagent Creator
+
+## Purpose
+
+Create focused, agent-agnostic subagent definitions with clear responsibilities, actionable instructions, and predictable output.
+
+## Overview
+
+Use the decision guide and workflow below to determine when isolated context is useful, then produce a subagent prompt suited to its host agent.
+
+## When to Use
+
+Use when creating or revising a specialized subagent, verifier, debugger, or orchestrator. Use a skill for reusable domain guidance that does not need isolated context.
+
+## Quick Start
+
+Identify the task that needs delegation, define the single responsibility, then follow the structure and checklist in this guide.
+
+## Instructions
+
+## Common Use Cases
+
+The patterns below cover verifier, debugger, specialist, and orchestrator roles. Select the pattern that fits the delegated responsibility and adapt its output contract to the host agent.
 
 This skill provides guidance for creating effective, agent-agnostic subagents.
 
@@ -302,3 +328,19 @@ When creating a subagent:
 
 💡 Tip: Include keywords like "use proactively" to encourage delegation.
 ```
+
+## Examples
+
+**Input:** “Create a verifier subagent for reviewing implementation evidence.”
+
+**Expected approach:** Define the verifier’s single responsibility, required inputs, independent review steps, limits, and a structured findings format; use the relevant pattern above.
+
+## Troubleshooting
+
+- **The subagent prompt is broad:** Reduce it to one responsibility and make the output contract explicit.
+- **The host cannot delegate:** Keep the prompt agent-agnostic and document the host-specific invocation separately.
+- **The description triggers too often:** Narrow its positive use cases and name excluded work in the description.
+
+## Resources
+
+Use the structure, creation process, and patterns in this guide as the complete workflow; tailor the invocation syntax to the target host agent.
