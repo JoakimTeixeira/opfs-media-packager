@@ -1,93 +1,132 @@
-import type { ThrownValue } from "./lib/security/external-values.ts";
+import { waitForBrowserDownload } from "./browser-download-monitor.ts";
+import { downloadRelativePath } from "./lib/downloads/download-subfolder.ts";
+import { basenameFromString } from "./lib/materials/topic-asset-urls.ts";
 
-interface DownloadByteProgressDelta {
-  readonly id: number;
-  readonly bytesReceived?: {
-    readonly current?: number;
-  };
-  readonly totalBytes?: {
-    readonly current?: number;
-  };
+interface BrowserDownloadServiceDependencies {
+  readonly currentSubfolder: () => string;
+  readonly recordDownloadedPath: (relativePath: string) => void;
+  readonly updateProgress: (completedBytes: number, totalBytes: number) => void;
+  readonly getKeepAliveDepth: () => number;
+  readonly setKeepAliveDepth: (depth: number) => void;
 }
 
-export function waitForBrowserDownload(
-  downloadId: number,
-  signal?: AbortSignal,
-  onProgress?: (bytesReceived: number, totalBytes: number) => void,
-): Promise<chrome.downloads.DownloadItem | chrome.downloads.DownloadDelta> {
-  return new Promise((resolve, reject) => {
-    const state = { settled: false };
+export function createBrowserDownloadService({
+  currentSubfolder,
+  recordDownloadedPath,
+  updateProgress,
+  getKeepAliveDepth,
+  setKeepAliveDepth,
+}: BrowserDownloadServiceDependencies): {
+  readonly save: (
+    contents: Blob | Uint8Array | string,
+    outputName: string,
+    type: string,
+    signal?: AbortSignal,
+  ) => Promise<string>;
+  readonly runRegisteredDownload: (
+    downloadUrl: string,
+    targetFilename: string,
+    signal?: AbortSignal,
+  ) => Promise<string>;
+  readonly withTabKeepAlive: <T>(task: () => Promise<T>) => Promise<T>;
+} {
+  const runRegisteredDownload = async (
+    downloadUrl: string,
+    targetFilename: string,
+    signal?: AbortSignal,
+  ): Promise<string> => {
+    try {
+      const registration = (await chrome.runtime.sendMessage({
+        type: "register-download-target",
+        url: downloadUrl,
+        filename: targetFilename,
+      })) as { ok?: boolean } | undefined;
 
-    const settle = (finish: () => void): void => {
-      if (state.settled) return;
-      state.settled = true;
-      chrome.downloads.onChanged.removeListener(listener);
-      signal?.removeEventListener("abort", onAbort);
-      finish();
-    };
-
-    const onAbort = (): void => {
-      chrome.downloads.cancel(downloadId).catch(() => {});
-
-      settle(() =>
-        reject(new DOMException("Download cancelled", "AbortError")),
-      );
-    };
-
-    const listener = (delta: chrome.downloads.DownloadDelta): void => {
-      if (delta.id !== downloadId) return;
-      const progressDelta = delta as DownloadByteProgressDelta;
-
-      if (
-        progressDelta.bytesReceived?.current !== undefined ||
-        progressDelta.totalBytes?.current !== undefined
-      ) {
-        onProgress?.(
-          progressDelta.bytesReceived?.current || 0,
-          progressDelta.totalBytes?.current || 0,
+      if (!registration?.ok) {
+        throw new Error(
+          "Chrome could not prepare the requested download name.",
         );
       }
 
-      if (!delta.state) return;
-      if (delta.state.current === "in_progress") return;
+      const downloadId = await chrome.downloads.download({
+        url: downloadUrl,
+        filename: targetFilename,
+        saveAs: false,
+        conflictAction: "uniquify",
+      });
 
-      if (delta.state.current === "complete") {
-        settle(() => resolve(delta));
+      await waitForBrowserDownload(downloadId, signal, updateProgress);
 
-        return;
-      }
+      const savedItems = await chrome.downloads
+        .search({ id: downloadId })
+        .catch(() => []);
 
-      settle(() => reject(new Error("Chrome interrupted the file download.")));
-    };
-
-    chrome.downloads.onChanged.addListener(listener);
-    signal?.addEventListener("abort", onAbort, { once: true });
-
-    if (signal?.aborted) {
-      onAbort();
-
-      return;
+      return basenameFromString(savedItems[0]?.filename || "");
+    } finally {
+      chrome.runtime
+        .sendMessage({ type: "release-download-target", url: downloadUrl })
+        .catch(() => {});
     }
+  };
 
-    chrome.downloads.search({ id: downloadId }).then(
-      ([existing]) => {
-        if (
-          existing &&
-          (existing.bytesReceived !== undefined ||
-            existing.totalBytes !== undefined)
-        ) {
-          onProgress?.(existing.bytesReceived, existing.totalBytes);
-        }
+  const save = async (
+    contents: Blob | Uint8Array | string,
+    outputName: string,
+    type: string,
+    signal?: AbortSignal,
+  ): Promise<string> => {
+    const targetFilename = downloadRelativePath(currentSubfolder(), outputName);
 
-        if (existing?.state === "complete") settle(() => resolve(existing));
+    const blob =
+      contents instanceof Blob
+        ? contents
+        : new Blob([contents as BlobPart], { type });
 
-        if (existing?.state === "interrupted") {
-          settle(() =>
-            reject(new Error("Chrome interrupted the file download.")),
-          );
-        }
-      },
-      (error: ThrownValue) => settle(() => reject(error)),
-    );
-  });
+    const objectUrl = URL.createObjectURL(blob);
+
+    try {
+      const actualBasename = await runRegisteredDownload(
+        objectUrl,
+        targetFilename,
+        signal,
+      );
+
+      const savedOutputName = actualBasename || outputName;
+
+      recordDownloadedPath(
+        actualBasename
+          ? downloadRelativePath(currentSubfolder(), savedOutputName)
+          : targetFilename,
+      );
+
+      return savedOutputName;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  };
+
+  const withTabKeepAlive = async <T>(task: () => Promise<T>): Promise<T> => {
+    const nextDepth = getKeepAliveDepth() + 1;
+
+    setKeepAliveDepth(nextDepth);
+    if (nextDepth === 1) await setDownloadTabKeepAlive(true);
+
+    try {
+      return await task();
+    } finally {
+      const remainingDepth = Math.max(0, getKeepAliveDepth() - 1);
+
+      setKeepAliveDepth(remainingDepth);
+      if (remainingDepth === 0) await setDownloadTabKeepAlive(false);
+    }
+  };
+
+  return { save, runRegisteredDownload, withTabKeepAlive };
+}
+
+function setDownloadTabKeepAlive(keepAlive: boolean): Promise<void> {
+  return chrome.runtime
+    .sendMessage({ type: "set-download-tab-keepalive", keepAlive })
+    .then(() => undefined)
+    .catch(() => undefined);
 }
