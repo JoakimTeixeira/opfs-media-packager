@@ -9,6 +9,53 @@ metadata:
 
 # Tech Lead's Club - Spec-Driven Development
 
+## Purpose
+
+## Instructions
+
+Follow Critical Rules and the phase gates below. Load each reference at the specified phase and keep project-root paths distinct from skill-directory paths.
+
+Guide feature work from a testable specification through design, task breakdown, execution, and independent verification, adapting the depth to the work's complexity.
+
+## Overview
+
+The four phases are Specify, Design, Tasks, and Execute. Specify and Execute are required; Design and Tasks are selected when scope benefits from them.
+
+## When to Use
+
+Use for feature planning, implementation with verification, or checking implementation against an approved specification. Do not use for pure architecture decomposition or a standalone technical design document.
+
+## Quick Start
+
+Begin with Specify, capture acceptance criteria, and follow the phase gates and project-root rules below. Let the workflow select optional depth based on complexity.
+
+## Common Use Cases
+
+- Plan and implement a feature with testable requirements.
+- Validate completed work against an approved specification.
+- Pause and resume a gated implementation while retaining project state.
+
+## Best Practices
+
+Apply the Critical Rules before acting, load references only at their stated phases, and preserve the independent Verifier requirement.
+
+## Examples
+
+**Input:** “Specify and implement a small settings export feature.”
+
+**Expected approach:** Write testable Specify requirements, select only the phases needed for the scope, create gated tasks, execute them in order, and have an independent Verifier judge the evidence for each check.
+
+## Troubleshooting
+
+- **A script cannot find project data:** Pass the project root as described in the script instructions; references resolve from the skill directory.
+- **A required proof cannot run:** Report the missing prerequisite and follow the documented fallback without claiming the proof passed.
+- **No independent sub-agent is available:** Verify in a new session and label the result `self-verified` as the skill requires.
+
+## Resources
+
+- `references/` — phase-specific requirements, templates, and project-state guidance. Load files as directed by Context Loading Strategy.
+- `scripts/` — deterministic gates used by the workflow. Run scripts from the skill directory and pass the project root where required.
+
 Plan and implement features with precision. Granular tasks. Clear dependencies. Right tools. Zero ceremony.
 
 ```

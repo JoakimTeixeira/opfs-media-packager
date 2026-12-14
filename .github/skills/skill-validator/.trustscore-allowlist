@@ -1,0 +1,2 @@
+scripts/selftest.py:HARDCODED_SECRET # Deliberate fake API key fixture verifies that the validator detects hardcoded-secret findings.
+scripts/selftest.py:REMOTE_CODE_EXEC # Deliberate curl-pipe-shell fixture verifies that the validator detects remote-code-execution findings.
