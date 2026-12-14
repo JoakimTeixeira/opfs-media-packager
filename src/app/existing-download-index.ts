@@ -1,0 +1,196 @@
+import {
+  buildExistingDownloadIndex,
+  existingDownloadQueryTerms,
+  hasExistingDownload,
+  normalizeDownloadPath,
+  settleExistingDownloadMap,
+} from "../lib/downloads/existing-downloads.ts";
+import {
+  downloadRelativePath,
+  downloadSubfolderOrDefault,
+} from "../lib/downloads/download-subfolder.ts";
+
+function waitForDownloadExistenceUpdate(
+  downloadIds: readonly number[],
+  fallbackDelayMs: number,
+): Promise<void> {
+  const events = chrome.downloads?.onChanged;
+  const watchedDownloadIds = new Set(downloadIds);
+
+  if (
+    !events?.addListener ||
+    !events.removeListener ||
+    !watchedDownloadIds.size
+  ) {
+    return new Promise((resolve) => setTimeout(resolve, fallbackDelayMs));
+  }
+
+  return new Promise((resolve) => {
+    const state = { settled: false, timeout: 0 };
+
+    const finish = (): void => {
+      if (state.settled) return;
+      state.settled = true;
+      clearTimeout(state.timeout);
+      events.removeListener(listener);
+      resolve();
+    };
+
+    const listener = (delta: chrome.downloads.DownloadDelta): void => {
+      if (watchedDownloadIds.has(delta.id) && delta.exists?.current === false) {
+        finish();
+      }
+    };
+
+    state.timeout = window.setTimeout(finish, fallbackDelayMs);
+    events.addListener(listener);
+  });
+}
+
+interface ExistingDownloadIndexState {
+  downloadSubfolder: string;
+  trackExistingDownloads: Set<string> | null;
+  trackExistingDownloadPathsById: Map<number, string>;
+}
+
+interface ExistingDownloadIndexDependencies {
+  readonly appState: ExistingDownloadIndexState;
+  readonly currentDownloadSubfolder: () => string;
+  readonly setStatus: (message: string, details?: string) => void;
+}
+
+export function createExistingDownloadIndexService({
+  appState,
+  currentDownloadSubfolder,
+  setStatus,
+}: ExistingDownloadIndexDependencies) {
+  async function searchScopedCompletedDownloads(
+    queryTerms: readonly string[],
+  ): Promise<readonly chrome.downloads.DownloadItem[]> {
+    if (!queryTerms.length) {
+      return chrome.downloads.search({
+        state: "complete",
+        exists: true,
+        limit: 0,
+      });
+    }
+
+    try {
+      return await chrome.downloads.search({
+        state: "complete",
+        exists: true,
+        limit: 0,
+        query: [...queryTerms],
+      });
+    } catch {
+      return chrome.downloads.search({
+        state: "complete",
+        exists: true,
+        limit: 0,
+      });
+    }
+  }
+
+  async function loadExistingDownloadsIndex(
+    folderPath?: readonly string[],
+    options?: { readonly quick?: boolean },
+  ): Promise<Set<string>> {
+    try {
+      const queryTerms = existingDownloadQueryTerms(
+        appState.downloadSubfolder,
+        folderPath,
+      );
+
+      if (!options) {
+        const initial = await searchScopedCompletedDownloads(queryTerms);
+
+        if (!initial.length) return new Set<string>();
+        await new Promise<void>((resolve) => setTimeout(resolve, 150));
+
+        return buildExistingDownloadIndex(
+          await searchScopedCompletedDownloads(queryTerms),
+        );
+      }
+
+      if (!options.quick) {
+        setStatus(
+          "Checking existing downloads…",
+          "Waiting for Chrome to confirm which saved files are still on disk.",
+        );
+      }
+
+      const relevantFolder = downloadSubfolderOrDefault(
+        [appState.downloadSubfolder, ...(folderPath ?? []).slice(0, 1)]
+          .filter(Boolean)
+          .join("/"),
+      );
+
+      const settled = await settleExistingDownloadMap({
+        search: () => searchScopedCompletedDownloads(queryTerms),
+        waitForExistenceUpdate: waitForDownloadExistenceUpdate,
+        relevantFolder,
+        wait: (milliseconds) =>
+          new Promise<void>((resolve) => setTimeout(resolve, milliseconds)),
+        quick: options.quick,
+      });
+
+      appState.trackExistingDownloadPathsById = settled.pathsById;
+
+      return settled.paths;
+    } catch {
+      appState.trackExistingDownloadPathsById = new Map<number, string>();
+
+      return new Set<string>();
+    }
+  }
+
+  function subscribeExistingDownloadEvictions(): () => void {
+    const events = chrome.downloads?.onChanged;
+
+    if (!events?.addListener || !events?.removeListener) return () => {};
+
+    const listener = (delta: chrome.downloads.DownloadDelta): void => {
+      const disappeared = delta.exists?.current === false;
+
+      const invalidated =
+        Boolean(delta.state?.current) && delta.state?.current !== "complete";
+
+      if (!disappeared && !invalidated) return;
+      const stalePath = appState.trackExistingDownloadPathsById.get(delta.id);
+
+      if (!stalePath) return;
+
+      appState.trackExistingDownloads?.delete(stalePath);
+      appState.trackExistingDownloadPathsById.delete(delta.id);
+    };
+
+    events.addListener(listener);
+
+    return () => events.removeListener(listener);
+  }
+
+  function isAlreadyDownloadedFile(
+    outputName: string,
+    folder = currentDownloadSubfolder(),
+  ): boolean {
+    if (!appState.trackExistingDownloads?.size) return false;
+
+    const relativeTarget = downloadRelativePath(folder, outputName);
+
+    return hasExistingDownload(appState.trackExistingDownloads, relativeTarget);
+  }
+
+  function recordDownloadedRelativePath(relativePath: string): void {
+    const normalized = normalizeDownloadPath(relativePath);
+
+    if (!normalized) return;
+    appState.trackExistingDownloads?.add(normalized);
+  }
+
+  return Object.freeze({
+    loadExistingDownloadsIndex,
+    subscribeExistingDownloadEvictions,
+    isAlreadyDownloadedFile,
+    recordDownloadedRelativePath,
+  });
+}

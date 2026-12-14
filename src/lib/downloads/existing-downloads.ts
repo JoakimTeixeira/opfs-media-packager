@@ -166,6 +166,10 @@ export function findExistingFilenameByExtensions(
 interface SettleExistingDownloadOptions {
   readonly search: () => Promise<readonly ExistingDownloadCandidate[]>;
   readonly wait: (milliseconds: number) => Promise<void>;
+  readonly waitForExistenceUpdate?: (
+    downloadIds: readonly number[],
+    fallbackDelayMs: number,
+  ) => Promise<void>;
   readonly relevantFolder?: string;
   readonly quick?: boolean;
 }
@@ -173,7 +177,7 @@ interface SettleExistingDownloadOptions {
 // Chrome rechecks file existence at most once per ten seconds. A search
 // triggers that check asynchronously and can still return the previous value.
 const EXISTENCE_CHECK_INTERVAL_MS = 10100;
-const EXISTENCE_EVENT_DELAY_MS = 400;
+const EXISTENCE_EVENT_DELAY_MS = 1000;
 
 function hasMatchingFolderEntry(
   paths: ReadonlySet<string>,
@@ -205,8 +209,19 @@ export async function settleExistingDownloadMap(
   }
 
   await options.wait(EXISTENCE_CHECK_INTERVAL_MS);
+
+  const existenceUpdate = options.waitForExistenceUpdate?.(
+    [...snapshot.pathsById.keys()],
+    EXISTENCE_EVENT_DELAY_MS,
+  );
+
   await options.search();
-  await options.wait(EXISTENCE_EVENT_DELAY_MS);
+
+  if (!existenceUpdate) {
+    await options.wait(EXISTENCE_EVENT_DELAY_MS);
+  }
+
+  await existenceUpdate;
 
   return buildExistingDownloadMap(await options.search());
 }

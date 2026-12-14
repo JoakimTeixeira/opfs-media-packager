@@ -292,4 +292,66 @@ test("should settle existing download index while shrinking and skip waits when 
   assert.equal(waitCalls.length, 2);
 
   assert.ok(waitCalls[0] >= 10000);
+  assert.ok(waitCalls[1] >= 1000);
+});
+
+test("should wait for the browser to report deleted downloads before indexing", async () => {
+  const actions: string[] = [];
+
+  const state = {
+    searchCount: 0,
+    notifyExistenceChange: (): void => {},
+  };
+
+  const staleDownloads = [
+    {
+      id: 21,
+      filename: "C:\\Downloads\\HLS Videos\\Sample Track\\1.2 Topic.md",
+      state: "complete",
+      exists: true,
+      fileSize: 200,
+    },
+    {
+      id: 22,
+      filename: "C:\\Downloads\\HLS Videos\\Sample Track\\1.2 Video.mp4",
+      state: "complete",
+      exists: true,
+      fileSize: 500,
+    },
+  ];
+
+  const settledMap = await settleExistingDownloadMap({
+    search: async () => {
+      state.searchCount += 1;
+      actions.push(`search-${state.searchCount}`);
+
+      state.notifyExistenceChange();
+
+      return state.searchCount < 3 ? staleDownloads : staleDownloads.slice(1);
+    },
+    relevantFolder: "HLS Videos/Sample Track",
+    wait: async (milliseconds) => {
+      actions.push(`wait-${milliseconds}`);
+    },
+    waitForExistenceUpdate: async (downloadIds) => {
+      actions.push("listen-for-existence-update");
+      assert.deepEqual(downloadIds, [21, 22]);
+
+      await new Promise<void>((resolve) => {
+        state.notifyExistenceChange = resolve;
+      });
+    },
+  });
+
+  assert.deepEqual(actions, [
+    "search-1",
+    "wait-10100",
+    "listen-for-existence-update",
+    "search-2",
+    "search-3",
+  ]);
+
+  assert.equal(settledMap.paths.size, 1);
+  assert.equal(settledMap.pathsById.has(21), false);
+  assert.equal(settledMap.pathsById.has(22), true);
 });
