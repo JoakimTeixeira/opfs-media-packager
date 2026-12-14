@@ -205,6 +205,8 @@ const ALLOWED_PUBLIC_INTEGRATION_HOSTS = new Set([
   "e2e.excalidraw.com",
   "notexcalidraw.com",
   "json.schemastore.org",
+  "developer.mozilla.org",
+  "www.typescriptlang.org",
 ]);
 
 const ALLOWED_SYNTHETIC_HOST_EXACT = new Set([

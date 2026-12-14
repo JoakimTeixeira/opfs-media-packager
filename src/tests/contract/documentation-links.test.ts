@@ -97,7 +97,11 @@ test("should resolve local documentation links and their section headings", asyn
   for (const documentPath of documents) {
     const contents = await readFile(documentPath, "utf8");
 
-    for (const match of contents.matchAll(/\]\(([^)]+)\)/g)) {
+    const markdownContents = contents
+      .replace(/```[\s\S]*?```/g, "")
+      .replace(/`[^`\n]*`/g, "");
+
+    for (const match of markdownContents.matchAll(/\]\(([^)]+)\)/g)) {
       await assertLocalDocumentationLink(
         documentPath,
         contents,
