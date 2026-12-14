@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
+import { collectIndexedDocumentation } from "./project-documents.ts";
 
 const COMPOUND_LEGACY_IDENTIFIER_PATTERN =
   /\b(?:[A-Z][a-zA-Z0-9]*(?:Lesson|Course|Playlist)[a-zA-Z0-9]*|(?:lesson|course|playlist)[A-Z][a-zA-Z0-9]*)\b/g;
@@ -30,7 +31,6 @@ function normalizePath(filePath: string): string {
 
 function scrubExternalBoundaries(line: string): string {
   return line
-    .replace(/\bof course\b/gi, "")
     .replace(/https?:\/\/[^\s)>`]+/g, "")
     .replace(/\/(?:internal_api\/)?courses\/[^\s)"'`>]*/gi, "")
     .replace(/\/lessons(?:\/[^\s)"'`>]*)?/gi, "")
@@ -220,7 +220,9 @@ export function checkRepositoryUbiquitousLanguage(rootDir: string): string[] {
     "CONTRIBUTING.md",
   ];
 
-  for (const directory of ["docs", "src", "scripts"]) {
+  targetFiles.push(...collectIndexedDocumentation(rootDir));
+
+  for (const directory of ["src", "scripts"]) {
     walkProjectFiles(rootDir, directory, targetFiles);
   }
 

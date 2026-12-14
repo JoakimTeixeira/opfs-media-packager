@@ -1,3 +1,4 @@
+import { requireElement } from "./lib/shared/dom.ts";
 import {
   buildEmptyTopicState,
   buildResourceLegend,
@@ -30,14 +31,6 @@ import {
   DEFAULT_SEGMENT_CONCURRENCY,
   clampConcurrency,
 } from "./lib/downloads/segments.ts";
-
-function requireElement<T extends HTMLElement>(selector: string): T {
-  const element = document.querySelector<T>(selector);
-
-  if (!element) throw new Error(`Missing required element: ${selector}`);
-
-  return element;
-}
 
 const scanId = new URLSearchParams(location.search).get("scan");
 const title = requireElement<HTMLElement>("#title");

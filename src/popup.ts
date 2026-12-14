@@ -1,3 +1,4 @@
+import { requireElement } from "./lib/shared/dom.ts";
 import { renderPopup } from "./popup/render.ts";
 import type { PopupState, PopupUserSelection } from "./popup/types.ts";
 import {
@@ -7,14 +8,6 @@ import {
   trackDownloadModeOrDefault,
 } from "./lib/downloads/download-preferences.ts";
 import { DEFAULT_SEGMENT_CONCURRENCY } from "./lib/downloads/segments.ts";
-
-function requireElement<T extends HTMLElement>(selector: string): T {
-  const element = document.querySelector<T>(selector);
-
-  if (!element) throw new Error(`Missing required element: ${selector}`);
-
-  return element;
-}
 
 const list = requireElement<HTMLElement>("#list");
 const site = requireElement<HTMLElement>("#site");
