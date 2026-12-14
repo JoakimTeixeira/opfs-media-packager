@@ -24,7 +24,7 @@ OPFS Media Packager is a local-first Chrome Manifest V3 extension for saving aut
 ## Engineering conventions
 
 - Use strict TypeScript and the existing Vitest, ESLint, HTMLHint, and Prettier configurations.
-- For clean-code writing, refactoring, review, and examples, follow [.github/skills/clean-code/SKILL.md](.github/skills/clean-code/SKILL.md). Use [docs/clean-code-best-practices.md](docs/clean-code-best-practices.md) as the topic index and the full teaching files under [docs/clean-code/](docs/clean-code/).
+- For clean-code writing, refactoring, review, and examples, follow [.github/skills/clean-code/SKILL.md](.github/skills/clean-code/SKILL.md). Use [docs/clean-code-best-practices.md](docs/clean-code-best-practices.md) as the reader-facing link to the canonical topic index at [.github/skills/clean-code/references/index.md](.github/skills/clean-code/references/index.md).
 - Use full, unabbreviated domain names matching our `Track → Section → Topic` [ubiquitous language](docs/ubiquitous-language.md) (checked by `npm run check:language`); ESLint also enforces `id-length` (`min: 3`, except `id` and `_`) and `id-denylist` against cryptic abbreviations such as `ch`, `ext`, `ff`, `msg`, or `res`.
 - Name tests for observable behavior, keep test examples anonymized and written in English (except when exercising specific localized UI tokens), and add or update coverage for behavior changes.
 - Prefer focused changes within the module that owns the behavior. Preserve public APIs unless a requested behavior requires a change.
