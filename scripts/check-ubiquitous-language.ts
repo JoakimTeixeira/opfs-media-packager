@@ -30,6 +30,7 @@ function normalizePath(filePath: string): string {
 
 function scrubExternalBoundaries(line: string): string {
   return line
+    .replace(/\bof course\b/gi, "")
     .replace(/https?:\/\/[^\s)>`]+/g, "")
     .replace(/\/(?:internal_api\/)?courses\/[^\s)"'`>]*/gi, "")
     .replace(/\/lessons(?:\/[^\s)"'`>]*)?/gi, "")
