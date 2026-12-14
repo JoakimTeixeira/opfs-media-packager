@@ -2,7 +2,6 @@ node_modules/
 coverage/
 dist/
 vendor/
-.agents/skills/
 .github/skills/
 reports/
 test-results/
