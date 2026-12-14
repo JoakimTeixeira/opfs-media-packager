@@ -1,0 +1,210 @@
+import { uniqueSubtitles } from "./subtitle-resolver.ts";
+import { boundedText } from "../lib/security/security.ts";
+import { stripTrailingSiteSuffixes } from "../lib/track/track-plan.ts";
+import {
+  mergeTopicCompanionDocuments,
+  type TopicCompanionDocuments,
+} from "../lib/materials/topic-assets.ts";
+import {
+  qualityOptionKey,
+  type VideoQualityOption,
+} from "../lib/media/hls-master.ts";
+import { streamIdentity } from "../lib/media/stream-identity.ts";
+import type { ProbedStream, TopicExtraVideo } from "./types.ts";
+
+export function uniqueQualityOptions(
+  qualityOptions: readonly VideoQualityOption[],
+): VideoQualityOption[] {
+  return qualityOptions
+    .filter(
+      (qualityOption, index, all) =>
+        all.findIndex(
+          (item) => qualityOptionKey(item) === qualityOptionKey(qualityOption),
+        ) === index,
+    )
+    .sort(
+      (left, right) =>
+        Number.parseInt(right.label, 10) - Number.parseInt(left.label, 10),
+    );
+}
+
+export function cleanLinkedTitle(rawTitle: string): string {
+  const cleaned = boundedText(rawTitle, 240).replace(/\s+/g, " ").trim();
+
+  if (!cleaned) return "";
+
+  return stripTrailingSiteSuffixes(cleaned) || cleaned;
+}
+
+/**
+ * Combines a item's numeric order prefix (e.g. "3.8 ") with a linked video's
+ * own title when the item points to an external/linked video post.
+ */
+export function resolvedTopicTitle(
+  topicFileTitle: string,
+  linkedTitle?: string,
+): string {
+  const cleanedLinked = cleanLinkedTitle(linkedTitle || "");
+
+  if (!cleanedLinked) return topicFileTitle;
+  const prefix = /^(\d+\.\d+\s+)/.exec(topicFileTitle)?.[1] || "";
+
+  return `${prefix}${cleanedLinked}`;
+}
+
+function toExtraVideoEntry(
+  stream: ProbedStream,
+  title: string,
+): TopicExtraVideo {
+  return Object.freeze({
+    key: stream.key,
+    url: stream.url,
+    host: stream.host,
+    title,
+    sourceUrl: stream.sourceUrl,
+    kind: stream.kind,
+    qualityOptions: stream.qualityOptions,
+    subtitles: stream.subtitles,
+  });
+}
+
+function appendUniqueExtraVideo(
+  existing: readonly TopicExtraVideo[],
+  incoming: ProbedStream,
+  incomingTitle: string,
+  primaryIdentity: string,
+): readonly TopicExtraVideo[] {
+  const incomingIdentity = streamIdentity(incoming.url) || incoming.key;
+
+  if (!incoming.url || incomingIdentity === primaryIdentity) return existing;
+
+  if (
+    existing.some(
+      (video) => (streamIdentity(video.url) || video.key) === incomingIdentity,
+    )
+  ) {
+    return existing;
+  }
+
+  return Object.freeze([
+    ...existing,
+    toExtraVideoEntry(incoming, incomingTitle),
+  ]);
+}
+
+function mergeDistinctExtraVideoStream(
+  current: ProbedStream,
+  incoming: ProbedStream,
+  documents: TopicCompanionDocuments | undefined,
+  primaryIdentity: string,
+  options: {
+    readonly primaryTitleForSplit?: string;
+    readonly incomingVideoTitle?: string;
+  },
+): ProbedStream {
+  const nextExtraVideos = appendUniqueExtraVideo(
+    current.extraVideos || [],
+    incoming,
+    options.incomingVideoTitle || incoming.title,
+    primaryIdentity,
+  );
+
+  const primaryVideoTitle =
+    current.primaryVideoTitle || options.primaryTitleForSplit;
+
+  return Object.freeze({
+    ...current,
+    ...(primaryVideoTitle ? { primaryVideoTitle } : {}),
+    extraVideos: nextExtraVideos,
+    ...(documents ? { documents } : {}),
+  });
+}
+
+export function mergeCapturedStream(
+  current: ProbedStream | null,
+  incoming: ProbedStream,
+  options?: {
+    readonly appendDistinctVideo?: boolean;
+    readonly secondaryAsExtraNote?: {
+      readonly title: string;
+      readonly sourceUrl?: string;
+    };
+    readonly primaryTitleForSplit?: string;
+    readonly incomingVideoTitle?: string;
+  },
+): ProbedStream {
+  if (!current) return incoming;
+
+  const documents = mergeTopicCompanionDocuments(
+    current.documents,
+    incoming.documents,
+    options?.secondaryAsExtraNote
+      ? { secondaryAsExtraNote: options.secondaryAsExtraNote }
+      : undefined,
+  );
+
+  const primaryIdentity = current.url
+    ? streamIdentity(current.url) || current.key
+    : "";
+
+  const incomingIdentity = incoming.url
+    ? streamIdentity(incoming.url) || incoming.key
+    : "";
+
+  if (
+    options?.appendDistinctVideo &&
+    primaryIdentity &&
+    incomingIdentity &&
+    incomingIdentity !== primaryIdentity
+  ) {
+    return mergeDistinctExtraVideoStream(
+      current,
+      incoming,
+      documents,
+      primaryIdentity,
+      options,
+    );
+  }
+
+  const preferIncoming =
+    Boolean(incoming.url) &&
+    (!current.url ||
+      (incoming.kind === "master" && current.kind !== "master") ||
+      incoming.qualityOptions.length > current.qualityOptions.length);
+
+  const base = preferIncoming ? incoming : current;
+
+  const isMaster = current.kind === "master" || incoming.kind === "master";
+
+  return Object.freeze({
+    ...base,
+    kind: isMaster ? ("master" as const) : base.kind,
+    qualityOptions: uniqueQualityOptions([
+      ...current.qualityOptions,
+      ...incoming.qualityOptions,
+    ]),
+    subtitles: uniqueSubtitles([...current.subtitles, ...incoming.subtitles]),
+    ...(current.primaryVideoTitle
+      ? { primaryVideoTitle: current.primaryVideoTitle }
+      : {}),
+    ...(current.extraVideos?.length
+      ? { extraVideos: current.extraVideos }
+      : {}),
+    ...(documents ? { documents } : {}),
+  });
+}
+
+export function resolvedEntryTitle(
+  topicFileTitle: string,
+  previousTitle: string | undefined,
+  streamLinkedTitle: string | undefined,
+  hasExtraVideos: boolean,
+): string {
+  if (hasExtraVideos) return topicFileTitle;
+
+  if (streamLinkedTitle) {
+    return resolvedTopicTitle(topicFileTitle, streamLinkedTitle);
+  }
+
+  return previousTitle || topicFileTitle;
+}

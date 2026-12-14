@@ -1,0 +1,151 @@
+import { boundedText, validTabId } from "../lib/security/security.ts";
+import {
+  externalRecord,
+  type ThrownValue,
+} from "../lib/security/external-values.ts";
+import { isTrustedTrackSender } from "../lib/security/extension-messages.ts";
+import type {
+  RuntimeMessageHandler,
+  TabDetectionState,
+  TrackScan,
+} from "./types.ts";
+import { topicsFromOutline } from "./background-helpers.ts";
+
+interface TrackScanMessageDependencies {
+  readonly originOfUrl: (url: string) => string;
+  readonly outlineKey: (tabId: number) => string;
+  readonly enqueueDetection: <Value>(
+    task: () => Promise<Value>,
+  ) => Promise<Value>;
+  readonly synchronizePageState: (
+    tabId: number,
+    pageUrl: string,
+  ) => Promise<TabDetectionState>;
+  readonly setTrackScan: (scan: TrackScan) => Promise<void>;
+  readonly getTrackScan: (scanId: string) => Promise<TrackScan | null>;
+  readonly runHeadlessTrackScan: (
+    scanId: string,
+    sourceTabId: number | null,
+  ) => Promise<void>;
+  readonly errorMessage: (error: ThrownValue, fallback?: string) => string;
+}
+
+export function createTrackScanMessageHandlers({
+  originOfUrl,
+  outlineKey,
+  enqueueDetection,
+  synchronizePageState,
+  setTrackScan,
+  getTrackScan,
+  runHeadlessTrackScan,
+  errorMessage,
+}: TrackScanMessageDependencies): Readonly<
+  Record<string, RuntimeMessageHandler>
+> {
+  return Object.freeze({
+    "track-outline"(message, sender, sendResponse) {
+      const tabId = sender.tab?.id;
+
+      const senderUrl = sender.url || "";
+
+      const pageUrl =
+        typeof message.pageUrl === "string" ? message.pageUrl : senderUrl;
+
+      if (
+        tabId === undefined ||
+        !isTrustedTrackSender({ ...sender, url: pageUrl }, chrome.runtime.id) ||
+        originOfUrl(pageUrl) !== originOfUrl(senderUrl)
+      ) {
+        return false;
+      }
+
+      const outlineRecord = externalRecord(message.outline);
+      const topics = topicsFromOutline(outlineRecord, 500);
+
+      const outline = {
+        title: boundedText(outlineRecord?.title, 240) || "Track",
+        topics,
+        pageUrl,
+      };
+
+      const key = outlineKey(tabId);
+
+      enqueueDetection(async () => {
+        if ((await chrome.tabs.get(tabId)).url !== pageUrl) return;
+        await synchronizePageState(tabId, pageUrl);
+        const stored = await chrome.storage.session.get(key);
+        const existing = externalRecord(stored[key]);
+
+        const existingCount = Array.isArray(existing?.topics)
+          ? existing.topics.length
+          : 0;
+
+        if (
+          existing &&
+          existing.pageUrl === pageUrl &&
+          existingCount > topics.length
+        ) {
+          return;
+        }
+
+        return chrome.storage.session.set({ [key]: outline });
+      })
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }));
+
+      return true;
+    },
+    "start-track-scan"(message, _sender, sendResponse) {
+      const outlineRecord = externalRecord(message.outline);
+      const topics = topicsFromOutline(outlineRecord);
+
+      if (!topics.length) {
+        sendResponse({
+          error: "No topic links were found on this track page.",
+        });
+
+        return false;
+      }
+
+      const rawTitle = outlineRecord?.title;
+
+      const sourceTabId = validTabId(message.sourceTabId)
+        ? message.sourceTabId
+        : null;
+
+      const scan: TrackScan = {
+        id: crypto.randomUUID(),
+        title: typeof rawTitle === "string" && rawTitle ? rawTitle : "Track",
+        topics,
+        discovered: [],
+        nextTopicIndex: 0,
+        currentTopicIndex: null,
+        status: "scanning",
+        sourceTabId,
+        startedAt: Date.now(),
+      };
+
+      setTrackScan(scan)
+        .then(async () => {
+          await chrome.tabs.create({
+            url: chrome.runtime.getURL(`src/track.html?scan=${scan.id}`),
+          });
+
+          runHeadlessTrackScan(scan.id, sourceTabId).catch(() => {});
+          sendResponse({ scanId: scan.id });
+        })
+        .catch((error: ThrownValue) =>
+          sendResponse({ error: errorMessage(error) }),
+        );
+
+      return true;
+    },
+    "get-track-scan"(message, _sender, sendResponse) {
+      getTrackScan(String(message.scanId)).then((scan) =>
+        sendResponse({ scan }),
+      );
+
+      return true;
+    },
+  });
+}

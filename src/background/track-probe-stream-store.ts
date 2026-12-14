@@ -1,0 +1,180 @@
+import { uniqueSubtitles } from "./subtitle-resolver.ts";
+import { isDuplicateStreamForOtherTopic } from "../lib/track/track-uniqueness.ts";
+import { isApiTrackPage } from "../lib/track/track-adapters.ts";
+import { cleanLinkedTitle } from "./track-topic-stream-merge.ts";
+import { externalRecord } from "../lib/security/external-values.ts";
+import { probeKey } from "./session-keys.ts";
+import type {
+  ProbedStream,
+  SubtitleTrack,
+  TabDetectionState,
+  TrackScan,
+  WorkerTabProbe,
+} from "./types.ts";
+
+interface TrackProbeStreamStoreDependencies {
+  readonly getTabProbe: (tabId: number) => Promise<WorkerTabProbe | null>;
+  readonly getTrackScan: (scanId: string) => Promise<TrackScan | null>;
+  readonly getState: (tabId: number) => Promise<TabDetectionState>;
+  readonly updateTrackScan: (
+    scanId: string,
+    transform: (scan: TrackScan) => TrackScan | null,
+  ) => Promise<TrackScan | null>;
+  readonly storeDiscoveredTopic: (
+    scanId: string,
+    topicIndex: number,
+    stream: ProbedStream,
+    countChecked?: boolean,
+    options?: { readonly rejectDuplicateFromOtherTopic?: boolean },
+  ) => Promise<void>;
+  readonly scheduleWorkerEarlyAdvance: (tabId: number, delayMs: number) => void;
+}
+
+export function createTrackProbeStreamStore({
+  getTabProbe,
+  getTrackScan,
+  getState,
+  updateTrackScan,
+  storeDiscoveredTopic,
+  scheduleWorkerEarlyAdvance,
+}: TrackProbeStreamStoreDependencies) {
+  async function resolveLinkedTitleForTab(
+    tabId: number,
+    presetTitle: string,
+    followedLinkedVideo: boolean,
+  ): Promise<string> {
+    if (presetTitle || !followedLinkedVideo) return presetTitle;
+
+    const heading = externalRecord(
+      await chrome.tabs
+        .sendMessage(tabId, { type: "get-page-heading" })
+        .catch(() => null),
+    );
+
+    if (typeof heading?.title === "string" && heading.title) {
+      return heading.title;
+    }
+
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+
+    return tab?.title ? cleanLinkedTitle(tab.title) : "";
+  }
+
+  async function storeProbedStream(
+    tabId: number,
+    stream: ProbedStream,
+  ): Promise<void> {
+    const probe = await getTabProbe(tabId);
+
+    if (!probe || probe.navigated === false) return;
+
+    if (probe.previousStreamKey && stream.key === probe.previousStreamKey) {
+      return;
+    }
+
+    const scan = await getTrackScan(probe.scanId);
+
+    if (
+      scan &&
+      isDuplicateStreamForOtherTopic(scan.discovered, probe.topicIndex, stream)
+    ) {
+      return;
+    }
+
+    const tabState = await getState(tabId).catch(() => null);
+
+    const mergedSubtitles = uniqueSubtitles([
+      ...(stream.subtitles || []),
+      ...(probe.pendingSubtitles || []),
+      ...(tabState?.subtitles || []),
+    ]);
+
+    const linkedTitle = await resolveLinkedTitleForTab(
+      tabId,
+      stream.linkedTitle || probe.linkedTitle || "",
+      Boolean(probe.followedLinkedVideo),
+    );
+
+    await storeDiscoveredTopic(
+      probe.scanId,
+      probe.topicIndex,
+      { ...stream, subtitles: mergedSubtitles, linkedTitle },
+      false,
+      { rejectDuplicateFromOtherTopic: true },
+    );
+
+    await chrome.storage.session.set({
+      [probeKey(tabId)]: Object.freeze({
+        ...probe,
+        lastStreamKey: stream.key,
+        streamCaptured: true,
+        hasSubtitles: mergedSubtitles.length > 0,
+        pendingSubtitles: [],
+      }),
+    });
+
+    const isApiTrack = isApiTrackPage(probe.trackUrl || stream.sourceUrl);
+
+    scheduleWorkerEarlyAdvance(
+      tabId,
+      mergedSubtitles.length || isApiTrack ? 400 : 1400,
+    );
+  }
+
+  async function storeProbeSubtitles(
+    tabId: number,
+    subtitles: readonly SubtitleTrack[],
+  ): Promise<void> {
+    const probe = await getTabProbe(tabId);
+
+    if (!probe || probe.navigated === false || !subtitles.length) return;
+    const result = { attached: false };
+
+    await updateTrackScan(probe.scanId, (scan) => {
+      const exists = scan.discovered.some(
+        (item) => item.topicIndex === probe.topicIndex,
+      );
+
+      if (!exists) return null;
+      result.attached = true;
+
+      return Object.freeze({
+        ...scan,
+        discovered: scan.discovered.map((item) =>
+          item.topicIndex === probe.topicIndex
+            ? Object.freeze({
+                ...item,
+                subtitles: uniqueSubtitles([...item.subtitles, ...subtitles]),
+              })
+            : item,
+        ),
+      });
+    });
+
+    if (!result.attached) {
+      const buffered = uniqueSubtitles([
+        ...(probe.pendingSubtitles || []),
+        ...subtitles,
+      ]);
+
+      await chrome.storage.session.set({
+        [probeKey(tabId)]: Object.freeze({
+          ...probe,
+          pendingSubtitles: buffered,
+        }),
+      });
+
+      return;
+    }
+
+    if (probe.streamCaptured && !probe.hasSubtitles) {
+      await chrome.storage.session.set({
+        [probeKey(tabId)]: Object.freeze({ ...probe, hasSubtitles: true }),
+      });
+
+      scheduleWorkerEarlyAdvance(tabId, 250);
+    }
+  }
+
+  return Object.freeze({ storeProbedStream, storeProbeSubtitles });
+}
