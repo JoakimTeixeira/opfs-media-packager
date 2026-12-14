@@ -1,0 +1,60 @@
+import type { TrackOutline } from "../lib/track/track-plan.ts";
+
+interface PageLocationState {
+  lastReportedPageUrl: string;
+  lastOutlineFingerprint: string;
+  resourceScanFloor: number;
+}
+
+interface OffscreenOutlineState {
+  inFlight: { readonly cancel: () => void } | null;
+  cachedUrl: string;
+  cachedOutline: TrackOutline | null;
+}
+
+interface PageLocationDependencies {
+  readonly hiddenHelperFrame: boolean;
+  readonly state: PageLocationState;
+  readonly sentTracks: Set<string>;
+  readonly sentEmbedUrls: Set<string>;
+  readonly offscreenOutlineState: OffscreenOutlineState;
+  readonly reportTrackOutline: (force: boolean) => void;
+  readonly sendPageLocation: (pageUrl: string) => void;
+}
+
+export function createPageLocationReporter(
+  dependencies: PageLocationDependencies,
+) {
+  function resetSubtitleTrackingForNavigation(): void {
+    dependencies.sentTracks.clear();
+    dependencies.sentEmbedUrls.clear();
+
+    dependencies.state.resourceScanFloor =
+      typeof performance?.getEntriesByType === "function"
+        ? performance.getEntriesByType("resource").length
+        : 0;
+  }
+
+  function reportPageLocation(): void {
+    if (dependencies.hiddenHelperFrame) return;
+    if (dependencies.state.lastReportedPageUrl === location.href) return;
+    const navigated = Boolean(dependencies.state.lastReportedPageUrl);
+
+    if (navigated) resetSubtitleTrackingForNavigation();
+    dependencies.state.lastReportedPageUrl = location.href;
+    dependencies.state.lastOutlineFingerprint = "";
+    dependencies.offscreenOutlineState.inFlight?.cancel();
+    dependencies.offscreenOutlineState.cachedUrl = "";
+    dependencies.offscreenOutlineState.cachedOutline = null;
+    dependencies.sendPageLocation(location.href);
+
+    if (navigated && window.top === window) {
+      setTimeout(() => dependencies.reportTrackOutline(true), 250);
+    }
+  }
+
+  return Object.freeze({
+    reportPageLocation,
+    resetSubtitleTrackingForNavigation,
+  });
+}
