@@ -1,7 +1,8 @@
 import { repositoryPath as projectRoot } from "../support/repository.ts";
 import { expect, test } from "vitest";
-import { access, readFile, readdir } from "node:fs/promises";
-import { dirname, extname, join, resolve } from "node:path";
+import { access, readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { collectIndexedDocumentation } from "../../../scripts/project-documents.ts";
 
 function markdownHeadingAnchors(contents: string): Set<string> {
   const anchors = new Set<string>();
@@ -20,6 +21,12 @@ function markdownHeadingAnchors(contents: string): Set<string> {
   }
 
   return anchors;
+}
+
+function markdownLinks(contents: string): string[] {
+  const prose = contents.replace(/^```[\s\S]*?^```\s*$/gm, "");
+
+  return [...prose.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1] ?? "");
 }
 
 function markdownHeadingAnchor(heading: string): string {
@@ -78,14 +85,9 @@ test("should map Markdown headings to usable section fragments", () => {
 });
 
 test("should resolve local documentation links and their section headings", async () => {
-  const documentEntries = await readdir(join(projectRoot, "docs"), {
-    recursive: true,
-    withFileTypes: true,
-  });
-
-  const documentPaths = documentEntries
-    .filter((entry) => entry.isFile() && extname(entry.name) === ".md")
-    .map((entry) => join(entry.parentPath, entry.name));
+  const documentPaths = collectIndexedDocumentation(projectRoot).map((path) =>
+    join(projectRoot, path),
+  );
 
   const documents = [
     join(projectRoot, "README.md"),
@@ -97,16 +99,8 @@ test("should resolve local documentation links and their section headings", asyn
   for (const documentPath of documents) {
     const contents = await readFile(documentPath, "utf8");
 
-    const markdownContents = contents
-      .replace(/```[\s\S]*?```/g, "")
-      .replace(/`[^`\n]*`/g, "");
-
-    for (const match of markdownContents.matchAll(/\]\(([^)]+)\)/g)) {
-      await assertLocalDocumentationLink(
-        documentPath,
-        contents,
-        match[1] ?? "",
-      );
+    for (const link of markdownLinks(contents)) {
+      await assertLocalDocumentationLink(documentPath, contents, link);
     }
   }
 });

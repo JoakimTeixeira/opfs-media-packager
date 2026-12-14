@@ -21,17 +21,26 @@ interface ExtensionManifest {
 
 test("should schedule downloads without a per-download picker", async () => {
   const source = await readFile(new URL("src/app.ts", root), "utf8");
-  const background = await readFile(new URL("src/background.ts", root), "utf8");
 
-  assert.match(source, /chrome\.downloads\.download/);
-  assert.match(source, /saveAs: false/);
-  assert.match(source, /type: "register-download-target"/);
-  assert.match(source, /type: "release-download-target"/);
-  assert.match(background, /onDeterminingFilename/);
+  const filenameRegistration = await readFile(
+    new URL("src/background/download-filename-registration.ts", root),
+    "utf8",
+  );
+
+  const browserDownload = await readFile(
+    new URL("src/browser-download.ts", root),
+    "utf8",
+  );
+
+  assert.match(browserDownload, /chrome\.downloads\.download/);
+  assert.match(browserDownload, /saveAs: false/);
+  assert.match(browserDownload, /type: "register-download-target"/);
+  assert.match(browserDownload, /type: "release-download-target"/);
+  assert.match(filenameRegistration, /onDeterminingFilename/);
 
   assert.match(
-    source,
-    /downloadRelativePath\(\s*currentDownloadSubfolder\(\),\s*outputName,?\s*\)/,
+    browserDownload,
+    /downloadRelativePath\(\s*currentSubfolder\(\),\s*outputName,?\s*\)/,
   );
 
   assert.notMatch(source, /showDirectoryPicker/);
@@ -42,10 +51,18 @@ test("should schedule downloads without a per-download picker", async () => {
 });
 
 test("should request faststart and keep the download tab active during remux", async () => {
-  const source = await readFile(new URL("src/app.ts", root), "utf8");
+  const remuxArguments = await readFile(
+    new URL("src/app/remux-arguments.ts", root),
+    "utf8",
+  );
 
-  assert.match(source, /"-movflags",\s*"\+faststart"/);
-  assert.match(source, /type: "set-download-tab-keepalive"/);
+  const browserDownload = await readFile(
+    new URL("src/browser-download.ts", root),
+    "utf8",
+  );
+
+  assert.match(remuxArguments, /"-movflags",\s*"\+faststart"/);
+  assert.match(browserDownload, /type: "set-download-tab-keepalive"/);
 });
 
 test("should ship bundled popup, downloader, and track scripts with no bare module imports", async () => {
