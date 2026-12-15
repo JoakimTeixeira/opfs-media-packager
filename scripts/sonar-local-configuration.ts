@@ -1,11 +1,9 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import {
   externalRecord,
   type ExternalValue,
 } from "../src/lib/security/external-values.ts";
+import { ensureSonarQualityProfile } from "./sonar-quality-profile.ts";
 
-const profileName = "OPFS Media Packager TypeScript";
 const gateName = "OPFS Media Packager";
 const projectKey = "opfs-media-packager";
 
@@ -20,94 +18,8 @@ export async function ensureLocalSonarConfiguration({
   serverUrl: string;
   token: string;
 }): Promise<void> {
-  await ensureQualityProfile({ fetchImpl, root, serverUrl, token });
+  await ensureSonarQualityProfile({ fetchImpl, root, serverUrl, token });
   await ensureQualityGate({ fetchImpl, serverUrl, token });
-}
-
-async function ensureQualityProfile({
-  fetchImpl,
-  root,
-  serverUrl,
-  token,
-}: {
-  fetchImpl: typeof fetch;
-  root: string;
-  serverUrl: string;
-  token: string;
-}): Promise<void> {
-  const headers = { Authorization: `Bearer ${token}` };
-
-  const profilesResponse = await fetchImpl(
-    `${serverUrl}/api/qualityprofiles/search?language=ts&qualityProfile=${encodeURIComponent(profileName)}`,
-    { headers },
-  );
-
-  if (!profilesResponse.ok) {
-    throw new Error(
-      `Could not find the SonarQube TypeScript profile (${profilesResponse.status}).`,
-    );
-  }
-
-  const profilesBody = externalRecord(
-    (await profilesResponse.json()) as ExternalValue,
-  );
-
-  const profiles = Array.isArray(profilesBody?.profiles)
-    ? profilesBody.profiles
-    : [];
-
-  if (profiles.length === 0) {
-    const profileBackup = await readFile(
-      join(
-        root,
-        "sonar",
-        "quality-profiles",
-        "opfs-media-packager-typescript.xml",
-      ),
-      "utf8",
-    );
-
-    const formData = new FormData();
-
-    formData.set(
-      "backup",
-      new Blob([profileBackup]),
-      "opfs-media-packager-typescript.xml",
-    );
-
-    const restoreResponse = await fetchImpl(
-      `${serverUrl}/api/qualityprofiles/restore`,
-      { method: "POST", headers, body: formData },
-    );
-
-    if (!restoreResponse.ok) {
-      throw new Error(
-        `Could not restore the checked-in SonarQube profile (${restoreResponse.status}).`,
-      );
-    }
-  }
-
-  const assignResponse = await fetchImpl(
-    `${serverUrl}/api/qualityprofiles/add_project`,
-    {
-      method: "POST",
-      headers: {
-        ...headers,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        language: "ts",
-        qualityProfile: profileName,
-        project: projectKey,
-      }),
-    },
-  );
-
-  if (!assignResponse.ok) {
-    throw new Error(
-      `Could not assign the SonarQube TypeScript profile (${assignResponse.status}).`,
-    );
-  }
 }
 
 async function ensureQualityGate({
