@@ -287,9 +287,9 @@ function annotateMarkdownLine(
 
     match.matchedInline = true;
 
-    const alreadyListed = line.includes(
-      `\`${artifactDisplayPath(match.artifact)}\``,
-    );
+    const alreadyListed = line
+      .slice(link.end)
+      .includes(`\`${artifactDisplayPath(match.artifact)}\``);
 
     state.output += alreadyListed
       ? link.text

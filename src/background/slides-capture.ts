@@ -1,30 +1,6 @@
 import type { ExternalValue } from "../lib/security/external-values.ts";
-import { collectCssUrlTokens as readCssUrlTokens } from "../lib/materials/css-url-tokens.ts";
 
-export function collectSlideCssUrlTokens(
-  filteredCss: string,
-  baseUrl: string,
-): ReadonlyMap<string, readonly string[]> {
-  return readCssUrlTokens(filteredCss).reduce((unique, { raw, token }) => {
-    const normalizedRaw = raw.trim();
-
-    if (
-      !normalizedRaw ||
-      normalizedRaw.startsWith("data:") ||
-      normalizedRaw.startsWith("#")
-    ) {
-      return unique;
-    }
-
-    const resolved = new URL(normalizedRaw, baseUrl).href;
-    const tokens = unique.get(resolved) ?? [];
-
-    tokens.push(token);
-    unique.set(resolved, tokens);
-
-    return unique;
-  }, new Map<string, string[]>());
-}
+export { collectSlideCssUrlTokens } from "./slides-capture-css.ts";
 
 export async function runHeadlessSlidesCapture(): Promise<
   | { readonly ok: true; readonly frames: readonly string[] }
@@ -78,7 +54,30 @@ export async function runHeadlessSlidesCapture(): Promise<
     baseUrl: string,
   ): Promise<string> => {
     const filtered = stripUnusedFontFaces(cssText);
-    const unique = collectSlideCssUrlTokens(filtered, baseUrl);
+
+    const unique = [
+      ...filtered.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'\"]*?))\s*\)/g),
+    ].reduce((resolvedTokens, match) => {
+      const raw = match[1] ?? match[2] ?? match[3] ?? "";
+      const token = match[0];
+      const normalizedRaw = raw.trim();
+
+      if (
+        !normalizedRaw ||
+        normalizedRaw.startsWith("data:") ||
+        normalizedRaw.startsWith("#")
+      ) {
+        return resolvedTokens;
+      }
+
+      const resolved = new URL(normalizedRaw, baseUrl).href;
+      const tokens = resolvedTokens.get(resolved) ?? [];
+
+      tokens.push(token);
+      resolvedTokens.set(resolved, tokens);
+
+      return resolvedTokens;
+    }, new Map<string, string[]>());
 
     const entries = await Promise.all(
       [...unique.entries()].map(
