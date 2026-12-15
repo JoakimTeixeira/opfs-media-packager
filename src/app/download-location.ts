@@ -62,7 +62,10 @@ export function createDownloadLocationService({
   async function copyManifestUrl(): Promise<void> {
     const value = manifestUrl.value.trim();
 
-    if (!value) return;
+    if (!value) {
+      return;
+    }
+
     await navigator.clipboard.writeText(value);
 
     setStatus(

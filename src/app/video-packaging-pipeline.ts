@@ -121,7 +121,10 @@ export function createVideoPackagingPipeline({
         batchParallel,
       );
 
-      if (!segmentGroup?.length) break;
+      if (!segmentGroup?.length) {
+        break;
+      }
+
       const start = loopState.cursor;
       const batchState = { steppedDown: false };
 

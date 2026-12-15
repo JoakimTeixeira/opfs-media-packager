@@ -23,7 +23,10 @@ export function createApiTrackProbe({
   const apiContentPath = /(?:^|\/)cursos\/conteudo\/(\d+)\.json(?:[?#]|$)/;
 
   function scanPerformanceResourcesOnce(): void {
-    if (observedState.scannedPerformanceResources) return;
+    if (observedState.scannedPerformanceResources) {
+      return;
+    }
+
     observedState.scannedPerformanceResources = true;
 
     if (
@@ -37,7 +40,9 @@ export function createApiTrackProbe({
       .getEntriesByType("resource")
       .find((item) => apiContentPath.test(item.name || ""));
 
-    if (!entry?.name) return;
+    if (!entry?.name) {
+      return;
+    }
 
     observedState.apiTrackTemplate = Object.freeze({
       url: entry.name,

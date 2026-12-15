@@ -132,7 +132,9 @@ export function createTrackTopicQueue(
         activity,
       );
 
-      if (!videosOk) return Object.freeze({ status: "cancelled" });
+      if (!videosOk) {
+        return Object.freeze({ status: "cancelled" });
+      }
 
       const planAfterVideos = appState.activeTrackDownload ?? activePlan;
 
@@ -160,7 +162,9 @@ export function createTrackTopicQueue(
           return Object.freeze({ status: "cancelled" });
         }
 
-        if (documentResult.savedCount > 0) activity.downloadedAny = true;
+        if (documentResult.savedCount > 0) {
+          activity.downloadedAny = true;
+        }
       }
 
       await recordCompletedTrackTopic(item);
@@ -217,13 +221,15 @@ export function createTrackTopicQueue(
     failures: readonly string[],
     haltedKind: TrackTopicFailureKind | null,
     mode: TrackDownloadMode = DEFAULT_DOWNLOAD_PREFERENCES.trackDownloadMode,
-    runStats: TrackRunStatistics = {
+    runStats?: TrackRunStatistics,
+  ): void {
+    const finalRunStats = runStats ?? {
       downloaded: totalTopics,
       skippedExisting: 0,
       skippedVideoCount: 0,
       completedTopics: totalTopics,
-    },
-  ): void {
+    };
+
     const documentsOnly = mode === "documents";
     const scope = documentsOnly ? "Track documents" : "Track download";
     const topicWord = totalTopics === 1 ? "topic" : "topics";
@@ -283,11 +289,11 @@ export function createTrackTopicQueue(
       totalTopics,
       topicWord,
       mode,
-      runStats,
+      finalRunStats,
     );
 
     setStatus(`${scope} finished`, completedDetails);
-    setCompletedTrackDownloadNote(totalTopics, topicWord, runStats);
+    setCompletedTrackDownloadNote(totalTopics, topicWord, finalRunStats);
   }
 
   async function processTrackQueueTopic(

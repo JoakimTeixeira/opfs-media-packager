@@ -170,6 +170,13 @@ test("isDuplicateDocumentsForOtherTopic detects duplicate non-trivial markdown w
 
 test("isMismatchedTopicMarkdownTitle detects headings belonging to a different video while allowing matching or generic titles", () => {
   assert.equal(
+    isMismatchedTopicMarkdownTitle("A B", {
+      markdown: "# A Different Heading\n\nNotes.",
+    }),
+    false,
+  );
+
+  assert.equal(
     isMismatchedTopicMarkdownTitle(
       "2.3 Subagent, Multi Agent and Agent Teams",
       {

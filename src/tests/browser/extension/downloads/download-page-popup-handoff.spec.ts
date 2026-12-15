@@ -58,7 +58,10 @@ test("should start a popup handoff automatically before surfacing a playlist fai
       "could not confirm access",
     );
   } finally {
-    if (opened.page) await opened.page.close();
+    if (opened.page) {
+      await opened.page.close();
+    }
+
     await popup.close();
     await context.unroute("https://media.example.test/**");
   }

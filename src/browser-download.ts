@@ -109,7 +109,10 @@ export function createBrowserDownloadService({
     const nextDepth = getKeepAliveDepth() + 1;
 
     setKeepAliveDepth(nextDepth);
-    if (nextDepth === 1) await setDownloadTabKeepAlive(true);
+
+    if (nextDepth === 1) {
+      await setDownloadTabKeepAlive(true);
+    }
 
     try {
       return await task();
@@ -117,7 +120,10 @@ export function createBrowserDownloadService({
       const remainingDepth = Math.max(0, getKeepAliveDepth() - 1);
 
       setKeepAliveDepth(remainingDepth);
-      if (remainingDepth === 0) await setDownloadTabKeepAlive(false);
+
+      if (remainingDepth === 0) {
+        await setDownloadTabKeepAlive(false);
+      }
     }
   };
 

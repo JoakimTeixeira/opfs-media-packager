@@ -25,7 +25,9 @@ export function createMediaRequest(input: MediaRequestInput): RequestInit {
 
   const sourcePageUrl = safeMediaUrl(input.sourcePageUrl);
 
-  if (!sourcePageUrl) return Object.freeze(request);
+  if (!sourcePageUrl) {
+    return Object.freeze(request);
+  }
 
   return Object.freeze({
     ...request,
@@ -49,7 +51,9 @@ export async function fetchDirectMedia(
 ): Promise<Response> {
   const safeUrl = safeMediaUrl(input.mediaUrl);
 
-  if (!safeUrl) throw new Error("Unsafe media URL.");
+  if (!safeUrl) {
+    throw new Error("Unsafe media URL.");
+  }
 
   try {
     return await fetchFn(
@@ -57,7 +61,9 @@ export async function fetchDirectMedia(
       createMediaRequest({ ...input, mediaUrl: safeUrl }),
     );
   } catch (error) {
-    if (isAbortError(error)) throw error;
+    if (isAbortError(error)) {
+      throw error;
+    }
 
     const fallback = await fetchFn(safeUrl, {
       cache: "no-store",

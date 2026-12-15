@@ -117,7 +117,9 @@ test("should stream segments through OPFS with discontinuity splitting, sweep st
         const root = await navigator.storage.getDirectory();
         const entries: string[] = [];
 
-        for await (const key of root.keys()) entries.push(key);
+        for await (const key of root.keys()) {
+          entries.push(key);
+        }
 
         const [tab] = await chrome.tabs.query({
           active: true,

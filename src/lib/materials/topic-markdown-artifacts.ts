@@ -1,4 +1,9 @@
 import type { TopicFileAssetKind } from "./topic-assets.ts";
+import {
+  parseMarkdownHeadingLine,
+  trimTrailingCharacters,
+} from "../shared/text-normalization.ts";
+import { findHttpMarkdownLinkAt } from "./markdown-link-scanner.ts";
 
 export interface DownloadedArtifactAnnotation {
   readonly kind: TopicFileAssetKind | "diagram" | "slides" | "note" | "video";
@@ -58,20 +63,22 @@ function processRelatedSectionLine(
     return !state.headingLevel;
   }
 
-  if (state.fence) return !state.headingLevel;
+  if (state.fence) {
+    return !state.headingLevel;
+  }
 
-  const headingMatch = /^(#{1,6})\s+(.+)$/.exec(line);
+  const heading = parseMarkdownHeadingLine(line);
 
-  if (headingMatch) {
-    const level = headingMatch[1].length;
+  if (heading) {
+    const level = heading.level;
 
     state.boldList = false;
 
-    if (state.headingLevel && level > state.headingLevel) return false;
+    if (state.headingLevel && level > state.headingLevel) {
+      return false;
+    }
 
-    if (
-      RELATED_CONTENT_HEADING_PATTERN.test(plainHeadingText(headingMatch[2]))
-    ) {
+    if (RELATED_CONTENT_HEADING_PATTERN.test(plainHeadingText(heading.title))) {
       state.headingLevel = level;
 
       return false;
@@ -82,7 +89,9 @@ function processRelatedSectionLine(
     return true;
   }
 
-  if (state.headingLevel) return false;
+  if (state.headingLevel) {
+    return false;
+  }
 
   const boldMatch = /^\s*(?:\*\*|__)([^*_\n]+)(?:\*\*|__)\s*$/.exec(line);
 
@@ -96,7 +105,9 @@ function processRelatedSectionLine(
   }
 
   if (state.boldList) {
-    if (isRelatedListOrLinkLine(line)) return false;
+    if (isRelatedListOrLinkLine(line)) {
+      return false;
+    }
 
     state.boldList = false;
   }
@@ -109,7 +120,9 @@ function processRelatedSectionLine(
  * nested lists/links outside fenced code blocks.
  */
 export function stripRelatedContentSections(markdown: string): string {
-  if (!markdown) return "";
+  if (!markdown) {
+    return "";
+  }
 
   const state = { fence: false, headingLevel: 0, boldList: false };
 
@@ -162,7 +175,9 @@ function registerArtifactKey(
   key: string,
   entry: AnnotationEntry,
 ): void {
-  if (key && !lookup.has(key)) lookup.set(key, entry);
+  if (key && !lookup.has(key)) {
+    lookup.set(key, entry);
+  }
 }
 
 function buildArtifactLookup(
@@ -214,12 +229,16 @@ function findMatchingAnnotation(
 ): AnnotationEntry | null {
   const direct = lookup.get(href);
 
-  if (direct) return direct;
+  if (direct) {
+    return direct;
+  }
 
   for (const kind of ARTIFACT_KINDS) {
     const hit = lookup.get(normalizeUrl(href, kind));
 
-    if (hit) return hit;
+    if (hit) {
+      return hit;
+    }
   }
 
   return null;
@@ -233,22 +252,53 @@ function annotateMarkdownLine(
     kind: DownloadedArtifactAnnotation["kind"],
   ) => string,
 ): string {
-  return line.replace(
-    /!?\[[^\]\n]*\]\((https?:\/\/[^\s)]+)\)/g,
-    (fullLink, href: string) => {
-      const match = findMatchingAnnotation(href, lookup, normalizeUrl);
+  const state = { output: "", cursor: 0 };
+  const bracketIndexes = [...line.matchAll(/\[/g)].map((match) => match.index);
 
-      if (!match) return fullLink;
+  for (const bracketIndex of bracketIndexes) {
+    if (bracketIndex < state.cursor) {
+      continue;
+    }
 
-      match.matchedInline = true;
+    const linkStart =
+      bracketIndex > state.cursor && line[bracketIndex - 1] === "!"
+        ? bracketIndex - 1
+        : bracketIndex;
 
-      if (line.includes(`\`${artifactDisplayPath(match.artifact)}\``)) {
-        return fullLink;
-      }
+    const link = findHttpMarkdownLinkAt(line, bracketIndex, linkStart);
 
-      return `${fullLink}${artifactInlineSuffix(match.artifact)}`;
-    },
-  );
+    if (!link) {
+      state.output += line.slice(state.cursor, bracketIndex + 1);
+      state.cursor = bracketIndex + 1;
+
+      continue;
+    }
+
+    state.output += line.slice(state.cursor, link.start);
+
+    const match = findMatchingAnnotation(link.href, lookup, normalizeUrl);
+
+    if (!match) {
+      state.output += link.text;
+      state.cursor = link.end;
+
+      continue;
+    }
+
+    match.matchedInline = true;
+
+    const alreadyListed = line.includes(
+      `\`${artifactDisplayPath(match.artifact)}\``,
+    );
+
+    state.output += alreadyListed
+      ? link.text
+      : `${link.text}${artifactInlineSuffix(match.artifact)}`;
+
+    state.cursor = link.end;
+  }
+
+  return state.output + line.slice(state.cursor);
 }
 
 function buildUnmatchedArtifactsSection(
@@ -258,12 +308,17 @@ function buildUnmatchedArtifactsSection(
   const footerLines: string[] = [];
 
   for (const entry of entries) {
-    if (entry.matchedInline) continue;
+    if (entry.matchedInline) {
+      continue;
+    }
 
     const displayPath = artifactDisplayPath(entry.artifact);
     const dedupKey = `${entry.artifact.kind}|${displayPath}`;
 
-    if (seenFooter.has(dedupKey)) continue;
+    if (seenFooter.has(dedupKey)) {
+      continue;
+    }
+
     seenFooter.add(dedupKey);
 
     const status = entry.artifact.alreadyDownloaded ? "já baixado" : "baixado";
@@ -273,7 +328,9 @@ function buildUnmatchedArtifactsSection(
     );
   }
 
-  if (!footerLines.length) return "";
+  if (!footerLines.length) {
+    return "";
+  }
 
   return `## Arquivos baixados\n\n${footerLines.join("\n")}`;
 }
@@ -291,7 +348,9 @@ export function annotateMarkdownWithDownloadedArtifacts(
     kind: DownloadedArtifactAnnotation["kind"],
   ) => string,
 ): string {
-  if (!markdown.trim() || artifacts.length === 0) return markdown;
+  if (!markdown.trim() || artifacts.length === 0) {
+    return markdown;
+  }
 
   const { entries, lookup } = buildArtifactLookup(artifacts, normalizeUrl);
   const lines = markdown.replace(/\r?\n$/, "").split("\n");
@@ -304,13 +363,15 @@ export function annotateMarkdownWithDownloadedArtifacts(
       return line;
     }
 
-    if (fence.active) return line;
+    if (fence.active) {
+      return line;
+    }
 
     return annotateMarkdownLine(line, lookup, normalizeUrl);
   });
 
   const footer = buildUnmatchedArtifactsSection(entries);
-  const body = annotatedLines.join("\n").replace(/\n+$/, "");
+  const body = trimTrailingCharacters(annotatedLines.join("\n"), "\n");
 
   return footer ? `${body}\n\n${footer}\n` : `${body}\n`;
 }

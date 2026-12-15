@@ -11,7 +11,9 @@ function markdownHeadingAnchors(contents: string): Set<string> {
   for (const match of contents.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) {
     const heading = match[1];
 
-    if (!heading) continue;
+    if (!heading) {
+      continue;
+    }
 
     const baseAnchor = markdownHeadingAnchor(heading);
     const occurrence = occurrences.get(baseAnchor) ?? 0;
@@ -47,8 +49,13 @@ async function assertLocalDocumentationLink(
 ): Promise<void> {
   const [target = "", rawFragment] = link.split("#", 2);
 
-  if (/^(?:https?:|mailto:)/i.test(target)) return;
-  if (!target && !rawFragment) return;
+  if (/^(?:https?:|mailto:)/i.test(target)) {
+    return;
+  }
+
+  if (!target && !rawFragment) {
+    return;
+  }
 
   const linkedPath = target
     ? resolve(dirname(documentPath), decodeURIComponent(target))
@@ -59,7 +66,9 @@ async function assertLocalDocumentationLink(
     `${documentPath} links to a missing path: ${target || documentPath}`,
   ).resolves.toBeUndefined();
 
-  if (!rawFragment) return;
+  if (!rawFragment) {
+    return;
+  }
 
   const linkedContents =
     linkedPath === documentPath ? contents : await readFile(linkedPath, "utf8");

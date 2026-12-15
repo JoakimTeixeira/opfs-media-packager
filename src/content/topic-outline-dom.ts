@@ -1,4 +1,5 @@
 import type { UsableTrackTopic as TrackOutlineTopic } from "../lib/track/track-plan.ts";
+import { stripTrailingDuration } from "../lib/shared/text-normalization.ts";
 
 export function cleanText(value: string): string {
   return value.replace(/\s+/g, " ").trim();
@@ -15,10 +16,16 @@ export function topicUrl(item: Element, currentUrl: URL): string {
     item.closest<HTMLAnchorElement>("a[href]") ||
     item.querySelector<HTMLAnchorElement>("a[href]");
 
-  if (link?.href) return link.href;
+  if (link?.href) {
+    return link.href;
+  }
+
   const match = /^list-content-(\d+)$/.exec(item.id);
 
-  if (!match) return "";
+  if (!match) {
+    return "";
+  }
+
   const url = new URL(currentUrl.href);
 
   const chapterId = /^chapter-(\d+)$/.exec(
@@ -34,7 +41,10 @@ export function topicUrl(item: Element, currentUrl: URL): string {
     );
   }
 
-  if (chapterId) url.searchParams.set("capitulo", chapterId);
+  if (chapterId) {
+    url.searchParams.set("capitulo", chapterId);
+  }
+
   url.searchParams.set("conteudo", match[1]);
 
   return url.href;
@@ -82,7 +92,10 @@ function collectVisibleTextNodes(node: Node): string[] {
         .filter(Boolean);
     }
 
-    if (child.nodeType !== Node.ELEMENT_NODE) return [];
+    if (child.nodeType !== Node.ELEMENT_NODE) {
+      return [];
+    }
+
     const childElement = child as Element;
 
     if (isHiddenElement(childElement) || childElement.hasAttribute("hidden")) {
@@ -96,7 +109,9 @@ function collectVisibleTextNodes(node: Node): string[] {
 export function elementTextLines(element: Element): string[] {
   const visible = collectVisibleTextNodes(element);
 
-  if (visible.length) return visible;
+  if (visible.length) {
+    return visible;
+  }
 
   if (element instanceof HTMLElement && element.innerText) {
     return element.innerText.split(/\r?\n/).map(cleanText).filter(Boolean);
@@ -120,9 +135,7 @@ export function topicTitle(item: Element): string {
   // A duration can share a line with the title when the page uses inline text.
   return (
     cleanText(
-      title
-        .replace(/^\d{1,2}:\d{2}(?::\d{2})?\s+/, "")
-        .replace(/\s*\d{1,2}:\d{2}(?::\d{2})?$/, ""),
+      stripTrailingDuration(title.replace(/^\d{1,2}:\d{2}(?::\d{2})?\s+/, "")),
     ) || "Topic"
   );
 }
@@ -140,7 +153,9 @@ export function outlineTopic(
   const idMatch = /^list-content-(\d+)$/.exec(item.id);
   const url = topicUrl(item, currentUrl);
 
-  if (!idMatch || !url) return null;
+  if (!idMatch || !url) {
+    return null;
+  }
 
   return { id: idMatch[1], url, fileTitle, folderPath };
 }
@@ -159,17 +174,27 @@ export function ancestorChainWithin(
 ): Element[] {
   const parent = element.parentElement;
 
-  if (!parent || parent === boundary) return [];
-  if (boundary && !boundary.contains(parent)) return [];
+  if (!parent || parent === boundary) {
+    return [];
+  }
+
+  if (boundary && !boundary.contains(parent)) {
+    return [];
+  }
 
   return [parent, ...ancestorChainWithin(parent, boundary)];
 }
 
 function sectionHeadingFromCardHeader(sibling: Element): string {
-  if (sibling.querySelectorAll("button").length > 1) return "";
+  if (sibling.querySelectorAll("button").length > 1) {
+    return "";
+  }
+
   const lines = elementTextLines(sibling);
 
-  if (!lines.some((line) => SECTION_COUNT_PATTERN.test(line))) return "";
+  if (!lines.some((line) => SECTION_COUNT_PATTERN.test(line))) {
+    return "";
+  }
 
   return (
     lines.find(
@@ -193,7 +218,9 @@ export function sidebarSectionTitle(item: Element): string {
     .map(sectionHeadingFromCardHeader)
     .find(Boolean);
 
-  if (cardHeading) return cardHeading;
+  if (cardHeading) {
+    return cardHeading;
+  }
 
   const container = item.closest(
     "section, [role=group], [class*=section], [class*=module], [class*=accordion]",
@@ -203,7 +230,9 @@ export function sidebarSectionTitle(item: Element): string {
     const heading = container.querySelector("h1, h2, h3, h4, h5, h6");
     const headingText = cleanText(heading?.textContent || "");
 
-    if (isSectionHeadingText(headingText)) return headingText;
+    if (isSectionHeadingText(headingText)) {
+      return headingText;
+    }
 
     const lineHeading = elementTextLines(container).find(
       (line) =>
@@ -212,7 +241,9 @@ export function sidebarSectionTitle(item: Element): string {
         !TOPIC_BADGE_SUFFIX_PATTERN.test(line),
     );
 
-    if (lineHeading) return lineHeading;
+    if (lineHeading) {
+      return lineHeading;
+    }
   }
 
   return "Topics";
@@ -220,7 +251,7 @@ export function sidebarSectionTitle(item: Element): string {
 
 export function serializedSidebarTopicUrls(current: URL): string[] {
   const serializedPage = (document.documentElement?.innerHTML || "").replaceAll(
-    "\\/",
+    String.raw`\/`,
     "/",
   );
 
@@ -230,7 +261,9 @@ export function serializedSidebarTopicUrls(current: URL): string[] {
 
   const urls = new Set<string>();
 
-  for (const match of matches) urls.add(new URL(match[0], current).href);
+  for (const match of matches) {
+    urls.add(new URL(match[0], current).href);
+  }
 
   const topicIds = serializedPage.matchAll(
     /["'](?:lesson(?:_|-)?id|content(?:_|-)?id)["']\s*:\s*["']([^"']+)["']/gi,
@@ -242,7 +275,9 @@ export function serializedSidebarTopicUrls(current: URL): string[] {
       `$1${encodeURIComponent(match[1])}`,
     );
 
-    if (path !== current.pathname) urls.add(new URL(path, current).href);
+    if (path !== current.pathname) {
+      urls.add(new URL(path, current).href);
+    }
   }
 
   return [...urls];

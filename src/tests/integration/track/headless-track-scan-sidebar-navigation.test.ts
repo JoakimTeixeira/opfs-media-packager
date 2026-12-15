@@ -132,7 +132,9 @@ test("Tier 1.5 steps invisibly through sidebar lessons, skips seeded stream on f
       const isLinked = targetUrl === linkedPostUrl;
       const frameId = isLinked ? 56 : 55;
 
-      if (isLinked) probeEvents.openedSiblingFrame = true;
+      if (isLinked) {
+        probeEvents.openedSiblingFrame = true;
+      }
 
       queueMicrotask(async () => {
         await harness.sendRuntimeMessage(

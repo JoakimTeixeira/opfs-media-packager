@@ -125,17 +125,21 @@ export function createTrackResourceView({
     status: TrackResourceStatus,
     percentage: number,
   ): void => {
-    if (!resourceId) return;
+    if (!resourceId) {
+      return;
+    }
 
     const resources = [...getResources()];
 
     const resourceIndex = resources.findIndex(
-      (resource) => resource.id === resourceId,
+      (candidateResource) => candidateResource.id === resourceId,
     );
 
     const resource = resources[resourceIndex];
 
-    if (!resource) return;
+    if (!resource) {
+      return;
+    }
 
     const updatedResource = updateTrackResourceProgress(
       resource,
@@ -155,7 +159,7 @@ export function createTrackResourceView({
     updateOverallProgress();
   };
 
-  const resourceId = (
+  const findResourceId = (
     topicOrder: number,
     kind: TrackResourceKind,
     ordinal: number,
@@ -176,7 +180,9 @@ export function createTrackResourceView({
   ): void => {
     const currentResourceId = getCurrentResourceId();
 
-    if (!currentResourceId || totalUnits <= 0) return;
+    if (!currentResourceId || totalUnits <= 0) {
+      return;
+    }
 
     setProgress(
       currentResourceId,
@@ -185,7 +191,12 @@ export function createTrackResourceView({
     );
   };
 
-  return { render, setProgress, resourceId, updateCurrentProgress };
+  return {
+    render,
+    setProgress,
+    resourceId: findResourceId,
+    updateCurrentProgress,
+  };
 }
 
 export function createDownloadTrackResourceView(

@@ -10,10 +10,16 @@ const LINKED_STATIC_ASSET_PATTERN =
 const LINKED_NON_VIDEO_PATH_PATTERN =
   /(?:^|\/)(?:settings|profile|account|members|notifications|messages|chat|checkout|billing|pricing|sign[_-]?in|sign[_-]?up|login|logout|auth|session|certificate|certificado|leaderboard|dashboard|referrals|indicacoes|thumbnail|thumbnails|avatar|avatars)(?:\/|$|\?)/i;
 
+const COURSE_LESSON_PATH_SCORE = 30;
+const COURSE_PAGE_PATH_SCORE = 25;
+const VIDEO_HOST_SCORE = 35;
+
 function registrableDomain(host: string): string {
   const parts = host.toLowerCase().split(".");
 
-  if (parts.length < 2) return "";
+  if (parts.length < 2) {
+    return "";
+  }
 
   const take =
     parts.at(-1)?.length === 2 && (parts.at(-2)?.length || 0) <= 3 ? 3 : 2;
@@ -92,7 +98,9 @@ export function isOtherTrackUrl(
 ): boolean {
   const pair = parseSameOriginHttpsPair(rawUrl, currentPageUrl);
 
-  if (!pair) return false;
+  if (!pair) {
+    return false;
+  }
 
   const candidateSlug = linkedTrackSlug(pair.candidate.pathname);
 
@@ -103,8 +111,13 @@ export function isOtherTrackUrl(
 }
 
 function scoreSameSiteLinkedPath(pathname: string): number {
-  if (/^\/c\/[^/]+\/sections\/[^/]+\/lessons\/[^/]+/i.test(pathname)) return 30;
-  if (/^\/c\/[^/]+\/(?!sections\/?$)[^/]+/i.test(pathname)) return 25;
+  if (/^\/c\/[^/]+\/sections\/[^/]+\/lessons\/[^/]+/i.test(pathname)) {
+    return COURSE_LESSON_PATH_SCORE;
+  }
+
+  if (/^\/c\/[^/]+\/(?!sections\/?$)[^/]+/i.test(pathname)) {
+    return COURSE_PAGE_PATH_SCORE;
+  }
 
   if (
     /^\/(?:courses|posts|videos|watch|aulas|meetups|lives)\//i.test(pathname)
@@ -126,7 +139,9 @@ export function scoreLinkedVideoUrl(
   const parsed = parseHttpsUrl(rawHref, currentPageUrl);
   const current = parseHttpsUrl(currentPageUrl);
 
-  if (!parsed || !current) return 0;
+  if (!parsed || !current) {
+    return 0;
+  }
 
   if (
     `${parsed.origin}${parsed.pathname}${parsed.search}` ===
@@ -143,11 +158,21 @@ export function scoreLinkedVideoUrl(
     return 0;
   }
 
-  if (isOtherTrackUrl(parsed.href, current.href)) return 0;
+  if (isOtherTrackUrl(parsed.href, current.href)) {
+    return 0;
+  }
 
-  if (LINKED_VIDEO_HOST_PATTERN.test(parsed.hostname)) return 35;
-  if (/(?:^|\/)(?:embed|player)(?:\/|$)/i.test(parsed.pathname)) return 32;
-  if (!isSameSiteHost(parsed.hostname, current.hostname)) return 0;
+  if (LINKED_VIDEO_HOST_PATTERN.test(parsed.hostname)) {
+    return VIDEO_HOST_SCORE;
+  }
+
+  if (/(?:^|\/)(?:embed|player)(?:\/|$)/i.test(parsed.pathname)) {
+    return 32;
+  }
+
+  if (!isSameSiteHost(parsed.hostname, current.hostname)) {
+    return 0;
+  }
 
   return scoreSameSiteLinkedPath(parsed.pathname);
 }
@@ -192,7 +217,9 @@ export function isSupplementaryLinkedPostUrl(
 ): boolean {
   const pair = parseSameOriginHttpsPair(rawUrl, currentPageUrl);
 
-  if (!pair) return false;
+  if (!pair) {
+    return false;
+  }
 
   if (scoreLinkedVideoUrl(pair.candidate.href, pair.current.href) <= 0) {
     return false;

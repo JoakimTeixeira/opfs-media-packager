@@ -1,6 +1,18 @@
 import { emptyTopicCompanionDocuments } from "./topic-asset-availability.ts";
+import type {
+  EmbeddedVideoLink,
+  TopicCompanionDocuments,
+} from "./topic-asset-types.ts";
 
 export { emptyTopicCompanionDocuments } from "./topic-asset-availability.ts";
+export type {
+  EmbeddedVideoLink,
+  TopicCompanionDocuments,
+  TopicFileAsset,
+  TopicFileAssetKind,
+  TopicLinkAsset,
+  TopicMarkdownNote,
+} from "./topic-asset-types.ts";
 export { mergeTopicCompanionDocuments } from "./topic-asset-merge.ts";
 import {
   SGID_LINK_NODE_TYPES,
@@ -68,47 +80,6 @@ export {
   summarizeTopicCompanionDocuments,
   isTopicDownloadableForMode,
 } from "./topic-asset-availability.ts";
-export type AttachedDocumentKind =
-  "pptx" | "docx" | "xlsx" | "csv" | "md" | "txt" | "zip" | "json" | "document";
-
-export type TopicFileAssetKind = "image" | "pdf" | AttachedDocumentKind;
-
-export interface TopicFileAsset {
-  readonly kind: TopicFileAssetKind;
-  readonly url: string;
-  readonly fallbackUrl?: string;
-  readonly sourceUrl?: string;
-  readonly filename: string;
-  readonly contentType?: string;
-}
-
-export interface TopicLinkAsset {
-  readonly kind: "diagram" | "slides";
-  readonly url: string;
-  readonly sourceUrl?: string;
-  readonly title: string;
-}
-
-export interface TopicMarkdownNote {
-  readonly title: string;
-  readonly markdown: string;
-  readonly sourceUrl?: string;
-}
-
-export interface EmbeddedVideoLink {
-  readonly url: string;
-  readonly title?: string;
-}
-
-export interface TopicCompanionDocuments {
-  readonly markdown: string;
-  readonly images: readonly TopicFileAsset[];
-  readonly pdfs: readonly TopicFileAsset[];
-  readonly files?: readonly TopicFileAsset[];
-  readonly diagrams: readonly TopicLinkAsset[];
-  readonly slides: readonly TopicLinkAsset[];
-  readonly extraNotes?: readonly TopicMarkdownNote[];
-}
 
 function collectBodyImageNode(
   node: TiptapNode,
@@ -118,15 +89,21 @@ function collectBodyImageNode(
 ): void {
   const attrs = externalRecord(node.attrs);
 
-  if (!attrs) return;
+  if (!attrs) {
+    return;
+  }
 
   const signedId = stringField(attrs.signed_id) || stringField(attrs.signedId);
 
-  if (signedId && seenSignedIds.has(signedId)) return;
+  if (signedId && seenSignedIds.has(signedId)) {
+    return;
+  }
 
   const url = resolveSafeUrl(attrs.url ?? attrs.src, pageUrl);
 
-  if (!url) return;
+  if (!url) {
+    return;
+  }
 
   const fallbackUrl = activeStorageBlobUrl(url) || undefined;
 
@@ -153,14 +130,20 @@ function embeddedNodeLinkTarget(
   if (SGID_LINK_NODE_TYPES.has(type)) {
     const entityReference = entitiesBySgid.get(stringField(attrs?.sgid));
 
-    if (entityReference) return entityReference;
+    if (entityReference) {
+      return entityReference;
+    }
   }
 
-  if (!EMBED_LINK_NODE_TYPES.has(type)) return null;
+  if (!EMBED_LINK_NODE_TYPES.has(type)) {
+    return null;
+  }
 
   const rawUrl = firstNonEmptyAttr(attrs, ["src", "url", "href"]);
 
-  if (!rawUrl) return null;
+  if (!rawUrl) {
+    return null;
+  }
 
   return {
     url: rawUrl,
@@ -177,7 +160,9 @@ function collectEmbeddedNodeLink(
 ): void {
   const target = embeddedNodeLinkTarget(node, type, entitiesBySgid);
 
-  if (target) collector.addLink(target.url, target.title, pageUrl);
+  if (target) {
+    collector.addLink(target.url, target.title, pageUrl);
+  }
 }
 
 function walkBodyNodes(
@@ -187,12 +172,16 @@ function walkBodyNodes(
   seenSignedIds: Set<string>,
   entitiesBySgid: ReadonlyMap<string, TiptapEntityRef>,
 ): void {
-  if (!nodes) return;
+  if (!nodes) {
+    return;
+  }
 
   const pendingLink = { href: "", chunks: [] as string[] };
 
   const flushLink = (): void => {
-    if (!pendingLink.href) return;
+    if (!pendingLink.href) {
+      return;
+    }
 
     collector.addLink(pendingLink.href, pendingLink.chunks.join(""), pageUrl);
     pendingLink.href = "";
@@ -213,7 +202,10 @@ function walkBodyNodes(
     const linkHref = extractNodeLinkHref(node.marks, pageUrl);
 
     if (linkHref && node.type === "text" && typeof node.text === "string") {
-      if (pendingLink.href && pendingLink.href !== linkHref) flushLink();
+      if (pendingLink.href && pendingLink.href !== linkHref) {
+        flushLink();
+      }
+
       pendingLink.href = linkHref;
       pendingLink.chunks.push(node.text);
       continue;
@@ -314,7 +306,9 @@ function collectDomImage(
 ): void {
   const resolved = resolveSafeUrl(image.url, pageUrl);
 
-  if (!resolved) return;
+  if (!resolved) {
+    return;
+  }
 
   const directBlob = activeStorageBlobUrl(resolved);
   const url = directBlob || resolved;

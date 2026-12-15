@@ -73,7 +73,10 @@ async function launchExtensionContext(downloadsDir: string): Promise<{
           .waitForEvent("serviceworker", { timeout: 10000 })
           .catch(() => context.serviceWorkers()[0]));
 
-      if (serviceWorker) return { profile, context, serviceWorker };
+      if (serviceWorker) {
+        return { profile, context, serviceWorker };
+      }
+
       await context.close().catch(() => {});
     } catch (error) {
       if (attempt === 2) {

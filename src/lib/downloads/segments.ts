@@ -23,7 +23,7 @@ export function orderedSegmentGroups<T>(
   const size = clampConcurrency(concurrency);
   const groupCount = Math.ceil(values.length / size);
 
-  return Array.from({ length: groupCount }, (_slot, groupIndex) => [
-    ...values.slice(groupIndex * size, (groupIndex + 1) * size),
-  ]);
+  return Array.from({ length: groupCount }, (_slot, groupIndex) =>
+    values.slice(groupIndex * size, (groupIndex + 1) * size),
+  );
 }

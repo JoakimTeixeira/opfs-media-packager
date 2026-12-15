@@ -49,7 +49,7 @@ export function installPageRuntimeMessageHandler(
       const request = isObjectRecord(event.data) ? event.data : null;
 
       if (
-        event.source !== window ||
+        event.source !== globalThis.self ||
         event.origin !== location.origin ||
         request?.source !== "opfs-media-packager"
       ) {

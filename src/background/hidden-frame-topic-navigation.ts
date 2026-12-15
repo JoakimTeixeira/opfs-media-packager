@@ -15,6 +15,10 @@ import type {
   TrackScan,
 } from "./types.ts";
 import type { HiddenFrameObserver } from "./hidden-frame-observer.ts";
+import {
+  LINKED_TOPIC_STEP_PAUSE_MILLISECONDS,
+  TRACK_TOPIC_STEP_PAUSE_MILLISECONDS,
+} from "./track-scan-timing.ts";
 
 interface HiddenFrameTopicNavigationDependencies {
   readonly getTrackScan: (scanId: string) => Promise<TrackScan | null>;
@@ -146,7 +150,9 @@ export function createHiddenFrameTopicNavigation({
     const discoveredLinks: Record<string, string> = {};
 
     for (const [stepIndex, topicIndex] of context.topicIndices.entries()) {
-      if (stepIndex > 0) await pauseMs(550);
+      if (stepIndex > 0) {
+        await pauseMs(LINKED_TOPIC_STEP_PAUSE_MILLISECONDS);
+      }
 
       const item = context.scan.topics[topicIndex];
 
@@ -193,7 +199,10 @@ export function createHiddenFrameTopicNavigation({
         while (queue.length > 0) {
           const topicIndex = queue.shift();
 
-          if (topicIndex === undefined) break;
+          if (topicIndex === undefined) {
+            break;
+          }
+
           const item = context.scan.topics[topicIndex];
 
           const linkedUrls = resolveTopicLinkedUrls(
@@ -214,7 +223,10 @@ export function createHiddenFrameTopicNavigation({
               previousStreamKey: "",
             });
 
-            if (isTrack && queue.length > 0) await pauseMs(600);
+            if (isTrack && queue.length > 0) {
+              await pauseMs(TRACK_TOPIC_STEP_PAUSE_MILLISECONDS);
+            }
+
             continue;
           }
 
@@ -234,7 +246,9 @@ export function createHiddenFrameTopicNavigation({
             );
           }
 
-          if (isTrack && queue.length > 0) await pauseMs(600);
+          if (isTrack && queue.length > 0) {
+            await pauseMs(TRACK_TOPIC_STEP_PAUSE_MILLISECONDS);
+          }
         }
       }),
     );

@@ -16,7 +16,9 @@ function fakeJpegSof(
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x4a, 0x46, 0xff,
   ];
 
-  if (options.fillBytes) bytes.push(0xff);
+  if (options.fillBytes) {
+    bytes.push(0xff);
+  }
 
   bytes.push(
     marker,
@@ -62,6 +64,14 @@ test("should build a valid PDF-1.4 document with exact xref byte offsets", () =>
   const pdfBytes = buildPdfFromJpegPages(pages);
 
   const pdfText = new TextDecoder("latin1").decode(pdfBytes);
+
+  assert.deepEqual(
+    [...pdfBytes.subarray(0, 15)],
+    [
+      0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3,
+      0xcf, 0xd3, 0x0a,
+    ],
+  );
 
   assert.equal(pdfText.startsWith("%PDF-1.4\n"), true);
   assert.equal(pdfText.endsWith("%%EOF\n"), true);

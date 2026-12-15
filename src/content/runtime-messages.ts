@@ -9,6 +9,8 @@ import type {
   SidebarClickResult,
 } from "./types.ts";
 
+const TRACK_OUTLINE_EXPANSION_DELAY_MS = 500;
+
 interface RuntimeMessageDependencies {
   readonly pendingMediaFetches: Set<string>;
   readonly pendingTrackProbes: Map<string, PendingTrackProbe>;
@@ -67,7 +69,10 @@ export function createRuntimeMessageHandlers(
     }
 
     const ackTimer = setTimeout(() => {
-      if (!pendingTrackProbes.has(requestId)) return;
+      if (!pendingTrackProbes.has(requestId)) {
+        return;
+      }
+
       pendingTrackProbes.delete(requestId);
       sendResponse({ ok: false, reason: "probe-not-ready" });
     }, 500);
@@ -91,14 +96,14 @@ export function createRuntimeMessageHandlers(
     return true;
   };
 
-  const handleFetchMediaFromPage = (message: RuntimeMessage): boolean => {
+  const handleFetchMediaFromPage = (message: RuntimeMessage): void => {
     if (
       typeof message.requestId !== "string" ||
       typeof message.url !== "string" ||
       typeof message.responseType !== "string" ||
       !["text", "bytes"].includes(message.responseType)
     ) {
-      return false;
+      return;
     }
 
     pendingMediaFetches.add(message.requestId);
@@ -113,56 +118,55 @@ export function createRuntimeMessageHandlers(
       },
       location.origin,
     );
-
-    return false;
   };
 
-  return Object.freeze({
+  const handlers: Record<string, RuntimeMessageHandler> = {
     "open-hidden-probe-frame"(message, sendResponse) {
       if (
         typeof message.probeId !== "string" ||
         typeof message.url !== "string"
       ) {
-        return false;
+        return;
       }
 
       sendResponse({ ok: openHiddenProbeFrame(message.probeId, message.url) });
-
-      return false;
     },
     "navigate-hidden-probe-frame"(message, sendResponse) {
       if (
         typeof message.probeId !== "string" ||
         typeof message.url !== "string"
       ) {
-        return false;
+        return;
       }
 
       sendResponse({
         ok: navigateHiddenProbeFrame(message.probeId, message.url),
       });
-
-      return false;
     },
     "close-hidden-probe-frame"(message, sendResponse) {
-      if (typeof message.probeId !== "string") return false;
+      if (typeof message.probeId !== "string") {
+        return;
+      }
+
       closeHiddenProbeFrame(message.probeId);
       sendResponse({ ok: true });
-
-      return false;
     },
     "collect-track-outline"(_message, sendResponse) {
       reportPageLocation();
 
       if (expandSidebarSections()) {
-        setTimeout(() => reportTrackOutline(true), 500);
+        setTimeout(
+          () => reportTrackOutline(true)?.catch(() => {}),
+          TRACK_OUTLINE_EXPANSION_DELAY_MS,
+        );
       }
 
       reportTracks(true);
       reportEmbedPlayerIframes(true);
 
-      Promise.resolve(reportTrackOutline(true)).finally(() =>
-        sendResponse({ ok: true }),
+      Promise.resolve(reportTrackOutline(true)).then(
+        () => sendResponse({ ok: true }),
+        () => sendResponse({ ok: false }),
       );
 
       return true;
@@ -203,7 +207,9 @@ export function createRuntimeMessageHandlers(
       const topicSection =
         typeof message.topicSection === "string" ? message.topicSection : "";
 
-      if (!validIndex && typeof message.topicTitle !== "string") return false;
+      if (!validIndex && typeof message.topicTitle !== "string") {
+        return false;
+      }
 
       clickSidebarTopic(topicIndex, topicTitle, topicSection)
         .then((result) => sendResponse(result))
@@ -217,5 +223,7 @@ export function createRuntimeMessageHandlers(
       return false;
     },
     "fetch-media-from-page": handleFetchMediaFromPage,
-  });
+  };
+
+  return Object.freeze(handlers);
 }

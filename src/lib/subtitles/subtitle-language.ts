@@ -1,3 +1,5 @@
+import { removeHtmlTags } from "../shared/text-normalization.ts";
+
 const LANGUAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   pt: "Portuguese",
   "pt-br": "Portuguese (Brazil)",
@@ -7,6 +9,10 @@ const LANGUAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   fr: "French",
   de: "German",
 });
+
+const LANGUAGE_CODE_LENGTH = 2;
+const REGION_CODE_START = 3;
+const REGION_CODE_END = 5;
 
 function languageLabel(code: string): string {
   const languageTag = code.toLowerCase().replace("_", "-");
@@ -19,15 +25,15 @@ function languageLabel(code: string): string {
  * This accepts UUID-named WebVTT tracks without adding unidentified tracks.
  */
 export function languageInText(text: string): string {
-  const declared = text.match(
-    /(?:^|\n)\s*(?:language|lang)\s*[:=]\s*([a-z]{2}(?:[-_][a-z]{2})?)/i,
-  );
+  const declared = declaredLanguage(text);
 
-  if (declared) return languageLabel(declared[1]);
+  if (declared) {
+    return languageLabel(declared);
+  }
 
-  const words = ` ${text
-    .replace(/^WEBVTT[^\n]*\n?/i, "")
-    .replace(/<[^>]+>/g, " ")
+  const withoutHeader = text.replace(/^WEBVTT[^\n]*\n?/i, "");
+
+  const words = ` ${removeHtmlTags(withoutHeader)
     .replace(/\d{1,2}:\d{2}(?::\d{2})?[\d:.,\s-]*-->.*/g, " ")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .toLowerCase()} `;
@@ -121,4 +127,59 @@ export function languageInText(text: string): string {
     .sort((left, right) => right.score - left.score)[0];
 
   return best && best.score >= 2 ? best.language : "";
+}
+
+function declaredLanguage(text: string): string | null {
+  for (const line of text.split("\n")) {
+    const language = declaredLanguageInLine(line);
+
+    if (language) {
+      return language;
+    }
+  }
+
+  return null;
+}
+
+function declaredLanguageInLine(line: string): string | null {
+  const trimmedLine = line.trimStart();
+
+  const separatorIndex = Math.min(
+    ...[trimmedLine.indexOf(":"), trimmedLine.indexOf("=")].filter(
+      (index) => index >= 0,
+    ),
+  );
+
+  if (!Number.isFinite(separatorIndex)) {
+    return null;
+  }
+
+  const label = trimmedLine.slice(0, separatorIndex).trim().toLowerCase();
+
+  if (label !== "language" && label !== "lang") {
+    return null;
+  }
+
+  const value = trimmedLine.slice(separatorIndex + 1).trimStart();
+  const languageCode = value.slice(0, LANGUAGE_CODE_LENGTH).toLowerCase();
+
+  if (!isAsciiLanguageCode(languageCode)) {
+    return null;
+  }
+
+  const regionSeparator = value[LANGUAGE_CODE_LENGTH];
+  const regionCode = value.slice(REGION_CODE_START, REGION_CODE_END);
+
+  if (
+    (regionSeparator === "-" || regionSeparator === "_") &&
+    isAsciiLanguageCode(regionCode.toLowerCase())
+  ) {
+    return `${languageCode}${regionSeparator}${regionCode}`;
+  }
+
+  return languageCode;
+}
+
+function isAsciiLanguageCode(value: string): boolean {
+  return /^[a-z]{2}$/u.test(value);
 }

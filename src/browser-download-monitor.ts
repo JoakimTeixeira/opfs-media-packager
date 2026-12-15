@@ -19,7 +19,10 @@ export function waitForBrowserDownload(
     const state = { settled: false };
 
     const settle = (finish: () => void): void => {
-      if (state.settled) return;
+      if (state.settled) {
+        return;
+      }
+
       state.settled = true;
       chrome.downloads.onChanged.removeListener(listener);
       signal?.removeEventListener("abort", onAbort);
@@ -35,7 +38,9 @@ export function waitForBrowserDownload(
     };
 
     const listener = (delta: chrome.downloads.DownloadDelta): void => {
-      if (delta.id !== downloadId) return;
+      if (delta.id !== downloadId) {
+        return;
+      }
 
       const progressDelta = delta as DownloadByteProgressDelta;
 
@@ -49,8 +54,13 @@ export function waitForBrowserDownload(
         );
       }
 
-      if (!delta.state) return;
-      if (delta.state.current === "in_progress") return;
+      if (!delta.state) {
+        return;
+      }
+
+      if (delta.state.current === "in_progress") {
+        return;
+      }
 
       if (delta.state.current === "complete") {
         settle(() => resolve(delta));
@@ -80,7 +90,9 @@ export function waitForBrowserDownload(
           onProgress?.(existing.bytesReceived, existing.totalBytes);
         }
 
-        if (existing?.state === "complete") settle(() => resolve(existing));
+        if (existing?.state === "complete") {
+          settle(() => resolve(existing));
+        }
 
         if (existing?.state === "interrupted") {
           settle(() =>

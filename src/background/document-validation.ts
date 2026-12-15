@@ -24,14 +24,19 @@ function validatedFileAssetEntries(
     contentType: string,
   ) => TopicFileAsset["kind"],
 ): readonly TopicFileAsset[] {
-  if (!Array.isArray(value)) return Object.freeze([]);
+  if (!Array.isArray(value)) {
+    return Object.freeze([]);
+  }
 
   return Object.freeze(
     value.slice(0, 100).flatMap((entry): TopicFileAsset[] => {
       const record = externalRecord(entry);
       const url = safeMediaUrl(record?.url);
 
-      if (!record || !url) return [];
+      if (!record || !url) {
+        return [];
+      }
+
       const fallbackUrl = safeMediaUrl(record.fallbackUrl);
       const sourceUrl = safeMediaUrl(record.sourceUrl);
 
@@ -83,7 +88,9 @@ function validatedLinkAssets(
   value: ExternalValue,
   kind: "diagram" | "slides",
 ): readonly TopicLinkAsset[] {
-  if (!Array.isArray(value)) return Object.freeze([]);
+  if (!Array.isArray(value)) {
+    return Object.freeze([]);
+  }
 
   const defaultTitle = kind === "diagram" ? "Excalidraw diagram" : "Slides";
 
@@ -92,7 +99,10 @@ function validatedLinkAssets(
       const record = externalRecord(entry);
       const url = safeMediaUrl(record?.url);
 
-      if (!record || !url) return [];
+      if (!record || !url) {
+        return [];
+      }
+
       const sourceUrl = safeMediaUrl(record.sourceUrl);
       const title = boundedText(record.title, 200).trim() || defaultTitle;
 
@@ -111,7 +121,9 @@ function validatedLinkAssets(
 function validatedExtraNotes(
   value: ExternalValue,
 ): readonly TopicMarkdownNote[] {
-  if (!Array.isArray(value)) return Object.freeze([]);
+  if (!Array.isArray(value)) {
+    return Object.freeze([]);
+  }
 
   return Object.freeze(
     value.slice(0, 20).flatMap((entry): TopicMarkdownNote[] => {
@@ -122,7 +134,10 @@ function validatedExtraNotes(
           ? boundedText(record.markdown, 500000)
           : "";
 
-      if (!record || !markdown) return [];
+      if (!record || !markdown) {
+        return [];
+      }
+
       const title = boundedText(record.title, 240).trim() || "Linked note";
       const sourceUrl = safeMediaUrl(record.sourceUrl);
 
@@ -138,7 +153,9 @@ export function validatedDocumentsRecord(
 ): TopicCompanionDocuments | undefined {
   const record = externalRecord(value);
 
-  if (!record) return undefined;
+  if (!record) {
+    return undefined;
+  }
 
   const markdown =
     typeof record.markdown === "string" && record.markdown.trim()

@@ -36,11 +36,20 @@ export function createPageLocationReporter(
   }
 
   function reportPageLocation(): void {
-    if (dependencies.hiddenHelperFrame) return;
-    if (dependencies.state.lastReportedPageUrl === location.href) return;
+    if (dependencies.hiddenHelperFrame) {
+      return;
+    }
+
+    if (dependencies.state.lastReportedPageUrl === location.href) {
+      return;
+    }
+
     const navigated = Boolean(dependencies.state.lastReportedPageUrl);
 
-    if (navigated) resetSubtitleTrackingForNavigation();
+    if (navigated) {
+      resetSubtitleTrackingForNavigation();
+    }
+
     dependencies.state.lastReportedPageUrl = location.href;
     dependencies.state.lastOutlineFingerprint = "";
     dependencies.offscreenOutlineState.inFlight?.cancel();
@@ -48,7 +57,7 @@ export function createPageLocationReporter(
     dependencies.offscreenOutlineState.cachedOutline = null;
     dependencies.sendPageLocation(location.href);
 
-    if (navigated && window.top === window) {
+    if (navigated && globalThis.top === globalThis.self) {
       setTimeout(() => dependencies.reportTrackOutline(true), 250);
     }
   }

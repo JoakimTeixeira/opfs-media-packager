@@ -12,6 +12,7 @@ import type {
   TrackProbeAttemptResult,
   TrackProbeResult,
 } from "./types.ts";
+import { failedTrackProbeResult } from "./track-tab-probe-results.ts";
 
 export function createTrackTabProbe({
   getTrackScan,
@@ -45,26 +46,14 @@ export function createTrackTabProbe({
 
     const scan = await getTrackScan(scanId);
 
-    if (!scan || scan.status !== "scanning") {
-      return {
-        ok: false,
-        rateLimited: false,
-        unresolvedIndices: [],
-        unresolvedLinks: {},
-        unresolvedLinkLists: {},
-      };
+    if (scan?.status !== "scanning") {
+      return failedTrackProbeResult([]);
     }
 
     const tab = await chrome.tabs.get(tabId).catch(() => null);
 
     if (!tab?.url) {
-      return {
-        ok: false,
-        rateLimited: false,
-        unresolvedIndices: [...topicIndices],
-        unresolvedLinks: {},
-        unresolvedLinkLists: {},
-      };
+      return failedTrackProbeResult(topicIndices);
     }
 
     const tabUrl = tab.url;
@@ -80,6 +69,23 @@ export function createTrackTabProbe({
 
     const attemptResult = await new Promise<TrackProbeAttemptResult>(
       (resolve) => {
+        const resolveFailedAttempt = (needsInject: boolean): void => {
+          const entry = activeHeadlessProbes.get(requestId);
+
+          if (entry && entry.timeout !== null) {
+            clearTimeout(entry.timeout);
+          }
+
+          activeHeadlessProbes.delete(requestId);
+
+          resolve(
+            Object.freeze({
+              ...failedTrackProbeResult(topicIndices),
+              needsInject,
+            }),
+          );
+        };
+
         const inspectionQueue: ProbeJob[] = [];
 
         const probeState: {
@@ -109,8 +115,14 @@ export function createTrackTabProbe({
 
           const active = activeHeadlessProbes.get(requestId);
 
-          if (!active) return;
-          if (active.timeout !== null) clearTimeout(active.timeout);
+          if (!active) {
+            return;
+          }
+
+          if (active.timeout !== null) {
+            clearTimeout(active.timeout);
+          }
+
           activeHeadlessProbes.delete(requestId);
 
           resolve(
@@ -132,7 +144,10 @@ export function createTrackTabProbe({
           ) {
             const job = inspectionQueue.shift();
 
-            if (!job) break;
+            if (!job) {
+              break;
+            }
+
             probeState.activeWorkers += 1;
 
             const slotRuleId =
@@ -171,20 +186,23 @@ export function createTrackTabProbe({
         const resetTimeout = (): void => {
           const entry = activeHeadlessProbes.get(requestId);
 
-          if (!entry) return;
-          if (entry.timeout !== null) clearTimeout(entry.timeout);
+          if (!entry) {
+            return;
+          }
+
+          if (entry.timeout !== null) {
+            clearTimeout(entry.timeout);
+          }
 
           entry.timeout = setTimeout(() => {
-            if (!activeHeadlessProbes.delete(requestId)) return;
+            if (!activeHeadlessProbes.delete(requestId)) {
+              return;
+            }
 
             resolve(
               Object.freeze({
-                ok: false,
+                ...failedTrackProbeResult(topicIndices),
                 needsInject: false,
-                rateLimited: false,
-                unresolvedIndices: [...topicIndices],
-                unresolvedLinks: {},
-                unresolvedLinkLists: {},
               }),
             );
           }, 25000);
@@ -235,7 +253,9 @@ export function createTrackTabProbe({
             }
 
             if (!rawUrl && !embedUrl) {
-              if (!partial) incrementCheckedTopicCount(scanId).catch(() => {});
+              if (!partial) {
+                incrementCheckedTopicCount(scanId).catch(() => {});
+              }
 
               return;
             }
@@ -320,22 +340,14 @@ export function createTrackTabProbe({
           .then((rawAck: ExternalValue) => {
             const ack = externalRecord(rawAck);
 
-            if (ack?.ok) return;
-            const entry = activeHeadlessProbes.get(requestId);
+            if (ack?.ok) {
+              return;
+            }
 
-            if (entry && entry.timeout !== null) clearTimeout(entry.timeout);
-            activeHeadlessProbes.delete(requestId);
-
-            resolve(
-              Object.freeze({
-                ok: false,
-                needsInject: ack?.reason === "probe-not-ready",
-                rateLimited: false,
-                unresolvedIndices: [...topicIndices],
-                unresolvedLinks: {},
-                unresolvedLinkLists: {},
-              }),
-            );
+            resolveFailedAttempt(ack?.reason === "probe-not-ready");
+          })
+          .catch(() => {
+            resolveFailedAttempt(false);
           });
       },
     );

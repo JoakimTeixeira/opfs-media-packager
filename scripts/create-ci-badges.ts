@@ -123,7 +123,9 @@ async function collectLanguageByteTotals(
 
   for (const entry of entries) {
     if (entry.isDirectory()) {
-      if (IGNORED_SOURCE_DIRECTORIES.has(entry.name)) continue;
+      if (IGNORED_SOURCE_DIRECTORIES.has(entry.name)) {
+        continue;
+      }
 
       const nested = await collectLanguageByteTotals(
         path.join(directory, entry.name),

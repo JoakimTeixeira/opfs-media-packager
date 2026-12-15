@@ -17,7 +17,7 @@ export type RuntimeMessageHandler = (
   message: ExternalRecord,
   sender: chrome.runtime.MessageSender,
   sendResponse: RuntimeMessageResponse,
-) => boolean | undefined;
+) => boolean | void;
 
 export interface SubtitleTrack {
   readonly url: string;

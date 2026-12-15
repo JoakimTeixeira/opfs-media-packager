@@ -15,10 +15,15 @@ export function createApiTrackDecoder(
   cachedStreamsById: Map<string, ProbedStream>,
 ) {
   function looksLikeDirectVideoAddress(url: string): boolean {
-    if (!isSafeHttpsUrl(url)) return false;
+    if (!isSafeHttpsUrl(url)) {
+      return false;
+    }
+
     const parsed = tryParseUrl(url);
 
-    if (!parsed) return false;
+    if (!parsed) {
+      return false;
+    }
 
     return (
       /\.m3u8?(?:$|[?#])/i.test(parsed.pathname) ||
@@ -47,7 +52,7 @@ export function createApiTrackDecoder(
       }
 
       const bytes = Uint8Array.from(atob(encoded), (character) =>
-        character.charCodeAt(0),
+        character.codePointAt(0) ?? 0,
       );
 
       const compressed = new Blob([bytes])
@@ -82,7 +87,9 @@ export function createApiTrackDecoder(
         subtitles: extracted.subtitles,
       });
 
-      if (topicId) cachedStreamsById.set(topicId, decoded);
+      if (topicId) {
+        cachedStreamsById.set(topicId, decoded);
+      }
 
       return Object.freeze({ validEnvelope: true, stream: decoded });
     } catch {

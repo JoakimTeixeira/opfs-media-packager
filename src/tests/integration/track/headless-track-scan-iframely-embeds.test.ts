@@ -46,7 +46,9 @@ test("should unwrap Iframely Vimeo share wrappers into direct embed streams and 
 
   harness.setFetchHandler(async (url) => {
     if (url.startsWith("https://iframely.net/api/iframe")) {
-      if (!mode.iframelyOk) return new Response("Bad Gateway", { status: 502 });
+      if (!mode.iframelyOk) {
+        return new Response("Bad Gateway", { status: 502 });
+      }
 
       return new Response(
         `<html><body><iframe src="${directPlayerUrl}"></iframe></body></html>`,

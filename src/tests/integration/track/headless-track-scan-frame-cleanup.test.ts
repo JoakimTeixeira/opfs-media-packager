@@ -198,7 +198,9 @@ test("Tier 1.5 closes a linked-post firstRun frame, opens a clean course frame f
       probeState.navigatedSections.push(stringField(message, "topicSection"));
       const navIndex = message.topicIndex;
 
-      if (navIndex === 3) return { ok: false };
+      if (navIndex === 3) {
+        return { ok: false };
+      }
 
       queueMicrotask(() => {
         harness.emitWebRequest({

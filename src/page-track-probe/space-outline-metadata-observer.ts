@@ -60,7 +60,9 @@ export function createSpaceOutlineMetadataObserver({
   const spacePostRoutePath = /^\/c\/([^/]+)\/(?!sections\/?$)([^/]+)\/?$/i;
 
   function maybePublishSpaceOutline(parsed: ExternalValue): void {
-    if (!isObjectRecord(parsed)) return;
+    if (!isObjectRecord(parsed)) {
+      return;
+    }
 
     const route =
       sidebarRoutePath.exec(location.pathname) ||
@@ -69,11 +71,7 @@ export function createSpaceOutlineMetadataObserver({
 
     const spaceSlug = firstStringField(parsed, ["slug"]);
 
-    if (
-      !route ||
-      !spaceSlug ||
-      spaceSlug.toLowerCase() !== route[1].toLowerCase()
-    ) {
+    if (!spaceSlug || spaceSlug.toLowerCase() !== route?.[1].toLowerCase()) {
       return;
     }
 
@@ -91,7 +89,9 @@ export function createSpaceOutlineMetadataObserver({
       });
     }
 
-    if (!Array.isArray(parsed.course_sections)) return;
+    if (!Array.isArray(parsed.course_sections)) {
+      return;
+    }
 
     const trackTitle = firstStringField(parsed, ["name", "title"]) || spaceSlug;
 
@@ -129,7 +129,9 @@ export function createSpaceOutlineMetadataObserver({
     maybePublishSpaceOutline(parsed);
     observeCurrentPageOutlineTopic(resolved, parsed);
 
-    if (!resolved) return;
+    if (!resolved) {
+      return;
+    }
 
     observeSpacePostsList(resolved, parsed, headers, withCredentials);
 
@@ -137,37 +139,49 @@ export function createSpaceOutlineMetadataObserver({
       resolved.pathname,
     );
 
-    if (trackSpaceMatch) observedState.spaceId = trackSpaceMatch[1];
+    if (trackSpaceMatch) {
+      observedState.spaceId = trackSpaceMatch[1];
+    }
 
     const filesMatch =
       /\/internal_api\/courses\/(\d+)\/lessons\/(\d+)\/files\b/i.exec(
         resolved.pathname,
       );
 
-    if (!filesMatch) return;
+    if (!filesMatch) {
+      return;
+    }
 
     const fileTopicId = filesMatch[2];
     const extracted = extractTopicFileAttachments(parsed, location.href);
 
-    if (!countTopicCompanionDocuments(extracted)) return;
+    if (!countTopicCompanionDocuments(extracted)) {
+      return;
+    }
 
     const mergedFiles = mergeTopicCompanionDocuments(
       cachedFileAttachmentsByTopicId.get(fileTopicId),
       extracted,
     );
 
-    if (!mergedFiles) return;
+    if (!mergedFiles) {
+      return;
+    }
 
     cachedFileAttachmentsByTopicId.set(fileTopicId, mergedFiles);
 
-    if (fileTopicId !== currentTopicId) return;
+    if (fileTopicId !== currentTopicId) {
+      return;
+    }
 
     const combined = mergeTopicCompanionDocuments(
       cachedTopicDocumentsByTopicId.get(currentTopicId),
       mergedFiles,
     );
 
-    if (combined) emitPageTopicDocuments(combined);
+    if (combined) {
+      emitPageTopicDocuments(combined);
+    }
   }
 
   return Object.freeze({ observeSpaceAndFilesMetadata });

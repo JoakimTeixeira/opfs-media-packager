@@ -71,9 +71,12 @@ export function createTrackDownloadMessageHandlers({
     "take-track-download"(message, _sender, sendResponse) {
       const key = `track-download:${String(message.trackDownloadId)}`;
 
-      chrome.storage.session.get(key).then((stored) => {
-        sendResponse({ trackDownload: stored[key] || null });
-      });
+      chrome.storage.session
+        .get(key)
+        .then((stored) => {
+          sendResponse({ trackDownload: stored[key] || null });
+        })
+        .catch(() => sendResponse({ trackDownload: null }));
 
       return true;
     },
@@ -92,7 +95,9 @@ export function createTrackDownloadMessageHandlers({
         .then(async (stored) => {
           const current = externalRecord(stored[key]);
 
-          if (!current) return;
+          if (!current) {
+            return;
+          }
 
           const existing = Array.isArray(current.completedTopicIndices)
             ? current.completedTopicIndices.filter(
@@ -102,7 +107,9 @@ export function createTrackDownloadMessageHandlers({
               )
             : [];
 
-          if (existing.includes(topicIndex)) return;
+          if (existing.includes(topicIndex)) {
+            return;
+          }
 
           await chrome.storage.session.set({
             [key]: {
@@ -135,7 +142,9 @@ export function createTrackDownloadMessageHandlers({
         .then(async (stored) => {
           const current = externalRecord(stored[key]);
 
-          if (!current) return;
+          if (!current) {
+            return;
+          }
 
           await chrome.storage.session.set({
             [key]: mergeTrackDownloadPreferences(current, message),

@@ -45,21 +45,30 @@ export function createDocumentCollector(): DocumentCollector {
       ...extraAliases,
     ].filter((value): value is string => Boolean(value));
 
-    if (candidates.some((candidate) => seenImages.has(candidate))) return;
+    if (candidates.some((candidate) => seenImages.has(candidate))) {
+      return;
+    }
 
-    for (const candidate of candidates) seenImages.add(candidate);
+    for (const candidate of candidates) {
+      seenImages.add(candidate);
+    }
+
     images.push(Object.freeze(asset));
   };
 
   const addPdf = (asset: TopicFileAsset): void => {
-    if (seenPdfs.has(asset.url)) return;
+    if (seenPdfs.has(asset.url)) {
+      return;
+    }
 
     seenPdfs.add(asset.url);
     pdfs.push(Object.freeze(asset));
   };
 
   const addFile = (asset: TopicFileAsset): void => {
-    if (seenFiles.has(asset.url)) return;
+    if (seenFiles.has(asset.url)) {
+      return;
+    }
 
     seenFiles.add(asset.url);
     files.push(Object.freeze(asset));
@@ -68,7 +77,9 @@ export function createDocumentCollector(): DocumentCollector {
   const addLink = (rawUrl: string, title: string, pageUrl: string): void => {
     const resolved = resolveSafeUrl(rawUrl, pageUrl);
 
-    if (!resolved) return;
+    if (!resolved) {
+      return;
+    }
 
     const pathname = new URL(resolved).pathname;
 
@@ -88,7 +99,9 @@ export function createDocumentCollector(): DocumentCollector {
     }
 
     if (isSlidesDeckUrl(resolved, title)) {
-      if (seenSlides.has(resolved)) return;
+      if (seenSlides.has(resolved)) {
+        return;
+      }
 
       seenSlides.add(resolved);
 
@@ -104,7 +117,9 @@ export function createDocumentCollector(): DocumentCollector {
     }
 
     if (isExcalidrawUrl(resolved)) {
-      if (seenDiagrams.has(resolved)) return;
+      if (seenDiagrams.has(resolved)) {
+        return;
+      }
 
       seenDiagrams.add(resolved);
 

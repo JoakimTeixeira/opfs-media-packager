@@ -58,7 +58,9 @@ test("should extract all 10 workshop session items with Sessão badges, 5 sessõ
 
       const root = document.getElementById("root");
 
-      if (!root) return;
+      if (!root) {
+        return;
+      }
 
       root.innerHTML = `
         <header><h1>Workshop Exemplo</h1><button>Concluir sessão</button></header>
@@ -100,7 +102,10 @@ test("should extract all 10 workshop session items with Sessão badges, 5 sessõ
       .find((recorded) => recorded?.type === "track-outline")?.outline;
 
     expect(outline).toBeTruthy();
-    if (!outline) throw new Error("Expected workshop course-outline");
+
+    if (!outline) {
+      throw new Error("Expected workshop course-outline");
+    }
 
     expect(outline.topics[0].folderPath[0]).toBe("(Workshop) Workshop Exemplo");
 

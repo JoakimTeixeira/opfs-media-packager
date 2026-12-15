@@ -17,6 +17,22 @@ test("should annotate Markdown inline links and non-inline attachments with down
     "   ",
   );
 
+  const markdownWithIncompleteLabel = annotateMarkdownWithDownloadedArtifacts(
+    "An unfinished [ Markdown label",
+    [
+      {
+        kind: "pdf",
+        url: "https://files.example/document.pdf",
+        filename: "document.pdf",
+      },
+    ],
+    canonicalDocumentUrlKey,
+  );
+
+  assert.ok(
+    markdownWithIncompleteLabel.startsWith("An unfinished [ Markdown label"),
+  );
+
   const markdown = [
     "# 1.2 Revisao",
     "",
@@ -271,6 +287,54 @@ test("should strip Conteúdos relacionados headings and standalone bold link lis
   assert.equal(
     tiptapJsonToMarkdown(tiptapWithRelated),
     "## Resumo\n\nConteúdo útil.\n",
+  );
+});
+
+test("should preserve Unicode URL offsets when annotating Markdown links", () => {
+  const markdown = "[Lesson diagram](https://assets.example/diagrama-🎨.png)\n";
+
+  assert.equal(
+    annotateMarkdownWithDownloadedArtifacts(
+      markdown,
+      [
+        {
+          kind: "image",
+          url: "https://assets.example/diagrama-🎨.png",
+          filename: "diagram.png",
+        },
+      ],
+      canonicalDocumentUrlKey,
+    ),
+    "[Lesson diagram](https://assets.example/diagrama-🎨.png) — Baixado como `diagram.png`\n",
+  );
+});
+
+test("should annotate nested-bracket labels and leave unsafe or incomplete links unchanged", () => {
+  const markdown = [
+    "[Lesson [diagram]](https://assets.example/diagram.png)",
+    "[Unsafe](javascript:alert(1))",
+    "[Incomplete](https://assets.example/incomplete.png",
+    "",
+  ].join("\n");
+
+  assert.equal(
+    annotateMarkdownWithDownloadedArtifacts(
+      markdown,
+      [
+        {
+          kind: "image",
+          url: "https://assets.example/diagram.png",
+          filename: "diagram.png",
+        },
+      ],
+      canonicalDocumentUrlKey,
+    ),
+    [
+      "[Lesson [diagram]](https://assets.example/diagram.png) — Baixado como `diagram.png`",
+      "[Unsafe](javascript:alert(1))",
+      "[Incomplete](https://assets.example/incomplete.png",
+      "",
+    ].join("\n"),
   );
 });
 

@@ -12,7 +12,9 @@ export function collectIndexedDocumentation(rootDirectory: string): string[] {
   while (pendingPaths.length) {
     const documentPath = pendingPaths.pop();
 
-    if (!documentPath || collectedPaths.has(documentPath)) continue;
+    if (!documentPath || collectedPaths.has(documentPath)) {
+      continue;
+    }
 
     const pathFromDocumentation = relative(
       documentationDirectory,
@@ -26,7 +28,9 @@ export function collectIndexedDocumentation(rootDirectory: string): string[] {
       continue;
     }
 
-    if (!existsSync(documentPath)) continue;
+    if (!existsSync(documentPath)) {
+      continue;
+    }
 
     collectedPaths.add(documentPath);
     const contents = readFileSync(documentPath, "utf8");
@@ -34,7 +38,9 @@ export function collectIndexedDocumentation(rootDirectory: string): string[] {
     for (const match of contents.matchAll(markdownLinkPattern)) {
       const target = match[1];
 
-      if (!target) continue;
+      if (!target) {
+        continue;
+      }
 
       pendingPaths.push(resolve(dirname(documentPath), target));
     }

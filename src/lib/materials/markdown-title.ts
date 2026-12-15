@@ -10,7 +10,9 @@ export function withOptionalTitle(
 ): readonly string[] {
   const title = sanitizeMarkdownText(rawTitle ?? "").trim();
 
-  if (!title) return blocks;
+  if (!title) {
+    return blocks;
+  }
 
   const first = blocks[0] ?? "";
 

@@ -9,7 +9,7 @@ import {
   renderPreferenceOptions,
 } from "../lib/downloads/download-preferences.ts";
 import type { TrackResourceProgress } from "../lib/downloads/track-resources.ts";
-import { requireElement } from "../lib/shared/dom.ts";
+import { dataAttributeValue, requireElement } from "../lib/shared/dom.ts";
 import { icon, type IconName } from "../lib/shared/icons.ts";
 import type { VideoQualityOption } from "../lib/media/hls-master.ts";
 import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
@@ -111,9 +111,13 @@ export function createDownloadPageElements() {
   };
 
   for (const placeholder of document.querySelectorAll("[data-icon]")) {
-    const name = placeholder.getAttribute("data-icon") as IconName | null;
+    const name = dataAttributeValue(placeholder, "icon") as
+      IconName | undefined;
 
-    if (!name) continue;
+    if (!name) {
+      continue;
+    }
+
     placeholder.replaceWith(icon(name, [...placeholder.classList]));
   }
 

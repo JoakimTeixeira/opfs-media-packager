@@ -20,6 +20,18 @@ export function createProbeSandbox({
   performanceEntries = [],
   domProps = [],
 }: ProbeSandboxOptions): ProbeSandbox {
+  class ProbeHTMLElement {
+    readonly dataset: Record<string, string>;
+
+    constructor(value: ExternalValue) {
+      this.dataset = { props: JSON.stringify(value) };
+    }
+
+    getAttribute(): string {
+      return this.dataset.props;
+    }
+  }
+
   const listeners: MessageListener[] = [];
   const postedMessages: { data: ExternalValue; origin: string }[] = [];
   const scheduledDelays: number[] = [];
@@ -29,7 +41,9 @@ export function createProbeSandbox({
   const windowObj: ProbeWindow = {
     location: parsedLocation,
     addEventListener(type: string, listener: MessageListener) {
-      if (type === "message") listeners.push(listener);
+      if (type === "message") {
+        listeners.push(listener);
+      }
     },
     postMessage(data: ExternalValue, origin: string) {
       postedMessages.push({ data, origin });
@@ -53,13 +67,15 @@ export function createProbeSandbox({
     },
     document: {
       querySelectorAll(selector: string) {
-        if (selector !== "[data-props]") return [];
+        if (selector !== "[data-props]") {
+          return [];
+        }
 
-        return domProps.map((value) => ({
-          getAttribute: () => JSON.stringify(value),
-        }));
+        return domProps.map((value) => new ProbeHTMLElement(value));
       },
     },
+    HTMLElement: ProbeHTMLElement,
+    SVGElement: class ProbeSVGElement {},
     URL,
     URLSearchParams,
     Blob,
@@ -107,7 +123,9 @@ export function createProbeSandbox({
       const onMessage: MessageListener = (event) => {
         const probeMessage = asProbeMessage(event.data);
 
-        if (probeMessage?.requestId !== requestId) return;
+        if (probeMessage?.requestId !== requestId) {
+          return;
+        }
 
         if (
           probeMessage.type === "track-topic-probed" &&

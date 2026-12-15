@@ -1,9 +1,19 @@
 import type { ThrownValue } from "./lib/security/external-values.ts";
 
 export function errorMessageOf(error: ThrownValue): string {
-  if (error instanceof Error) return error.message;
+  if (error instanceof Error) {
+    return error.message;
+  }
 
-  return String(error || "");
+  if (typeof error === "string") {
+    return error;
+  }
+
+  if ((typeof error === "number" && error !== 0) || error === true) {
+    return String(error);
+  }
+
+  return "";
 }
 
 export function isAbortError(error: ThrownValue): boolean {
@@ -50,7 +60,10 @@ export function userError(error: ThrownValue): string {
 }
 
 export function formatBytes(value: number): string {
-  if (!value) return "0 B";
+  if (!value) {
+    return "0 B";
+  }
+
   const units = ["B", "KB", "MB", "GB"];
 
   const index = Math.min(

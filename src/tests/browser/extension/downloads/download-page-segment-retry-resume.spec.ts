@@ -199,7 +199,9 @@ test("should recover from transient HTTP 503 throttling and resume sealed OPFS s
         const root = await navigator.storage.getDirectory();
         const names: string[] = [];
 
-        for await (const key of root.keys()) names.push(key);
+        for await (const key of root.keys()) {
+          names.push(key);
+        }
 
         return names.filter((dirName) => dirName.startsWith("hls-resume-"));
       });

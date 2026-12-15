@@ -1,5 +1,10 @@
 import type { ExternalValue } from "../lib/security/external-values.ts";
 import { scoreLinkedVideoUrl as scoreSharedLinkedVideoUrl } from "../lib/materials/linked-video.ts";
+import {
+  removeHtmlTags,
+  removeTrailingSiteSuffix,
+  trimTrailingCharacters,
+} from "../lib/shared/text-normalization.ts";
 
 const absoluteUrlPattern = /https:\/\/[^\s"'<>\\]+/gi;
 
@@ -57,15 +62,14 @@ export function isSafeHttpsUrl(value: string): boolean {
   const parsed = tryParseUrl(value);
 
   return Boolean(
-    parsed &&
-    parsed.protocol === "https:" &&
-    !parsed.username &&
-    !parsed.password,
+    parsed?.protocol === "https:" && !parsed.username && !parsed.password,
   );
 }
 
 export function embeddedMediaUrl(value: ExternalValue): string {
-  if (!isObjectRecord(value)) return "";
+  if (!isObjectRecord(value)) {
+    return "";
+  }
 
   const match = Object.entries(value).find(
     ([key, candidate]) =>
@@ -87,10 +91,10 @@ export function scoreManifestUrl(url: string): number {
 
 export function decodeHtmlEntities(value: string): string {
   return value
-    .replaceAll("\\/", "/")
-    .replaceAll("\\u0026", "&")
-    .replaceAll("\\u002F", "/")
-    .replaceAll("\\u002f", "/")
+    .replaceAll(String.raw`\/`, "/")
+    .replaceAll(String.raw`\u0026`, "&")
+    .replaceAll(String.raw`\u002F`, "/")
+    .replaceAll(String.raw`\u002f`, "/")
     .replaceAll("&amp;", "&")
     .replaceAll("&quot;", '"')
     .replaceAll("&#39;", "'")
@@ -99,7 +103,7 @@ export function decodeHtmlEntities(value: string): string {
 }
 
 export function cleanCandidateUrl(value: string): string {
-  return decodeHtmlEntities(value).replace(/[),.;]+$/, "");
+  return trimTrailingCharacters(decodeHtmlEntities(value), "),.;");
 }
 
 export function scoreLinkedVideoUrl(
@@ -108,7 +112,9 @@ export function scoreLinkedVideoUrl(
 ): number {
   const cleaned = cleanCandidateUrl(candidate);
 
-  if (!isSafeHttpsUrl(cleaned)) return 0;
+  if (!isSafeHttpsUrl(cleaned)) {
+    return 0;
+  }
 
   return scoreSharedLinkedVideoUrl(cleaned, currentUrl);
 }
@@ -117,14 +123,20 @@ export function extractLinkedUrlsFromText(
   text: string,
   currentUrl: string,
 ): string[] {
-  if (!text) return [];
+  if (!text) {
+    return [];
+  }
+
   const normalized = decodeHtmlEntities(text);
   const scored = new Map<string, number>();
 
   const consider = (raw: string): void => {
     const parsed = tryParseUrl(cleanCandidateUrl(raw), location.origin);
 
-    if (!parsed) return;
+    if (!parsed) {
+      return;
+    }
+
     const score = scoreLinkedVideoUrl(parsed.href, currentUrl);
 
     if (score > 0 && score > (scored.get(parsed.href) || 0)) {
@@ -151,7 +163,9 @@ function topScoredUrls(scored: ReadonlyMap<string, number>): string[] {
 }
 
 function childValuesSkippingIgnoredKeys(node: object): ExternalValue[] {
-  if (Array.isArray(node)) return [...node].reverse();
+  if (Array.isArray(node)) {
+    return [...node].reverse();
+  }
 
   return Object.entries(node as Record<string, ExternalValue>)
     .filter(([key]) => !ignoredLinkKeys.has(key.toLowerCase()))
@@ -174,7 +188,9 @@ function scoreLinkedUrlsInString(
   for (const url of extractLinkedUrlsFromText(text, currentUrl)) {
     const score = scoreLinkedVideoUrl(url, currentUrl);
 
-    if (score > (scored.get(url) || 0)) scored.set(url, score);
+    if (score > (scored.get(url) || 0)) {
+      scored.set(url, score);
+    }
   }
 }
 
@@ -190,7 +206,9 @@ export function extractLinkedUrlsFromJson(
     cursor.visited += 1;
     const current = stack.pop();
 
-    if (!current) continue;
+    if (!current) {
+      continue;
+    }
 
     if (typeof current === "string") {
       scoreLinkedUrlsInString(current, currentUrl, scored);
@@ -206,14 +224,15 @@ export function extractLinkedUrlsFromJson(
 }
 
 export function cleanLinkedPageTitle(rawTitle: string): string {
-  const cleaned = decodeHtmlEntities(String(rawTitle || ""))
-    .replace(/<[^>]+>/g, " ")
+  const cleaned = removeHtmlTags(decodeHtmlEntities(String(rawTitle || "")))
     .replace(/\s+/g, " ")
     .trim();
 
-  if (!cleaned) return "";
+  if (!cleaned) {
+    return "";
+  }
 
-  return cleaned.replace(/\s+[|·]\s+[^|·]{2,60}$/, "").trim() || cleaned;
+  return removeTrailingSiteSuffix(cleaned).trim() || cleaned;
 }
 
 export function extractTitleFromHtml(html: string): string {
@@ -225,13 +244,21 @@ export function extractTitleFromHtml(html: string): string {
       html,
     );
 
-  if (ogTitle?.[1]) return cleanLinkedPageTitle(ogTitle[1]);
+  if (ogTitle?.[1]) {
+    return cleanLinkedPageTitle(ogTitle[1]);
+  }
+
   const headingMatch = /<h1[^>]*>([\s\S]{1,300}?)<\/h1>/i.exec(html);
 
-  if (headingMatch?.[1]) return cleanLinkedPageTitle(headingMatch[1]);
+  if (headingMatch?.[1]) {
+    return cleanLinkedPageTitle(headingMatch[1]);
+  }
+
   const titleTag = /<title[^>]*>([\s\S]{1,300}?)<\/title>/i.exec(html);
 
-  if (titleTag?.[1]) return cleanLinkedPageTitle(titleTag[1]);
+  if (titleTag?.[1]) {
+    return cleanLinkedPageTitle(titleTag[1]);
+  }
 
   return "";
 }

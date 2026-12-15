@@ -21,7 +21,10 @@ function mergeUniqueAssets<T extends { readonly url: string }>(
   for (const item of [...primaryList, ...secondaryList]) {
     const key = canonicalDocumentUrlKey(item.url, kind);
 
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
+
     seen.add(key);
     merged.push(item);
   }
@@ -37,13 +40,18 @@ function mergeUniqueNotes(
   const merged: TopicMarkdownNote[] = [];
 
   for (const note of [...firstNotes, ...secondNotes]) {
-    if (!note.markdown.trim()) continue;
+    if (!note.markdown.trim()) {
+      continue;
+    }
 
     const key = note.sourceUrl
       ? `url:${canonicalDocumentUrlKey(note.sourceUrl, "note")}`
       : `text:${note.title.trim()}|${note.markdown.trim()}`;
 
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
+
     seen.add(key);
     merged.push(Object.freeze(note));
   }
@@ -57,7 +65,9 @@ function buildSecondaryExtraNotes(
 ): readonly TopicMarkdownNote[] {
   const existing = secondary.extraNotes ?? [];
 
-  if (!noteMeta || !secondary.markdown.trim()) return existing;
+  if (!noteMeta || !secondary.markdown.trim()) {
+    return existing;
+  }
 
   return [
     ...existing,
@@ -73,7 +83,9 @@ function tagAssetsWithSource<T extends { readonly sourceUrl?: string }>(
   assets: readonly T[],
   sourceUrl: string | undefined,
 ): readonly T[] {
-  if (!sourceUrl || !assets.length) return assets;
+  if (!sourceUrl || !assets.length) {
+    return assets;
+  }
 
   return Object.freeze(
     assets.map((asset) =>
@@ -139,7 +151,9 @@ export function mergeTopicCompanionDocuments(
     };
   },
 ): TopicCompanionDocuments | undefined {
-  if (!primary && !secondary) return undefined;
+  if (!primary && !secondary) {
+    return undefined;
+  }
 
   if (!secondary) {
     return primary && countTopicCompanionDocuments(primary) > 0

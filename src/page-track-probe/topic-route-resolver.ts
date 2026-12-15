@@ -6,6 +6,8 @@ import type {
   ProbeTopicInput,
 } from "./types.ts";
 
+const LESSON_ID_CAPTURE_INDEX = 3;
+
 interface TopicRouteDependencies {
   readonly observedState: ObservedState;
   readonly lookupKnownTopic: (
@@ -25,18 +27,29 @@ export function createTopicRouteResolver({
     item: Pick<ProbeTopicInput, "id" | "title" | "sectionTitle" | "url">,
     currentTopicId: string,
   ): string {
-    if (item.id === "current-topic") return currentTopicId;
-    if (/^\d+$/.test(item.id)) return item.id;
+    if (item.id === "current-topic") {
+      return currentTopicId;
+    }
+
+    if (/^\d+$/.test(item.id)) {
+      return item.id;
+    }
+
     const byTitle = lookupKnownTopic(item.title, item.sectionTitle);
 
-    if (byTitle?.id) return byTitle.id;
+    if (byTitle?.id) {
+      return byTitle.id;
+    }
+
     const parsedUrl = tryParseUrl(item.url);
 
     const fromUrl = parsedUrl
       ? sidebarRoutePath.exec(parsedUrl.pathname)
       : null;
 
-    if (fromUrl?.[3] && item.url !== location.href) return fromUrl[3];
+    if (fromUrl?.[LESSON_ID_CAPTURE_INDEX] && item.url !== location.href) {
+      return fromUrl[LESSON_ID_CAPTURE_INDEX];
+    }
 
     return "";
   }
@@ -50,10 +63,12 @@ export function createTopicRouteResolver({
     if (item.url && item.url !== location.href) {
       const parsed = tryParseUrl(item.url);
 
-      return parsed && parsed.origin === location.origin ? parsed.href : "";
+      return parsed?.origin === location.origin ? parsed.href : "";
     }
 
-    if (!route || !topicId || !sectionId) return "";
+    if (!route || !topicId || !sectionId) {
+      return "";
+    }
 
     return new URL(
       `/c/${route[1]}/sections/${encodeURIComponent(sectionId)}/lessons/${encodeURIComponent(topicId)}`,

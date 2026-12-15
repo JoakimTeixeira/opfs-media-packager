@@ -7,6 +7,8 @@ import type {
   SpaceSectionOutline,
 } from "./types.ts";
 
+const LESSON_ID_CAPTURE_INDEX = 3;
+
 interface SpaceOutlinePublisherDependencies {
   readonly observedState: ObservedState;
   readonly observedSpaceSectionOutline: {
@@ -71,7 +73,10 @@ export function createSpaceOutlinePublisher({
       const sectionId = validIdentifierString(section?.id);
       const rawTopics = section?.lessons;
 
-      if (!section || !sectionId || !Array.isArray(rawTopics)) continue;
+      if (!section || !sectionId || !Array.isArray(rawTopics)) {
+        continue;
+      }
+
       sectionCounter.number += 1;
 
       const sectionTitle =
@@ -84,7 +89,10 @@ export function createSpaceOutlinePublisher({
         const topic = isObjectRecord(rawTopic) ? rawTopic : null;
         const topicId = validIdentifierString(topic?.id);
 
-        if (!topic || !topicId || seenIds.has(topicId)) continue;
+        if (!topic || !topicId || seenIds.has(topicId)) {
+          continue;
+        }
+
         seenIds.add(topicId);
         topicCounter.number += 1;
 
@@ -127,7 +135,10 @@ export function createSpaceOutlinePublisher({
     trackTitle: string,
     topics: readonly ExternalValue[],
   ): void {
-    if (!topics.length) return;
+    if (!topics.length) {
+      return;
+    }
+
     const slugKey = currentSpaceSlugFromLocation();
 
     if (slugKey) {
@@ -143,7 +154,10 @@ export function createSpaceOutlinePublisher({
     const outline = Object.freeze({ title: trackTitle, topics });
     const fingerprint = JSON.stringify(outline);
 
-    if (fingerprint === observedState.publishedSpaceOutlineFingerprint) return;
+    if (fingerprint === observedState.publishedSpaceOutlineFingerprint) {
+      return;
+    }
+
     observedState.publishedSpaceOutlineFingerprint = fingerprint;
 
     window.postMessage(
@@ -155,7 +169,10 @@ export function createSpaceOutlinePublisher({
   function publishSpaceSectionOutline(): void {
     const baseOutline = observedSpaceSectionOutline.current;
 
-    if (!baseOutline) return;
+    if (!baseOutline) {
+      return;
+    }
+
     const pageTopic = currentPageOutlineTopic.current;
     const route = sidebarRoutePath.exec(location.pathname);
 
@@ -164,7 +181,7 @@ export function createSpaceOutlinePublisher({
       !route ||
       pageTopic.slug.toLowerCase() !== route[1]?.toLowerCase() ||
       pageTopic.sectionId !== route[2] ||
-      pageTopic.topicId !== route[3] ||
+      pageTopic.topicId !== route[LESSON_ID_CAPTURE_INDEX] ||
       baseOutline.topics.some((topic) => topic.id === pageTopic.topicId)
     ) {
       publishTrackOutlineIfChanged(baseOutline.title, baseOutline.topics);
@@ -213,7 +230,9 @@ export function createSpaceOutlinePublisher({
   ): void {
     const route = sidebarRoutePath.exec(location.pathname);
 
-    if (!route || !resolved || !isObjectRecord(parsed)) return;
+    if (!route || !resolved || !isObjectRecord(parsed)) {
+      return;
+    }
 
     const topicRoute =
       /^\/internal_api\/courses\/(\d+)\/sections\/([^/]+)\/lessons\/([^/]+)\/?$/i.exec(
@@ -221,10 +240,9 @@ export function createSpaceOutlinePublisher({
       );
 
     if (
-      !topicRoute ||
-      topicRoute[1] !== observedState.spaceId ||
+      topicRoute?.[1] !== observedState.spaceId ||
       topicRoute[2] !== route[2] ||
-      topicRoute[3] !== route[3]
+      topicRoute[LESSON_ID_CAPTURE_INDEX] !== route[LESSON_ID_CAPTURE_INDEX]
     ) {
       return;
     }
@@ -233,7 +251,10 @@ export function createSpaceOutlinePublisher({
     const topicId = validIdentifierString(lesson.id);
     const title = firstStringField(lesson, ["name", "display_title", "title"]);
 
-    if (topicId !== route[3] || !title) return;
+    if (topicId !== route[LESSON_ID_CAPTURE_INDEX] || !title) {
+      return;
+    }
+
     const section = isObjectRecord(lesson.section) ? lesson.section : null;
 
     currentPageOutlineTopic.current = Object.freeze({
@@ -251,7 +272,9 @@ export function createSpaceOutlinePublisher({
   }
 
   function publishSpacePostsOutline(): void {
-    if (!spacePostsState.recordsByKey.size) return;
+    if (!spacePostsState.recordsByKey.size) {
+      return;
+    }
 
     const trackTitle =
       spacePostsState.trackTitle || spacePostsState.spaceSlug || "Track";

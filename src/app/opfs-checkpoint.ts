@@ -53,7 +53,10 @@ export async function loadOpfsCheckpoint(
     const existingSizes = new Map<string, number>();
 
     for await (const name of directory.keys()) {
-      if (!/^part-\d{6}\.ts$/.test(name)) continue;
+      if (!/^part-\d{6}\.ts$/.test(name)) {
+        continue;
+      }
+
       const handle = await directory.getFileHandle(name);
       const file = await handle.getFile();
 
@@ -63,7 +66,9 @@ export async function loadOpfsCheckpoint(
     const checkpointHandle =
       await directory.getFileHandle(OPFS_CHECKPOINT_FILE);
 
-    const parsed = JSON.parse(await (await checkpointHandle.getFile()).text());
+    const checkpointFile = await checkpointHandle.getFile();
+    const checkpointText = await checkpointFile.text();
+    const parsed = JSON.parse(checkpointText);
 
     const validated = validateResumeCheckpoint(
       parsed,
@@ -71,7 +76,9 @@ export async function loadOpfsCheckpoint(
       existingSizes,
     );
 
-    if (validated) return validated;
+    if (validated) {
+      return validated;
+    }
   } catch {
     // Missing or unreadable checkpoint starts cleanly from segment 1.
   }
@@ -89,7 +96,10 @@ export async function sealCurrentOpfsPart(
 ): Promise<void> {
   const writable = writerState.writable;
 
-  if (!writable) return;
+  if (!writable) {
+    return;
+  }
+
   writerState.writable = null;
   await writable.close();
 
@@ -101,7 +111,9 @@ export async function sealCurrentOpfsPart(
   writerState.currentPartName = "";
   writerState.currentPartSegments = 0;
 
-  if (!handle || !partName || segmentCount <= 0) return;
+  if (!handle || !partName || segmentCount <= 0) {
+    return;
+  }
 
   const file = await handle.getFile();
 

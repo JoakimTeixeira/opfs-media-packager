@@ -16,14 +16,25 @@ export function createEmbeddedPlayerReporter(
   dependencies: EmbeddedPlayerReportDependencies,
 ) {
   function report(force = false): void {
-    if (dependencies.hiddenOutlineFrame || window !== window.top) return;
+    if (
+      dependencies.hiddenOutlineFrame ||
+      globalThis.self !== globalThis.top
+    ) {
+      return;
+    }
+
     const root = dependencies.activeTopicRoot();
 
-    if (!root) return;
+    if (!root) {
+      return;
+    }
+
     const commentsBoundary = dependencies.findCommentsBoundary(root);
 
     for (const iframe of root.querySelectorAll("iframe[src]")) {
-      if (dependencies.isOutsideTopicBody(iframe, commentsBoundary)) continue;
+      if (dependencies.isOutsideTopicBody(iframe, commentsBoundary)) {
+        continue;
+      }
 
       const sourceUrl = dependencies.resolveElementUrl(
         iframe.getAttribute("src") || "",

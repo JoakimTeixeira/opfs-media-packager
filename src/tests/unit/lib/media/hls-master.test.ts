@@ -19,6 +19,13 @@ test("should parse quoted HLS attributes without retaining quotes", () => {
   );
 });
 
+test("should ignore malformed HLS attributes while retaining valid fields", () => {
+  assert.deepEqual(
+    parseHlsAttributes('=missing-key,lowercase=value,NAME="Portuguese"'),
+    { NAME: "Portuguese" },
+  );
+});
+
 test("should parse and rank a master manifest without mutating its input list", () => {
   const source = [{ label: "480p" }, { label: "1080p" }];
 

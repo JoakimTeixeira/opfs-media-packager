@@ -11,6 +11,11 @@ export type ThrownValue = unknown;
 
 export type ExternalRecord = Record<string, ExternalValue>;
 
+/** Returns external text without applying JavaScript's object stringification. */
+export function externalString(value: ExternalValue): string {
+  return typeof value === "string" ? value : "";
+}
+
 /** Narrows an external value to a property record. */
 export function externalRecord(value: ExternalValue): ExternalRecord | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)

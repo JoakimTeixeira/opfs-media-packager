@@ -1,4 +1,5 @@
 import { sanitizeFilenameStem } from "../shared/filename.ts";
+import { trimTrailingCharacters } from "../shared/text-normalization.ts";
 
 const TOPIC_NUMBER_PREFIX_PATTERN = /^(\d+(?:\.\d+)*\.?)\s+/;
 
@@ -17,11 +18,15 @@ export function topicNumberPrefix(topicTitle: string): string {
 function sanitizeOptionalStem(raw: string): string | null {
   const trimmed = raw.trim();
 
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return null;
+  }
 
   const sanitized = sanitizeFilenameStem(trimmed);
 
-  if (sanitized === "video" && !/\bvideo\b/i.test(trimmed)) return null;
+  if (sanitized === "video" && !/\bvideo\b/i.test(trimmed)) {
+    return null;
+  }
 
   return sanitized;
 }
@@ -38,11 +43,11 @@ export function prefixedDocumentFilename(
 ): string {
   const cleanExt = extension.trim().replace(/^\.+/, "").toLowerCase() || "bin";
 
-  const escapedExt = cleanExt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escapedExt = cleanExt.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
   const stripped = rawName
     .trim()
-    .replace(new RegExp(`\\.${escapedExt}$`, "i"), "");
+    .replace(new RegExp(String.raw`\.${escapedExt}$`, "i"), "");
 
   const stem =
     sanitizeOptionalStem(stripped) ??
@@ -56,9 +61,9 @@ export function prefixedDocumentFilename(
 
   const withPrefix = prefix && !alreadyPrefixed ? `${prefix}${stem}` : stem;
 
-  const bounded = withPrefix
-    .slice(0, MAX_DOCUMENT_STEM_LENGTH)
-    .replace(/[.\s-]+$/g, "");
+  const bounded = withPrefix.slice(0, MAX_DOCUMENT_STEM_LENGTH);
 
-  return `${bounded}.${cleanExt}`;
+  const cleanStem = trimTrailingCharacters(bounded, ".-", true);
+
+  return `${cleanStem}.${cleanExt}`;
 }

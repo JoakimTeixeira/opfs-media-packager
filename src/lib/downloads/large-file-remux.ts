@@ -72,7 +72,9 @@ export function parseFfmpegProgressLine(
 
   const match = TIME_PATTERN.exec(line);
 
-  if (!match) return null;
+  if (!match) {
+    return null;
+  }
 
   if (!Number.isFinite(totalDurationSeconds) || totalDurationSeconds <= 0) {
     return Object.freeze({ phase: "remux", percent: null });
@@ -93,8 +95,13 @@ export function parseFfmpegProgressLine(
  * Maps a download or remux failure message to the queue policy failure kind.
  */
 export function classifyRemuxErrorKind(errorText: string): RemuxErrorKind {
-  if (/HTTP (?:429|503)\b/i.test(errorText)) return "rate-limited";
-  if (/HTTP (?:401|403)\b/i.test(errorText)) return "unauthorized";
+  if (/HTTP (?:429|503)\b/i.test(errorText)) {
+    return "rate-limited";
+  }
+
+  if (/HTTP (?:401|403)\b/i.test(errorText)) {
+    return "unauthorized";
+  }
 
   if (
     /MP4 engine|FFmpeg|prepare the requested download|Array buffer allocation|out of memory|OOM|WebAssembly|quota|storage|OPFS/i.test(
@@ -179,7 +186,9 @@ export function parseRetryAfterMs(
 ): number {
   const raw = headerValue?.trim();
 
-  if (!raw) return fallbackMs;
+  if (!raw) {
+    return fallbackMs;
+  }
 
   if (/^\d+(?:\.\d+)?$/.test(raw)) {
     return Math.max(250, Math.min(maxMs, Math.round(Number(raw) * 1000)));
@@ -238,15 +247,26 @@ function parseValidatedPart(
   rawPart: ExternalValue,
   existingFileSizes: ReadonlyMap<string, number>,
 ): OpfsCheckpointPart | null {
-  if (typeof rawPart !== "object" || rawPart === null) return null;
+  if (typeof rawPart !== "object" || rawPart === null) {
+    return null;
+  }
+
   const candidate = rawPart as Record<string, ExternalValue>;
   const name = typeof candidate.name === "string" ? candidate.name : "";
   const segments = candidate.segments;
   const bytes = candidate.bytes;
 
-  if (!PART_FILENAME_PATTERN.test(name)) return null;
-  if (!isPositiveSafeInt(segments) || !isPositiveSafeInt(bytes)) return null;
-  if (existingFileSizes.get(name) !== bytes) return null;
+  if (!PART_FILENAME_PATTERN.test(name)) {
+    return null;
+  }
+
+  if (!isPositiveSafeInt(segments) || !isPositiveSafeInt(bytes)) {
+    return null;
+  }
+
+  if (existingFileSizes.get(name) !== bytes) {
+    return null;
+  }
 
   return Object.freeze({ name, segments, bytes });
 }
@@ -275,10 +295,16 @@ export function validateResumeCheckpoint(
   expectedTotalSegments: number,
   existingFileSizes: ReadonlyMap<string, number>,
 ): OpfsResumeCheckpoint | null {
-  if (typeof raw !== "object" || raw === null) return null;
+  if (typeof raw !== "object" || raw === null) {
+    return null;
+  }
+
   const record = raw as Record<string, ExternalValue>;
 
-  if (!hasValidCheckpointBounds(record, expectedTotalSegments)) return null;
+  if (!hasValidCheckpointBounds(record, expectedTotalSegments)) {
+    return null;
+  }
+
   const completed = record.completedSegments as number;
   const rawParts = record.parts as ExternalValue[];
   const parts: OpfsCheckpointPart[] = [];
@@ -286,13 +312,18 @@ export function validateResumeCheckpoint(
   for (const rawPart of rawParts) {
     const validated = parseValidatedPart(rawPart, existingFileSizes);
 
-    if (!validated) return null;
+    if (!validated) {
+      return null;
+    }
+
     parts.push(validated);
   }
 
   const summedSegments = parts.reduce((sum, part) => sum + part.segments, 0);
 
-  if (summedSegments !== completed) return null;
+  if (summedSegments !== completed) {
+    return null;
+  }
 
   const updatedAt =
     typeof record.updatedAt === "number" && Number.isFinite(record.updatedAt)

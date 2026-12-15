@@ -75,7 +75,9 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
         'iframe[name="opfs-media-packager-probe:probe-xyz"]',
       );
 
-      if (!iframe) return null;
+      if (!iframe) {
+        return null;
+      }
 
       return {
         name: iframe.name,
@@ -101,7 +103,11 @@ test("should manage invisible offscreen probe iframes cleanly and suppress outli
       .find((frame) => frame.name() === "opfs-media-packager-probe:probe-xyz");
 
     expect(childFrame).toBeTruthy();
-    if (!childFrame) throw new Error("Expected hidden probe child frame");
+
+    if (!childFrame) {
+      throw new Error("Expected hidden probe child frame");
+    }
+
     await childFrame.waitForLoadState("domcontentloaded");
 
     await childFrame.evaluate((src: string) => {

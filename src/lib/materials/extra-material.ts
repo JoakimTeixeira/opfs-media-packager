@@ -9,7 +9,9 @@ const LEADING_OUTLINE_NUMBER_PATTERN = /^\d+(?:\.\d+)*\.?\s+/;
 export function normalizeExtraSourceKey(sourceUrl: string | undefined): string {
   const trimmed = sourceUrl?.trim() ?? "";
 
-  if (!trimmed) return "";
+  if (!trimmed) {
+    return "";
+  }
 
   try {
     const parsed = new URL(trimmed);
@@ -52,7 +54,9 @@ export function buildExtraMaterialOrdinalMap(
   for (const source of sources) {
     const key = normalizeExtraSourceKey(source);
 
-    if (!key || ordinalBySource.has(key)) continue;
+    if (!key || ordinalBySource.has(key)) {
+      continue;
+    }
 
     ordinalBySource.set(key, ordinalBySource.size + 1);
   }
@@ -88,7 +92,9 @@ export function assignExtraMaterialOrdinals(
     const key = normalizeExtraSourceKey(sourceUrl);
     const known = key ? ordinalBySource.get(key) : undefined;
 
-    if (known !== undefined) return known;
+    if (known !== undefined) {
+      return known;
+    }
 
     counter.last += 1;
 

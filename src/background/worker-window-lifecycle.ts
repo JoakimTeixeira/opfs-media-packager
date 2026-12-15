@@ -54,7 +54,7 @@ export function createWorkerWindowLifecycle({
   ): Promise<void> {
     const scan = await getTrackScan(scanId);
 
-    if (!scan || scan.status !== "scanning" || !unresolvedIndices.length) {
+    if (scan?.status !== "scanning" || !unresolvedIndices.length) {
       await markTrackScanReady(scanId);
 
       return;
@@ -157,7 +157,9 @@ export function createWorkerWindowLifecycle({
     await chrome.storage.session.remove(probeKey(tabId));
     const tabsSet = activeScanWorkerTabs.get(scanId);
 
-    if (tabsSet) tabsSet.delete(tabId);
+    if (tabsSet) {
+      tabsSet.delete(tabId);
+    }
 
     if (tabsSet && tabsSet.size > 0) {
       await chrome.tabs.remove(tabId).catch(() => {});
@@ -209,7 +211,9 @@ export function createWorkerWindowLifecycle({
 
     const latest = await getTabProbe(tabId);
 
-    if (!latest) return;
+    if (!latest) {
+      return;
+    }
 
     if (!result?.ok) {
       await chrome.storage.session.set({
@@ -234,7 +238,9 @@ export function createWorkerWindowLifecycle({
     tabId: number,
     probe: WorkerTabProbe,
   ): Promise<boolean> {
-    if (probe.streamCaptured || probe.followedLinkedVideo) return false;
+    if (probe.streamCaptured || probe.followedLinkedVideo) {
+      return false;
+    }
 
     const linked = externalRecord(
       await chrome.tabs
@@ -244,7 +250,9 @@ export function createWorkerWindowLifecycle({
 
     const linkedUrl = safeMediaUrl(linked?.url);
 
-    if (!linkedUrl && !linked?.clicked) return false;
+    if (!linkedUrl && !linked?.clicked) {
+      return false;
+    }
 
     await chrome.storage.session.set({
       [probeKey(tabId)]: Object.freeze({

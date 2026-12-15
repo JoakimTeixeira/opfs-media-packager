@@ -1,4 +1,5 @@
 import { sanitizeFilenameStem } from "../shared/filename.ts";
+import { trailingSiteSuffix } from "../shared/text-normalization.ts";
 
 export interface TrackTopicInput {
   readonly id?: string;
@@ -32,7 +33,10 @@ export function usableTrackTopics(
 
   return Object.freeze(
     topics.flatMap((topic): UsableTrackTopic[] => {
-      if (!topic.id || !topic.url || seen.has(topic.id)) return [];
+      if (!topic.id || !topic.url || seen.has(topic.id)) {
+        return [];
+      }
+
       seen.add(topic.id);
 
       const navigationIndex =
@@ -49,7 +53,7 @@ export function usableTrackTopics(
           folderPath: Object.freeze(
             (topic.folderPath || []).map(sanitizeFilenameStem),
           ),
-          ...(navigationIndex !== null ? { navigationIndex } : {}),
+          ...(navigationIndex === null ? {} : { navigationIndex }),
         }),
       ];
     }),
@@ -65,7 +69,9 @@ const ROOT_PREFIX_RULES: readonly (readonly [RegExp, string])[] = [
 ];
 
 function urlPathnameWords(pageUrl?: string): string {
-  if (!pageUrl) return "";
+  if (!pageUrl) {
+    return "";
+  }
 
   try {
     return new URL(pageUrl).pathname.replace(/[-_/]+/g, " ");
@@ -84,7 +90,9 @@ export function trackRootFolderName(
 ): string {
   const title = rawTitle.trim() || "Track";
 
-  if (/^\([^)]+\)\s+/.test(title)) return title;
+  if (/^\([^)]+\)\s+/.test(title)) {
+    return title;
+  }
 
   const haystack = [title, urlPathnameWords(pageUrl)].filter(Boolean).join(" ");
 
@@ -109,12 +117,14 @@ export function normalizeTopicTitleKey(value: string): string {
     .toLowerCase();
 }
 
-const TRAILING_SITE_SUFFIX_PATTERN = /\s+[|·]\s+([^|·]{2,60})$/;
-
 function isBrandVariantPair(left: string, right: string): boolean {
-  if (left === right) return true;
+  if (left === right) {
+    return true;
+  }
 
-  if (right.length >= 4 && left.startsWith(right)) return true;
+  if (right.length >= 4 && left.startsWith(right)) {
+    return true;
+  }
 
   return left.length >= 4 && right.startsWith(left);
 }
@@ -127,27 +137,29 @@ function isBrandVariantPair(left: string, right: string): boolean {
 export function stripTrailingSiteSuffixes(rawTitle: string): string {
   const cleaned = rawTitle.replace(/\s+/g, " ").trim();
 
-  if (!cleaned) return "";
+  if (!cleaned) {
+    return "";
+  }
 
-  const firstMatch = TRAILING_SITE_SUFFIX_PATTERN.exec(cleaned);
+  const firstMatch = trailingSiteSuffix(cleaned);
 
-  if (!firstMatch) return cleaned;
+  if (!firstMatch) {
+    return cleaned;
+  }
 
-  const withoutFirst = cleaned.slice(0, firstMatch.index).trim();
+  const withoutFirst = firstMatch.prefix.trim();
 
-  if (!withoutFirst) return cleaned;
+  const secondMatch = trailingSiteSuffix(withoutFirst);
 
-  const secondMatch = TRAILING_SITE_SUFFIX_PATTERN.exec(withoutFirst);
+  if (!secondMatch) {
+    return withoutFirst;
+  }
 
-  if (!secondMatch) return withoutFirst;
-
-  const withoutSecond = withoutFirst.slice(0, secondMatch.index).trim();
-
-  if (!withoutSecond) return withoutFirst;
+  const withoutSecond = secondMatch.prefix.trim();
 
   return isBrandVariantPair(
-    secondMatch[1].trim().toLowerCase(),
-    firstMatch[1].trim().toLowerCase(),
+    secondMatch.suffix.trim().toLowerCase(),
+    firstMatch.suffix.trim().toLowerCase(),
   )
     ? withoutSecond
     : withoutFirst;

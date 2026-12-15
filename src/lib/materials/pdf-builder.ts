@@ -10,6 +10,19 @@ interface JpegDimensions {
 }
 
 const PDF_PAGE_WIDTH_PT = 960;
+const JPEG_MARKER_HEADER_LENGTH = 7;
+const JPEG_MARKER_PREFIX = 0xff;
+const JPEG_START_OF_IMAGE_MARKER = 0xd8;
+const JPEG_END_OF_IMAGE_MARKER = 0xd9;
+const JPEG_START_OF_SCAN_MARKER = 0xda;
+const JPEG_BASELINE_FRAME_MARKER = 0xc0;
+const JPEG_PROGRESSIVE_FRAME_MARKER = 0xc2;
+const JPEG_WIDTH_FIELD_OFFSET = 6;
+const PDF_FIRST_PAGE_OBJECT_ID = 3;
+const PDF_OBJECTS_PER_PAGE = 3;
+const PDF_CATALOG_OBJECT_ID = 1;
+const PDF_PAGES_OBJECT_ID = 2;
+const PDF_GENERATION_NUMBER = 0;
 
 const ASCII_ENCODER = new TextEncoder();
 
@@ -23,10 +36,16 @@ function readUint16Be(bytes: Uint8Array, offset: number): number {
 }
 
 function findMarkerByteOffset(bytes: Uint8Array, start: number): number {
-  if (bytes[start] !== 0xff) return -1;
+  if (bytes[start] !== JPEG_MARKER_PREFIX) {
+    return -1;
+  }
+
   const cursor = { index: start + 1 };
 
-  while (cursor.index < bytes.length && bytes[cursor.index] === 0xff) {
+  while (
+    cursor.index < bytes.length &&
+    bytes[cursor.index] === JPEG_MARKER_PREFIX
+  ) {
     cursor.index += 1;
   }
 
@@ -34,26 +53,37 @@ function findMarkerByteOffset(bytes: Uint8Array, start: number): number {
 }
 
 function isEndOfHeaderMarker(marker: number): boolean {
-  return marker === 0xd9 || marker === 0xda;
+  return (
+    marker === JPEG_END_OF_IMAGE_MARKER || marker === JPEG_START_OF_SCAN_MARKER
+  );
 }
 
 function isSofFrameMarker(marker: number): boolean {
-  return marker === 0xc0 || marker === 0xc2;
+  return (
+    marker === JPEG_BASELINE_FRAME_MARKER ||
+    marker === JPEG_PROGRESSIVE_FRAME_MARKER
+  );
 }
 
 function parseSofDimensions(
   bytes: Uint8Array,
   markerOffset: number,
 ): JpegDimensions | null {
-  if (markerOffset + 7 >= bytes.length) return null;
+  if (markerOffset + JPEG_MARKER_HEADER_LENGTH >= bytes.length) {
+    return null;
+  }
+
   const height = readUint16Be(bytes, markerOffset + 4);
-  const width = readUint16Be(bytes, markerOffset + 6);
+  const width = readUint16Be(bytes, markerOffset + JPEG_WIDTH_FIELD_OFFSET);
 
   return width > 0 && height > 0 ? Object.freeze({ width, height }) : null;
 }
 
 function nextSegmentOffset(bytes: Uint8Array, markerOffset: number): number {
-  if (markerOffset + 2 >= bytes.length) return -1;
+  if (markerOffset + 2 >= bytes.length) {
+    return -1;
+  }
+
   const segmentLength = readUint16Be(bytes, markerOffset + 1);
 
   return segmentLength >= 2 ? markerOffset + 1 + segmentLength : -1;
@@ -64,17 +94,28 @@ function nextSegmentOffset(bytes: Uint8Array, markerOffset: number): number {
  * (`SOF2`) JPEG byte stream, returning `null` if invalid or truncated.
  */
 export function jpegDimensions(bytes: Uint8Array): JpegDimensions | null {
-  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  if (
+    bytes.length < 4 ||
+    bytes[0] !== JPEG_MARKER_PREFIX ||
+    bytes[1] !== JPEG_START_OF_IMAGE_MARKER
+  ) {
+    return null;
+  }
 
   const cursor = { offset: 2 };
 
   while (cursor.offset < bytes.length) {
     const markerOffset = findMarkerByteOffset(bytes, cursor.offset);
 
-    if (markerOffset < 0) return null;
+    if (markerOffset < 0) {
+      return null;
+    }
+
     const marker = bytes[markerOffset];
 
-    if (isEndOfHeaderMarker(marker)) return null;
+    if (isEndOfHeaderMarker(marker)) {
+      return null;
+    }
 
     if (isSofFrameMarker(marker)) {
       return parseSofDimensions(bytes, markerOffset);
@@ -82,7 +123,10 @@ export function jpegDimensions(bytes: Uint8Array): JpegDimensions | null {
 
     const next = nextSegmentOffset(bytes, markerOffset);
 
-    if (next < 0) return null;
+    if (next < 0) {
+      return null;
+    }
+
     cursor.offset = next;
   }
 
@@ -142,7 +186,7 @@ function pageObjectGroup(
   page: PdfJpegPage,
   pageIndex: number,
 ): readonly Uint8Array[] {
-  const pageId = 3 + pageIndex * 3;
+  const pageId = PDF_FIRST_PAGE_OBJECT_ID + pageIndex * PDF_OBJECTS_PER_PAGE;
   const contentId = pageId + 1;
   const imageId = pageId + 2;
   const ptWidth = PDF_PAGE_WIDTH_PT;
@@ -207,15 +251,23 @@ export function buildPdfFromJpegPages(
 ): Uint8Array {
   validatePdfPages(pages);
 
-  const kidRefs = pages.map((_, index) => `${3 + index * 3} 0 R`).join(" ");
+  const kidRefs = pages
+    .map(
+      (_, index) =>
+        `${PDF_FIRST_PAGE_OBJECT_ID + index * PDF_OBJECTS_PER_PAGE} ${PDF_GENERATION_NUMBER} R`,
+    )
+    .join(" ");
 
   const objects: Uint8Array[] = [
-    pdfObjectBytes(1, "<< /Type /Catalog /Pages 2 0 R >>"),
     pdfObjectBytes(
-      2,
+      PDF_CATALOG_OBJECT_ID,
+      `<< /Type /Catalog /Pages ${PDF_PAGES_OBJECT_ID} ${PDF_GENERATION_NUMBER} R >>`,
+    ),
+    pdfObjectBytes(
+      PDF_PAGES_OBJECT_ID,
       `<< /Type /Pages /Count ${pages.length} /Kids [${kidRefs}] >>`,
     ),
-    ...pages.flatMap(pageObjectGroup),
+    ...pages.flatMap((page, index) => pageObjectGroup(page, index)),
   ];
 
   const offsets: number[] = [];
