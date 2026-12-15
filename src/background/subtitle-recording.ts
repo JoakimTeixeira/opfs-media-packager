@@ -64,19 +64,24 @@ export function createSubtitleRecordingService({
     pageUrl: string,
     tracks: readonly SubtitleTrack[],
   ): Promise<SubtitleTrack[]> {
-    if (!tracks.length) return [];
+    if (!tracks.length) {
+      return [];
+    }
 
     return enqueueDetection(async () => {
-      if (
-        pageUrl &&
-        (await chrome.tabs.get(tabId).catch(() => null))?.url !== pageUrl
-      ) {
-        return [];
+      if (pageUrl) {
+        const currentTab = await chrome.tabs.get(tabId).catch(() => null);
+
+        if (currentTab?.url !== pageUrl) {
+          return [];
+        }
       }
 
       const state = await getState(tabId);
 
-      if (pageUrl && state.pageUrl && pageUrl !== state.pageUrl) return [];
+      if (pageUrl && state.pageUrl && pageUrl !== state.pageUrl) {
+        return [];
+      }
 
       const newTracks = tracks.filter(
         (track) =>
@@ -116,14 +121,16 @@ export function createSubtitleRecordingService({
     );
 
     if (frameProbe) {
-      const track = await resolveExtraSubtitle(
+      const frameSubtitleTrack = await resolveExtraSubtitle(
         details.url,
         frameProbe.sourceUrl,
         frameProbe.topicTitle,
         details.tabId,
       );
 
-      if (track) frameProbe.onSubtitles([track]);
+      if (frameSubtitleTrack) {
+        frameProbe.onSubtitles([frameSubtitleTrack]);
+      }
 
       return;
     }
@@ -145,7 +152,10 @@ export function createSubtitleRecordingService({
       details.tabId,
     );
 
-    if (!subtitle) return;
+    if (!subtitle) {
+      return;
+    }
+
     const resolvedUrl = subtitle.resolvedUrl || details.url;
     const filename = new URL(resolvedUrl).pathname.split("/").pop() || "";
 
@@ -167,40 +177,45 @@ export function createSubtitleRecordingService({
     const frameProbe = hiddenFrameProbes.get(hiddenFrameKey(tabId, frameId));
 
     if (frameProbe) {
-      const tracks = (
-        await Promise.all(
-          knownSubtitleTracksFromPage(reported).map((candidate) =>
-            resolveExtraSubtitle(
-              candidate,
-              frameProbe.sourceUrl,
-              frameProbe.topicTitle,
-              tabId,
-            ),
+      const frameResolvedCandidates = await Promise.all(
+        knownSubtitleTracksFromPage(reported).map((candidate) =>
+          resolveExtraSubtitle(
+            candidate,
+            frameProbe.sourceUrl,
+            frameProbe.topicTitle,
+            tabId,
           ),
-        )
-      ).filter(isPresent);
+        ),
+      );
 
-      if (tracks.length) frameProbe.onSubtitles(tracks);
+      const tracks = frameResolvedCandidates.filter(isPresent);
+
+      if (tracks.length) {
+        frameProbe.onSubtitles(tracks);
+      }
 
       return;
     }
 
     const tab = await chrome.tabs.get(tabId).catch(() => null);
 
-    const resolvedTracks = (
-      await Promise.all(
-        knownSubtitleTracksFromPage(reported).map((candidate) =>
-          resolveExtraSubtitle(
-            candidate,
-            tab?.url || "",
-            tab?.title || "",
-            tabId,
-          ),
+    const resolvedCandidates = await Promise.all(
+      knownSubtitleTracksFromPage(reported).map((candidate) =>
+        resolveExtraSubtitle(
+          candidate,
+          tab?.url || "",
+          tab?.title || "",
+          tabId,
         ),
-      )
-    ).filter(isPresent);
+      ),
+    );
 
-    if (!resolvedTracks.length) return;
+    const resolvedTracks = resolvedCandidates.filter(isPresent);
+
+    if (!resolvedTracks.length) {
+      return;
+    }
+
     await mergeSubtitlesIntoTabState(tabId, tab?.url || "", resolvedTracks);
     await storeProbeSubtitles(tabId, resolvedTracks);
   }
@@ -222,15 +237,17 @@ export function createSubtitleRecordingService({
         !existingSubtitles.some((existing) => existing.url === candidate.url),
     );
 
-    if (!candidates.length) return [];
+    if (!candidates.length) {
+      return [];
+    }
 
-    const resolved = (
-      await Promise.all(
-        candidates.map((candidate) =>
-          resolveExtraSubtitle(candidate, pageUrl, tabTitle, tabId),
-        ),
-      )
-    ).filter(isPresent);
+    const resolvedCandidates = await Promise.all(
+      candidates.map((candidate) =>
+        resolveExtraSubtitle(candidate, pageUrl, tabTitle, tabId),
+      ),
+    );
+
+    const resolved = resolvedCandidates.filter(isPresent);
 
     if (resolved.length) {
       await mergeSubtitlesIntoTabState(tabId, pageUrl, resolved);

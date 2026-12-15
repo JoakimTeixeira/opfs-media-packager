@@ -44,7 +44,9 @@ export function createSpacePostDetailObserver({
         resolved.pathname,
       );
 
-    if (!postDetailMatch || !isObjectRecord(parsed)) return;
+    if (!postDetailMatch || !isObjectRecord(parsed)) {
+      return;
+    }
 
     observedState.spaceId = postDetailMatch[1];
 
@@ -75,7 +77,9 @@ export function createSpacePostDetailObserver({
       location.href,
     );
 
-    if (documents) emitPageTopicDocuments(documents);
+    if (documents) {
+      emitPageTopicDocuments(documents);
+    }
 
     const resolvedOutcome = resolveSpacePostPayload(
       [postId, `post:${detailSlug.toLowerCase()}`],

@@ -1,5 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
-import { nextSegmentRetryDelay } from "../../../app/segment-download.ts";
+import {
+  isFatalSegmentHttpStatus,
+  nextSegmentRetryDelay,
+} from "../../../app/segment-download-policy.ts";
 
 const retryState = () => ({
   transientAttempts: 0,
@@ -9,6 +12,17 @@ const retryState = () => ({
 });
 
 describe("video segment retry policy", () => {
+  test.each([401, 403, 404, 429, 503])(
+    "should stop retrying after fatal HTTP status %i",
+    (status) => {
+      expect(isFatalSegmentHttpStatus(status)).toBe(true);
+    },
+  );
+
+  test("should keep retrying after a temporary server error", () => {
+    expect(isFatalSegmentHttpStatus(500)).toBe(false);
+  });
+
   test("should stop after the transient retry budget is exhausted", () => {
     const state = retryState();
 

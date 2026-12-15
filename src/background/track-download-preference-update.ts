@@ -12,7 +12,10 @@ function updatedTrackQualityPreference(
 ): string | undefined {
   const existing = typeof fallback === "string" ? fallback : undefined;
 
-  if (typeof rawValue !== "string") return existing;
+  if (typeof rawValue !== "string") {
+    return existing;
+  }
+
   const trimmed = rawValue.trim();
 
   if (

@@ -37,7 +37,9 @@ export function createSubtitleResolver(inspectSubtitle: SubtitleInspector) {
   function candidateSubtitleRawUrl(
     candidate: SubtitleCandidate,
   ): ExternalValue {
-    if (typeof candidate === "string") return candidate;
+    if (typeof candidate === "string") {
+      return candidate;
+    }
 
     return (
       candidate?.url ??
@@ -55,7 +57,9 @@ export function createSubtitleResolver(inspectSubtitle: SubtitleInspector) {
   ): Promise<SubtitleTrack | null> {
     const safeSubUrl = safeMediaUrl(candidateSubtitleRawUrl(candidate));
 
-    if (!safeSubUrl || isStoryboardSubtitleUrl(safeSubUrl)) return null;
+    if (!safeSubUrl || isStoryboardSubtitleUrl(safeSubUrl)) {
+      return null;
+    }
 
     const candidateLang =
       typeof candidate === "object" && typeof candidate?.language === "string"
@@ -83,7 +87,9 @@ export function createSubtitleResolver(inspectSubtitle: SubtitleInspector) {
             sourceTabId,
           );
 
-    if (!inspected) return null;
+    if (!inspected) {
+      return null;
+    }
 
     const resolvedUrl = inspected.resolvedUrl || safeSubUrl;
 
@@ -103,7 +109,9 @@ export function createSubtitleResolver(inspectSubtitle: SubtitleInspector) {
     fallbackText: string,
     sourceTabId: number | null,
   ): Promise<SubtitleTrack[]> {
-    if (!extraSubtitleUrls.length) return [];
+    if (!extraSubtitleUrls.length) {
+      return [];
+    }
 
     const resolved = await Promise.all(
       extraSubtitleUrls.map((candidate) =>

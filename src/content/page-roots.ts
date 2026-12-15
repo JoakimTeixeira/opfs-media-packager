@@ -27,15 +27,13 @@ export function activeTopicDialogRoot(): Element | null {
   ];
 
   return (
-    dialogs
-      .filter((dialog) =>
-        Boolean(
-          dialog.querySelector(
-            '[data-testid="tip-tap-editor-content"], [data-circle="rich-text-content"], [data-circle="event-body"], [data-testid="post-body"], media-theme, hls-video, video, h1, h2',
-          ),
+    dialogs.findLast((dialog) =>
+      Boolean(
+        dialog.querySelector(
+          '[data-testid="tip-tap-editor-content"], [data-circle="rich-text-content"], [data-circle="event-body"], [data-testid="post-body"], media-theme, hls-video, video, h1, h2',
         ),
-      )
-      .at(-1) || null
+      ),
+    ) || null
   );
 }
 
@@ -58,7 +56,9 @@ export function currentPageHeading(): string {
       ])
     : "";
 
-  if (dialogHeading) return dialogHeading;
+  if (dialogHeading) {
+    return dialogHeading;
+  }
 
   const mainHeading = firstNonEmptyHeading(document, [
     '[data-circle="event-title"]',
@@ -73,10 +73,15 @@ export function currentPageHeading(): string {
   const headings = [...document.querySelectorAll("h1, h2")];
 
   for (const heading of headings) {
-    if (heading.closest("aside, nav, header, [role=complementary]")) continue;
+    if (heading.closest("aside, nav, header, [role=complementary]")) {
+      continue;
+    }
+
     const text = cleanHeading(heading.textContent || "");
 
-    if (text && !backNavigationHeadingPattern.test(text)) return text;
+    if (text && !backNavigationHeadingPattern.test(text)) {
+      return text;
+    }
   }
 
   return stripTrailingSiteSuffixes(document.title);

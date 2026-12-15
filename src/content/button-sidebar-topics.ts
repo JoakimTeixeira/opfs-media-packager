@@ -17,7 +17,10 @@ export function createButtonSidebarTopics(
   function collect(current: URL): ButtonSidebarTopic[] {
     const buttons = dependencies.sidebarTopicButtons();
 
-    if (!buttons.length) return [];
+    if (!buttons.length) {
+      return [];
+    }
+
     const sidebar = buttons[0].closest("aside, [role=complementary]");
 
     const activeRow = sidebar
@@ -44,7 +47,9 @@ export function createButtonSidebarTopics(
       });
 
       entries.sort((left, right) => {
-        if (left.element === right.element) return 0;
+        if (left.element === right.element) {
+          return 0;
+        }
 
         return left.element.compareDocumentPosition(right.element) &
           Node.DOCUMENT_POSITION_FOLLOWING

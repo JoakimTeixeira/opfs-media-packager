@@ -17,7 +17,9 @@ export function nestedTopicField(
   payload: ExternalValue,
   field: string,
 ): ExternalValue {
-  if (!isObjectRecord(payload)) return null;
+  if (!isObjectRecord(payload)) {
+    return null;
+  }
 
   const item = isObjectRecord(payload.lesson) ? payload.lesson : null;
   const post = isObjectRecord(payload.post) ? payload.post : null;
@@ -41,8 +43,13 @@ function recordHasGenericTopicKey(
 }
 
 export function looksLikeGenericTopicPayload(parsed: ExternalValue): boolean {
-  if (!isObjectRecord(parsed)) return false;
-  if (recordHasGenericTopicKey(parsed)) return true;
+  if (!isObjectRecord(parsed)) {
+    return false;
+  }
+
+  if (recordHasGenericTopicKey(parsed)) {
+    return true;
+  }
 
   const item = isObjectRecord(parsed.lesson) ? parsed.lesson : null;
   const post = isObjectRecord(parsed.post) ? parsed.post : null;
@@ -54,7 +61,9 @@ export function looksLikeGenericTopicPayload(parsed: ExternalValue): boolean {
 }
 
 function hasUsableRichTextValue(value: ExternalValue): boolean {
-  if (typeof value === "string") return value.trim().length > 0;
+  if (typeof value === "string") {
+    return value.trim().length > 0;
+  }
 
   return isObjectRecord(value) && Object.keys(value).length > 0;
 }
@@ -67,7 +76,9 @@ export function extractRichTextField(payload: ExternalValue): ExternalValue {
   ]) {
     const candidate = nestedTopicField(payload, key);
 
-    if (hasUsableRichTextValue(candidate)) return candidate;
+    if (hasUsableRichTextValue(candidate)) {
+      return candidate;
+    }
   }
 
   return null;
@@ -77,7 +88,9 @@ function withQuizMarkdown(
   base: TopicCompanionDocuments | null,
   quizMarkdown: string,
 ): TopicCompanionDocuments | null {
-  if (!quizMarkdown) return base;
+  if (!quizMarkdown) {
+    return base;
+  }
 
   if (!base) {
     return Object.freeze({
@@ -109,7 +122,9 @@ export function extractDocumentsFromPayload(
   title: string,
   pageUrl: string,
 ): TopicCompanionDocuments | null {
-  if (!isObjectRecord(payload)) return null;
+  if (!isObjectRecord(payload)) {
+    return null;
+  }
 
   const resolvedTitle = title.trim() || extractPropsTitle(payload);
   const quizMarkdown = extractQuizMarkdown(payload, resolvedTitle);

@@ -8,7 +8,10 @@ export const DEFAULT_DOWNLOAD_SUBFOLDER = "HLS Videos";
  * traversal segments, and empty values use the extension's default folder.
  */
 export function downloadSubfolderOrDefault(value: ExternalValue): string {
-  if (typeof value !== "string") return DEFAULT_DOWNLOAD_SUBFOLDER;
+  if (typeof value !== "string") {
+    return DEFAULT_DOWNLOAD_SUBFOLDER;
+  }
+
   const source = value.trim();
 
   if (!source || /^(?:[a-z]:|[\\/])/i.test(source)) {

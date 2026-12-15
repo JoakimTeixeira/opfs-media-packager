@@ -68,7 +68,9 @@ export function createDownloadRequestHandlers({
       chrome.storage.session
         .set({ [`download-request:${downloadRequestId}`]: storedDownload })
         .then(async () => {
-          if (download.url) await authorizeDownloadMedia(download);
+          if (download.url) {
+            await authorizeDownloadMedia(download);
+          }
 
           await chrome.tabs.create({
             url: chrome.runtime.getURL(
@@ -77,7 +79,12 @@ export function createDownloadRequestHandlers({
           });
 
           sendResponse({ ok: true });
-        });
+        })
+        .catch((error: ThrownValue) =>
+          sendResponse({
+            error: errorMessage(error, "Could not open download."),
+          }),
+        );
 
       return true;
     },
@@ -116,18 +123,21 @@ export function createDownloadRequestHandlers({
     "take-download-request"(message, _sender, sendResponse) {
       const key = `download-request:${String(message.downloadRequestId)}`;
 
-      chrome.storage.session.get(key).then(async (stored) => {
-        const download =
-          (stored[key] as ValidatedDownloadRequest | undefined) || null;
+      chrome.storage.session
+        .get(key)
+        .then(async (stored) => {
+          const download =
+            (stored[key] as ValidatedDownloadRequest | undefined) || null;
 
-        if (download) {
-          await chrome.storage.session.set({
-            [key]: { ...download, autoStart: false },
-          });
-        }
+          if (download) {
+            await chrome.storage.session.set({
+              [key]: { ...download, autoStart: false },
+            });
+          }
 
-        sendResponse({ download });
-      });
+          sendResponse({ download });
+        })
+        .catch(() => sendResponse({ download: null }));
 
       return true;
     },

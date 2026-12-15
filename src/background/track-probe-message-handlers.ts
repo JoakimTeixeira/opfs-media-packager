@@ -37,7 +37,9 @@ export function createTrackProbeMessageHandlers({
     "page-track-stream"(message, sender, sendResponse) {
       const tabId = sender.tab?.id;
 
-      if (!validTabId(tabId)) return false;
+      if (!validTabId(tabId)) {
+        return false;
+      }
 
       const frameId = sender.frameId ?? 0;
 

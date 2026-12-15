@@ -50,7 +50,10 @@ export async function generateTinyTsSegment(
       "tiny.ts",
     ]);
 
-    if (code !== 0) throw new Error(`FFmpeg fixture failed: ${code}`);
+    if (code !== 0) {
+      throw new Error(`FFmpeg fixture failed: ${code}`);
+    }
+
     const bytes = await ffmpeg.readFile("tiny.ts");
 
     ffmpeg.terminate();
@@ -170,7 +173,9 @@ export async function runMaterialsOnlyTrackFromTrackPage(
     openedUrls.push(page.url());
 
     page.on("framenavigated", (frame) => {
-      if (frame === page.mainFrame()) openedUrls.push(frame.url());
+      if (frame === page.mainFrame()) {
+        openedUrls.push(frame.url());
+      }
     });
   };
 

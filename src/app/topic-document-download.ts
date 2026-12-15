@@ -71,7 +71,10 @@ export function createTopicDocumentDownloadService({
       repairDoubleEncodedUtf8(markdown),
     );
 
-    if (!repairedMarkdown.trim()) return 0;
+    if (!repairedMarkdown.trim()) {
+      return 0;
+    }
+
     beginDocumentResource(context, "markdown", 0);
 
     const plannedNoteName = peekUniqueDocumentFilename(
@@ -113,7 +116,9 @@ export function createTopicDocumentDownloadService({
     signal: AbortSignal,
     options?: TopicDocumentDownloadOptions,
   ): Promise<number> {
-    if (!documents || !countTopicCompanionDocuments(documents)) return 0;
+    if (!documents || !countTopicCompanionDocuments(documents)) {
+      return 0;
+    }
 
     const usedFilenames = new Set<string>();
     const warnings: string[] = [];

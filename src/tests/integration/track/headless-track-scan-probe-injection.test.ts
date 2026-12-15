@@ -34,7 +34,10 @@ test("Injects page-course-probe.js via chrome.scripting when Tier 1 reports prob
   const probeState = { attempts: 0 };
 
   harness.setTabMessageHandler(async (tabId, message) => {
-    if (message.type !== "probe-track-topics") return { ok: true };
+    if (message.type !== "probe-track-topics") {
+      return { ok: true };
+    }
+
     probeState.attempts += 1;
 
     if (probeState.attempts === 1) {

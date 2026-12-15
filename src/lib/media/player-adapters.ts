@@ -61,7 +61,9 @@ export function numericQualityOptions(
       parsed.pathname,
     );
 
-    if (!match) return Object.freeze([]);
+    if (!match) {
+      return Object.freeze([]);
+    }
 
     return Object.freeze(
       [1080, 720, 480, 360, 240].map((height) => {

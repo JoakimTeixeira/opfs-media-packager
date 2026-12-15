@@ -4,6 +4,7 @@ import {
   type ExternalValue,
 } from "../security/external-values.ts";
 import { safeMarkdownHref } from "./markdown-links.ts";
+import { firstMarkdownMarkHref } from "./markdown-mark-href.ts";
 import { sanitizeMarkdownText } from "./markdown-text.ts";
 import type {
   TiptapEntityRef,
@@ -29,12 +30,16 @@ export function stringAttr(
   record: ExternalRecord | null,
   ...keys: readonly string[]
 ): string {
-  if (!record) return "";
+  if (!record) {
+    return "";
+  }
 
   for (const key of keys) {
     const value = record[key];
 
-    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
   }
 
   return "";
@@ -48,7 +53,9 @@ function wrapWithPreservedSpaces(
   const leadLen = text.length - text.trimStart().length;
   const trailEnd = text.trimEnd().length;
 
-  if (leadLen >= trailEnd) return text;
+  if (leadLen >= trailEnd) {
+    return text;
+  }
 
   const leading = text.slice(0, leadLen);
   const core = text.slice(leadLen, trailEnd);
@@ -60,7 +67,9 @@ function wrapWithPreservedSpaces(
 export function longestBacktickRun(value: string): number {
   const matches = value.match(/`+/g);
 
-  if (!matches) return 0;
+  if (!matches) {
+    return 0;
+  }
 
   return matches.reduce((best, run) => Math.max(best, run.length), 0);
 }
@@ -85,7 +94,9 @@ function markTypesSet(marks: readonly TiptapMark[]): Set<string> {
 }
 
 function applyStyleMarks(text: string, marks: readonly TiptapMark[]): string {
-  if (!marks.length || !text.trim()) return text;
+  if (!marks.length || !text.trim()) {
+    return text;
+  }
 
   const types = markTypesSet(marks);
   const withCode = types.has("code") ? wrapInlineCode(text) : text;
@@ -110,18 +121,9 @@ function findLinkHref(
   marks: readonly TiptapMark[] | undefined,
   pageUrl?: string,
 ): string | null {
-  if (!marks) return null;
-
-  for (const mark of marks) {
-    if (mark.type !== "link") continue;
-
-    const attrs = externalRecord(mark.attrs);
-    const href = safeMarkdownHref(attrs?.href ?? attrs?.url, pageUrl);
-
-    if (href) return href;
-  }
-
-  return null;
+  return firstMarkdownMarkHref(marks, (value) =>
+    safeMarkdownHref(value, pageUrl),
+  );
 }
 
 export function extractMediaCaptionLink(
@@ -142,7 +144,9 @@ export function extractMediaCaptionLink(
   const markHref = findLinkHref(node.marks, context.pageUrl);
   const href = attrHref || markHref;
 
-  if (caption && href) return `[${caption}](${href})`;
+  if (caption && href) {
+    return `[${caption}](${href})`;
+  }
 
   if (Array.isArray(node.content) && node.content.length > 0) {
     const nested = renderInlineNodes(node.content, context);
@@ -214,7 +218,9 @@ function renderEntityOrLinkNode(
     return applyStyleMarks(`[${label || href}](${href})`, node.marks ?? []);
   }
 
-  if (label) return applyStyleMarks(label, node.marks ?? []);
+  if (label) {
+    return applyStyleMarks(label, node.marks ?? []);
+  }
 
   if (Array.isArray(node.content)) {
     return renderInlineNodes(node.content, context);
@@ -236,7 +242,9 @@ function renderUnlinkedInlineNode(
     return applyStyleMarks(raw, node.marks ?? []);
   }
 
-  if (type === "hardBreak") return "  \n";
+  if (type === "hardBreak") {
+    return "  \n";
+  }
 
   if (SKIP_TIPTAP_MEDIA_TYPES.has(type)) {
     return extractMediaCaptionLink(node, context);
@@ -249,13 +257,17 @@ export function renderInlineNodes(
   nodes: readonly TiptapNode[] | undefined,
   context: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
 ): string {
-  if (!nodes || nodes.length === 0) return "";
+  if (!nodes || nodes.length === 0) {
+    return "";
+  }
 
   const parts: string[] = [];
   const pendingLink = { href: "", chunks: [] as string[] };
 
   const flushPendingLink = (): void => {
-    if (!pendingLink.href) return;
+    if (!pendingLink.href) {
+      return;
+    }
 
     const combined = pendingLink.chunks.join("");
 
@@ -275,14 +287,20 @@ export function renderInlineNodes(
     const rendered = renderUnlinkedInlineNode(node, context);
 
     if (linkHref && rendered) {
-      if (pendingLink.href && pendingLink.href !== linkHref) flushPendingLink();
+      if (pendingLink.href && pendingLink.href !== linkHref) {
+        flushPendingLink();
+      }
+
       pendingLink.href = linkHref;
       pendingLink.chunks.push(rendered);
       continue;
     }
 
     flushPendingLink();
-    if (rendered) parts.push(rendered);
+
+    if (rendered) {
+      parts.push(rendered);
+    }
   }
 
   flushPendingLink();

@@ -28,5 +28,5 @@ export function preferredQualityIndex(
     (qualityOption) => qualityOption.label === preference,
   );
 
-  return index < 0 ? 0 : index;
+  return Math.max(0, index);
 }

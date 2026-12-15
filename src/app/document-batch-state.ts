@@ -12,13 +12,22 @@ import type {
   TrackResourceStatus,
 } from "../lib/downloads/track-resources.ts";
 
+const INITIAL_RESOURCE_PROGRESS_PERCENTAGE = 5;
+const FIRST_DOCUMENT_NAME_COLLISION_SUFFIX = 2;
+const MAX_DOCUMENT_NAME_COLLISION_SUFFIX = 99;
+
 export function beginDocumentResource(
   context: DocumentBatchContext,
   kind: TrackResourceKind,
   ordinal: number,
 ): void {
   context.activeResourceId = context.resourceIdFor(kind, ordinal);
-  context.onResourceState(context.activeResourceId, "downloading", 5);
+
+  context.onResourceState(
+    context.activeResourceId,
+    "downloading",
+    INITIAL_RESOURCE_PROGRESS_PERCENTAGE,
+  );
 }
 
 export function settleDocumentResource(
@@ -28,7 +37,7 @@ export function settleDocumentResource(
   context.onResourceState(
     context.activeResourceId,
     status,
-    status === "failed" ? 5 : 100,
+    status === "failed" ? INITIAL_RESOURCE_PROGRESS_PERCENTAGE : 100,
   );
 
   context.activeResourceId = null;
@@ -52,7 +61,12 @@ export function peekUniqueDocumentFilename(
   const stem = dotIndex > 0 ? candidate.slice(0, dotIndex) : candidate;
   const extension = dotIndex > 0 ? candidate.slice(dotIndex) : "";
 
-  for (const suffix of Array.from({ length: 99 }, (_, offset) => offset + 2)) {
+  for (
+    const suffix of Array.from(
+      { length: MAX_DOCUMENT_NAME_COLLISION_SUFFIX },
+      (_, offset) => offset + FIRST_DOCUMENT_NAME_COLLISION_SUFFIX,
+    )
+  ) {
     const next = `${stem} (${suffix})${extension}`;
 
     if (!usedFilenames.has(next.toLowerCase())) {
@@ -78,7 +92,9 @@ export function fileAssetFallbackStem(
   kind: TopicFileAsset["kind"],
   index: number,
 ): string {
-  if (kind === "image") return `Image ${index + 1}`;
+  if (kind === "image") {
+    return `Image ${index + 1}`;
+  }
 
   if (kind === "pptx") {
     return index ? `Presentation ${index + 1}` : "Presentation";
@@ -100,7 +116,12 @@ export async function runOptionalDocumentStep(
   throwIfAborted(context.signal);
 
   try {
-    context.onResourceState(context.activeResourceId, "downloading", 5);
+    context.onResourceState(
+      context.activeResourceId,
+      "downloading",
+      INITIAL_RESOURCE_PROGRESS_PERCENTAGE,
+    );
+
     await task();
     throwIfAborted(context.signal);
     settleDocumentResource(context, "completed");

@@ -44,7 +44,9 @@ function diagramStructureErrors(markdown: string): string[] {
     }
   }
 
-  if (fence.marker) errors.push(`Unclosed code fence at line ${fence.start}`);
+  if (fence.marker) {
+    errors.push(`Unclosed code fence at line ${fence.start}`);
+  }
 
   return errors;
 }

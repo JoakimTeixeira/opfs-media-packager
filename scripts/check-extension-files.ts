@@ -57,7 +57,9 @@ const scripts = [
 ].filter((script): script is string => Boolean(script));
 
 for (const script of scripts) {
-  if (!existsSync(script)) missing.push(`manifest.json -> ${script}`);
+  if (!existsSync(script)) {
+    missing.push(`manifest.json -> ${script}`);
+  }
 }
 
 const bundles = [

@@ -124,7 +124,7 @@ test("emits /media_transcripts/<id>.vtt from media_transcript_id with or without
     },
   ]);
 
-  expect(result.unresolvedIndices.length).toBe(0);
+  expect(result.unresolvedIndices).toHaveLength(0);
 
   expect(fromVmRealm(result.discovered.get(0)?.subtitles)).toEqual([
     {

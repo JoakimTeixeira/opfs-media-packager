@@ -249,13 +249,17 @@ test("Tier 1.5 probes multiple linked posts sequentially, keeps parent Markdown 
     if (message.type === "get-page-heading") {
       const title = headingsByFrameId.get(options.frameId ?? -1);
 
-      if (title) return { title };
+      if (title) {
+        return { title };
+      }
     }
 
     if (message.type === "extract-topic-documents") {
       const documents = frameMaterialsById.get(options.frameId ?? -1);
 
-      if (documents) return { documents };
+      if (documents) {
+        return { documents };
+      }
     }
 
     return { ok: true };

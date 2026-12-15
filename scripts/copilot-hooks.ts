@@ -76,7 +76,9 @@ function stringFromKeys(
 function commandFromArgs(toolArgs: ExternalValue): string {
   const argumentRecord = externalRecord(toolArgs);
 
-  if (!argumentRecord) return "";
+  if (!argumentRecord) {
+    return "";
+  }
 
   return ["command", "script", "commandLine"]
     .map((key) => argumentRecord[key])
@@ -89,11 +91,15 @@ function isDestructiveCommand(command: string): boolean {
 }
 
 function pathValues(value: ExternalValue): string[] {
-  if (Array.isArray(value)) return value.flatMap(pathValues);
+  if (Array.isArray(value)) {
+    return value.flatMap(pathValues);
+  }
 
   const valueRecord = externalRecord(value);
 
-  if (!valueRecord) return [];
+  if (!valueRecord) {
+    return [];
+  }
 
   return Object.entries(valueRecord).flatMap(([key, child]) => [
     ...(filePathKeys.has(key) && typeof child === "string" ? [child] : []),
@@ -102,7 +108,9 @@ function pathValues(value: ExternalValue): string[] {
 }
 
 function workspaceFile(filePath: string, root: string): string | null {
-  if (!formatExtensions.has(path.extname(filePath).toLowerCase())) return null;
+  if (!formatExtensions.has(path.extname(filePath).toLowerCase())) {
+    return null;
+  }
 
   try {
     const realRoot = nodeFs.realpathSync(root);
@@ -158,7 +166,9 @@ function formatFiles(files: readonly string[], root: string): string[] {
     "prettier.cjs",
   );
 
-  if (!nodeFs.existsSync(prettierCli)) return [...files];
+  if (!nodeFs.existsSync(prettierCli)) {
+    return [...files];
+  }
 
   return files.filter((file) => {
     try {
@@ -180,7 +190,9 @@ function handleEvent(
 ): HookResponse {
   const eventRecord = externalRecord(event);
 
-  if (!eventRecord) return {};
+  if (!eventRecord) {
+    return {};
+  }
 
   const eventName = stringFromKeys(eventRecord, [
     "hook_event_name",
@@ -194,7 +206,9 @@ function handleEvent(
     const shellTool = /^(bash|powershell|Bash)$/i.test(toolName ?? "");
     const command = commandFromArgs(toolArgs);
 
-    if (!shellTool || !isDestructiveCommand(command)) return {};
+    if (!shellTool || !isDestructiveCommand(command)) {
+      return {};
+    }
 
     return {
       permissionDecision: "deny",
@@ -211,17 +225,23 @@ function handleEvent(
       toolName ?? "",
     );
 
-  if (!isEditEvent || !isWriteTool) return {};
+  if (!isEditEvent || !isWriteTool) {
+    return {};
+  }
 
   const currentDirectory = stringFromKeys(eventRecord, ["cwd"]);
   const root = path.resolve(currentDirectory ?? process.cwd());
   const changedFiles = changedFilesFromArgs(toolArgs, root);
 
-  if (changedFiles.length === 0) return {};
+  if (changedFiles.length === 0) {
+    return {};
+  }
 
   const failedFiles = format(changedFiles, root);
 
-  if (failedFiles.length === 0) return {};
+  if (failedFiles.length === 0) {
+    return {};
+  }
 
   const paths = failedFiles.map((file) => path.relative(root, file)).join(", ");
 

@@ -40,10 +40,15 @@ export function createRemuxEngine({
     ffmpeg.on("log", ({ message: logMessage }) => {
       const parsed = parseFfmpegProgressLine(logMessage, totalDurationSeconds);
 
-      if (!parsed) return;
+      if (!parsed) {
+        return;
+      }
 
       if (parsed.phase === "faststart") {
-        if (progressState.faststart) return;
+        if (progressState.faststart) {
+          return;
+        }
+
         progressState.faststart = true;
 
         setStatus(
@@ -64,9 +69,9 @@ export function createRemuxEngine({
 
       setStatus(
         `Creating a standard ${outputFormat.toUpperCase()}…`,
-        parsed.percent !== null
-          ? `FFmpeg is copying H.264/AAC streams without re-encoding… ${parsed.percent}%`
-          : "FFmpeg is copying H.264/AAC streams without re-encoding…",
+        parsed.percent === null
+          ? "FFmpeg is copying H.264/AAC streams without re-encoding…"
+          : `FFmpeg is copying H.264/AAC streams without re-encoding… ${parsed.percent}%`,
       );
     });
   };

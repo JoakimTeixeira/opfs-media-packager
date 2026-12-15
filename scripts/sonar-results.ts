@@ -152,7 +152,9 @@ async function fetchAllPages<Value>(
 
     const nextEntries = [...collectedEntries, ...page.entries];
 
-    if (nextEntries.length >= page.total) return nextEntries;
+    if (nextEntries.length >= page.total) {
+      return nextEntries;
+    }
 
     if (page.entries.length === 0) {
       throw new Error(`SonarQube returned an empty ${collectionName} page.`);
@@ -302,7 +304,9 @@ async function readProjectKey(): Promise<string> {
 async function readToken(): Promise<string> {
   const environmentToken = process.env.SONAR_TOKEN?.trim();
 
-  if (environmentToken) return environmentToken;
+  if (environmentToken) {
+    return environmentToken;
+  }
 
   try {
     return (await readFile(resolve(".sonarqube/token"), "utf8")).trim();

@@ -26,7 +26,7 @@ export function createPageMediaFetcher({
     const chunks = Array.from({ length: chunkCount }, (_, chunkIndex) => {
       const start = chunkIndex * chunkSize;
 
-      return String.fromCharCode(...bytes.subarray(start, start + chunkSize));
+      return String.fromCodePoint(...bytes.subarray(start, start + chunkSize));
     });
 
     return btoa(chunks.join(""));

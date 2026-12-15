@@ -34,7 +34,9 @@ export function createHiddenFrameNetworkCapture({
       details.parentFrameId,
     );
 
-    if (!frameProbe) return false;
+    if (!frameProbe) {
+      return false;
+    }
 
     const built = await buildProbedStream(
       details.url,
@@ -45,7 +47,9 @@ export function createHiddenFrameNetworkCapture({
       details.tabId,
     );
 
-    if (built) frameProbe.onStream(built);
+    if (built) {
+      frameProbe.onStream(built);
+    }
 
     return true;
   };

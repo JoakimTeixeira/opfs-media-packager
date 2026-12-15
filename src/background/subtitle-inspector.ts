@@ -52,7 +52,9 @@ export function createSubtitleInspector({
       return decodeSubtitleBytes(new Uint8Array(await response.arrayBuffer()));
     }
 
-    if (!validTabId(sourceTabId) || !isTrackPage(sourceUrl)) return "";
+    if (!validTabId(sourceTabId) || !isTrackPage(sourceUrl)) {
+      return "";
+    }
 
     const pageResponse = await fetchFromTrackPage(
       sourceTabId,
@@ -116,7 +118,10 @@ export function createSubtitleInspector({
   ): Promise<InspectedSubtitle | null> {
     const safeUrl = safeMediaUrl(url);
 
-    if (!safeUrl || isStoryboardSubtitleUrl(safeUrl)) return null;
+    if (!safeUrl || isStoryboardSubtitleUrl(safeUrl)) {
+      return null;
+    }
+
     const fromUrl = languageInUrl(safeUrl);
     const fallbackLanguage = languageInText(fallbackText);
     const content = await fetchSubtitleText(safeUrl, sourceUrl, sourceTabId);
@@ -138,7 +143,9 @@ export function createSubtitleInspector({
       );
     }
 
-    if (!hasSubtitleCues(content)) return null;
+    if (!hasSubtitleCues(content)) {
+      return null;
+    }
 
     const language =
       fromUrl || languageInText(content) || fallbackLanguage || "Subtitle";

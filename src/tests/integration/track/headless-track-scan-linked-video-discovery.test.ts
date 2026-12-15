@@ -105,7 +105,9 @@ test("Tier 1.5 discovers linked video via find-linked-video-in-page when Tier 1 
       const isLinked = targetUrl === discoveredLinkedUrl;
       const frameId = isLinked ? 88 : 87;
 
-      if (isLinked) state.openedSibling = true;
+      if (isLinked) {
+        state.openedSibling = true;
+      }
 
       queueMicrotask(async () => {
         if (!isLinked) {

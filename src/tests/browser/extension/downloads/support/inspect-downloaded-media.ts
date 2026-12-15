@@ -57,7 +57,9 @@ export async function inspectDownloadedMedia(
           "-",
         ]);
 
-        if (!inspectSubtitle) return { video, audio };
+        if (!inspectSubtitle) {
+          return { video, audio };
+        }
 
         const subtitle = await ffmpeg.exec([
           "-i",

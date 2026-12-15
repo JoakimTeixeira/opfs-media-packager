@@ -31,6 +31,7 @@ import {
   DEFAULT_SEGMENT_CONCURRENCY,
   clampConcurrency,
 } from "./lib/downloads/segments.ts";
+import { externalString } from "./lib/security/external-values.ts";
 
 const scanId = new URLSearchParams(location.search).get("scan");
 const title = requireElement<HTMLElement>("#title");
@@ -130,7 +131,10 @@ function render(scan: TrackScan): void {
 
   const signature = trackRenderSignature(mode, sorted);
 
-  if (signature === pageState.lastRenderedSignature) return;
+  if (signature === pageState.lastRenderedSignature) {
+    return;
+  }
+
   pageState.lastRenderedSignature = signature;
 
   topicList.replaceChildren(
@@ -183,30 +187,44 @@ async function refresh(): Promise<void> {
 }
 
 function savePreferences(): void {
-  chrome.storage.local.set({
-    trackDownloadMode: trackDownloadMode.value,
-    preferredOutput: format.value,
-    trackQualityPreference: trackQuality.value,
-    subtitleDownloadPreference: subtitleDownload.value,
-    segmentConcurrency: Number(segmentConcurrency.value),
-  });
+  chrome.storage.local
+    .set({
+      trackDownloadMode: trackDownloadMode.value,
+      preferredOutput: format.value,
+      trackQualityPreference: trackQuality.value,
+      subtitleDownloadPreference: subtitleDownload.value,
+      segmentConcurrency: Number(segmentConcurrency.value),
+    })
+    .catch(setTrackFailure);
 }
 
-[
+for (const control of [
   trackDownloadMode,
   format,
   trackQuality,
   subtitleDownload,
   segmentConcurrency,
-].forEach((control) => control.addEventListener("change", savePreferences));
+]) {
+  control.addEventListener("change", savePreferences);
+}
 
 trackDownloadMode.addEventListener("change", () => {
   applyDownloadModeUi();
-  if (pageState.latestScan) render(pageState.latestScan);
+
+  if (pageState.latestScan) {
+    render(pageState.latestScan);
+  }
 });
 
-chrome.storage.local
-  .get({
+try {
+  const {
+    trackDownloadMode: savedTrackDownloadMode,
+    preferredOutput,
+    trackQualityPreference,
+    batchQualityMode: legacyBatchQualityMode,
+    subtitleDownloadPreference,
+    segmentConcurrency: savedConcurrency,
+  } = await chrome.storage.local.get({
     trackDownloadMode: DEFAULT_TRACK_DOWNLOAD_MODE,
     preferredOutput: DEFAULT_DOWNLOAD_PREFERENCES.outputFormat,
     trackQualityPreference: DEFAULT_DOWNLOAD_PREFERENCES.trackQualityPreference,
@@ -214,44 +232,40 @@ chrome.storage.local
     subtitleDownloadPreference:
       DEFAULT_DOWNLOAD_PREFERENCES.subtitleDownloadPreference,
     segmentConcurrency: DEFAULT_DOWNLOAD_PREFERENCES.segmentConcurrency,
-  })
-  .then(
-    ({
-      trackDownloadMode: savedTrackDownloadMode,
-      preferredOutput,
-      trackQualityPreference,
-      batchQualityMode: legacyBatchQualityMode,
-      subtitleDownloadPreference,
-      segmentConcurrency: savedConcurrency,
-    }) => {
-      // batchQualityMode is the saved key used by older releases.
-      trackDownloadMode.value = trackDownloadModeOrDefault(
-        savedTrackDownloadMode,
-      );
+  });
 
-      format.value = outputFormatOrDefault(preferredOutput);
+  // batchQualityMode is the saved key used by older releases.
+  trackDownloadMode.value = trackDownloadModeOrDefault(savedTrackDownloadMode);
 
-      trackQuality.value = trackQualityPreferenceOrDefault(
-        String(trackQualityPreference || legacyBatchQualityMode || ""),
-      );
+  format.value = outputFormatOrDefault(preferredOutput);
 
-      subtitleDownload.value = subtitleDownloadPreferenceOrDefault(
-        String(subtitleDownloadPreference || ""),
-      );
-
-      segmentConcurrency.value = String(
-        clampConcurrency(
-          Number(savedConcurrency) || DEFAULT_SEGMENT_CONCURRENCY,
-        ),
-      );
-
-      applyDownloadModeUi();
-      if (pageState.latestScan) render(pageState.latestScan);
-    },
+  trackQuality.value = trackQualityPreferenceOrDefault(
+    externalString(trackQualityPreference) ||
+      externalString(legacyBatchQualityMode),
   );
 
+  subtitleDownload.value = subtitleDownloadPreferenceOrDefault(
+    externalString(subtitleDownloadPreference),
+  );
+
+  segmentConcurrency.value = String(
+    clampConcurrency(Number(savedConcurrency) || DEFAULT_SEGMENT_CONCURRENCY),
+  );
+
+  applyDownloadModeUi();
+
+  if (pageState.latestScan) {
+    render(pageState.latestScan);
+  }
+} catch {
+  setTrackFailure();
+}
+
 selectAllButton?.addEventListener("click", () => {
-  if (!pageState.latestScan) return;
+  if (!pageState.latestScan) {
+    return;
+  }
+
   deselectedTopicIndices.clear();
 
   for (const checkbox of topicList.querySelectorAll<HTMLInputElement>(
@@ -265,7 +279,9 @@ selectAllButton?.addEventListener("click", () => {
 });
 
 deselectAllButton?.addEventListener("click", () => {
-  if (!pageState.latestScan) return;
+  if (!pageState.latestScan) {
+    return;
+  }
 
   for (const topic of selectableTopicsForScan(
     pageState.latestScan,
@@ -285,7 +301,10 @@ deselectAllButton?.addEventListener("click", () => {
 });
 
 downloadAll.addEventListener("click", async () => {
-  if (!pageState.latestScan) return;
+  if (!pageState.latestScan) {
+    return;
+  }
+
   const mode = activeDownloadMode();
 
   const selectedTopicIndices = selectedIndicesForScan(
@@ -294,7 +313,10 @@ downloadAll.addEventListener("click", async () => {
     deselectedTopicIndices,
   );
 
-  if (!selectedTopicIndices.length) return;
+  if (!selectedTopicIndices.length) {
+    return;
+  }
+
   downloadAll.disabled = true;
 
   const result = (await chrome.runtime
@@ -320,7 +342,7 @@ downloadAll.addEventListener("click", async () => {
   }
 });
 
-window.addEventListener("error", setTrackFailure);
-window.addEventListener("unhandledrejection", setTrackFailure);
+globalThis.addEventListener("error", setTrackFailure);
+globalThis.addEventListener("unhandledrejection", setTrackFailure);
 
 refresh().catch(setTrackFailure);

@@ -116,15 +116,21 @@ export function createHeadlessTopicProbe(
 
     const cached = findCachedTopicStream(topicId, itemPostRoute);
 
-    if (cached) return cachedProbeResult(cached);
+    if (cached) {
+      return cachedProbeResult(cached);
+    }
 
-    if (isRateLimited()) return RATE_LIMITED_PROBE_RESULT;
+    if (isRateLimited()) {
+      return RATE_LIMITED_PROBE_RESULT;
+    }
 
     const isApiTrack = /\/courses\//i.test(location.pathname);
 
     const viaApiRoute = await probeViaApiRouteIfEligible(isApiTrack, topicId);
 
-    if (viaApiRoute) return viaApiRoute;
+    if (viaApiRoute) {
+      return viaApiRoute;
+    }
 
     const fallbackPageUrl =
       resolveCandidatePageUrl(item, route, topicId, sectionId) ||
@@ -140,7 +146,9 @@ export function createHeadlessTopicProbe(
         item.title,
       );
 
-      if (viaSpacePost) return viaSpacePost;
+      if (viaSpacePost) {
+        return viaSpacePost;
+      }
     }
 
     const viaGeneric = await probeViaGenericTopicApi(
@@ -150,7 +158,9 @@ export function createHeadlessTopicProbe(
       item.title,
     );
 
-    if (viaGeneric) return viaGeneric;
+    if (viaGeneric) {
+      return viaGeneric;
+    }
 
     // Client-rendered SPAs with an active topic API template never embed HLS
     // URLs in shell HTML; skipping HTML fetches avoids doubling origin requests
@@ -173,7 +183,9 @@ export function createHeadlessTopicProbe(
 
     const viaHtml = await probeViaTopicPageHtml(candidatePageUrl);
 
-    if (viaHtml) return viaHtml;
+    if (viaHtml) {
+      return viaHtml;
+    }
 
     return Object.freeze({
       checked: false,

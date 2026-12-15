@@ -6,7 +6,9 @@ import type { ProbedStream } from "./types.ts";
 
 export function createPageTrackMessages() {
   function emitPageTopicDocuments(documents: TopicCompanionDocuments): void {
-    if (!countTopicCompanionDocuments(documents)) return;
+    if (!countTopicCompanionDocuments(documents)) {
+      return;
+    }
 
     window.postMessage(
       {
@@ -22,7 +24,9 @@ export function createPageTrackMessages() {
   function emitCurrentTrackStream(
     stream: Pick<ProbedStream, "url" | "mediaUrl" | "embedUrl">,
   ): void {
-    if (!stream.url && !stream.mediaUrl && !stream.embedUrl) return;
+    if (!stream.url && !stream.mediaUrl && !stream.embedUrl) {
+      return;
+    }
 
     window.postMessage(
       {

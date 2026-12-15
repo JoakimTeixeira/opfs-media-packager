@@ -46,13 +46,17 @@ export function inferImageExtension(
   const mimeType = contentType.split(";")[0].trim().toLowerCase();
   const extensionByMimeType = IMAGE_CONTENT_TYPES[mimeType];
 
-  if (extensionByMimeType) return extensionByMimeType;
+  if (extensionByMimeType) {
+    return extensionByMimeType;
+  }
 
   const extensionMatch = /\.(png|jpe?g|webp|gif|svg)$/i.exec(
     filenameValue.trim(),
   );
 
-  if (!extensionMatch) return "png";
+  if (!extensionMatch) {
+    return "png";
+  }
 
   const extension = extensionMatch[1].toLowerCase();
 
@@ -65,7 +69,9 @@ export function inferGenericFileExtension(
 ): string {
   const extensionMatch = /\.([a-z0-9]{2,6})$/i.exec(filenameValue.trim());
 
-  if (extensionMatch) return extensionMatch[1].toLowerCase();
+  if (extensionMatch) {
+    return extensionMatch[1].toLowerCase();
+  }
 
   const mimeType = contentType.split(";")[0].trim().toLowerCase();
 
@@ -108,7 +114,9 @@ export function isValidDocumentPayload(
   bytes: Uint8Array,
   contentType: string,
 ): boolean {
-  if (!bytes.byteLength) return false;
+  if (!bytes.byteLength) {
+    return false;
+  }
 
   const prefix = new TextDecoder("latin1")
     .decode(bytes.subarray(0, 32))
@@ -118,8 +126,13 @@ export function isValidDocumentPayload(
   const looksHtml =
     prefix.startsWith("<html") || prefix.startsWith("<!doctype");
 
-  if (looksHtml) return false;
-  if (kind !== "pdf") return true;
+  if (looksHtml) {
+    return false;
+  }
+
+  if (kind !== "pdf") {
+    return true;
+  }
 
   return prefix.startsWith("%pdf-") || contentType.includes("pdf");
 }

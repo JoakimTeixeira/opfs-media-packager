@@ -17,6 +17,7 @@ import { htmlChildrenToBlockTiptap } from "./html-to-tiptap.ts";
 import { parseHtmlToElements } from "./html-tree.ts";
 import { stripRelatedContentSections } from "./topic-markdown-artifacts.ts";
 import { stripOtherTrackLinks } from "./markdown-other-track-links.ts";
+import { cleanInlineBlockText } from "./markdown-block-text.ts";
 
 export {
   annotateMarkdownWithDownloadedArtifacts,
@@ -26,42 +27,17 @@ import {
   externalRecord,
   type ExternalValue,
 } from "../security/external-values.ts";
+import {
+  BLOCK_TIPTAP_TYPES,
+  type TiptapEntityRef,
+  type TiptapNode,
+} from "./topic-markdown-types.ts";
 
-export interface TiptapMark {
-  readonly type?: ExternalValue;
-  readonly attrs?: ExternalValue;
-}
-
-export interface TiptapNode {
-  readonly type?: ExternalValue;
-  readonly attrs?: ExternalValue;
-  readonly text?: ExternalValue;
-  readonly marks?: readonly TiptapMark[];
-  readonly content?: readonly TiptapNode[];
-}
-
-export interface TiptapEntityRef {
-  readonly title: string;
-  readonly url: string;
-}
-
-const BLOCK_TIPTAP_TYPES = new Set([
-  "heading",
-  "paragraph",
-  "bulletList",
-  "orderedList",
-  "listItem",
-  "blockquote",
-  "codeBlock",
-  "horizontalRule",
-]);
-
-function cleanInlineBlockText(raw: string): string {
-  return raw
-    .replace(/[ \t]+ {2}\n/g, "  \n")
-    .replace(/ {2}\n[ \t]+/g, "  \n")
-    .trim();
-}
+export type {
+  TiptapEntityRef,
+  TiptapMark,
+  TiptapNode,
+} from "./topic-markdown-types.ts";
 
 function renderHeading(node: TiptapNode, context: RenderContext): string {
   const attrs = externalRecord(node.attrs);
@@ -99,7 +75,9 @@ function formatFirstListItemBlock(
   baseIndent: string,
   childIndent: string,
 ): string {
-  if (first.isList) return `${baseIndent}${marker.trimEnd()}\n${first.text}`;
+  if (first.isList) {
+    return `${baseIndent}${marker.trimEnd()}\n${first.text}`;
+  }
 
   const lines = first.text.split("\n");
   const head = `${baseIndent}${marker}${lines[0]}`;
@@ -135,7 +113,9 @@ function formatListItemBlocks(
   marker: string,
   context: RenderContext,
 ): string {
-  if (renderedBlocks.length === 0) return "";
+  if (renderedBlocks.length === 0) {
+    return "";
+  }
 
   const baseIndent = "  ".repeat(context.depth);
   const childIndent = "  ".repeat(context.depth + 1);
@@ -199,7 +179,9 @@ function renderOrderedList(node: TiptapNode, context: RenderContext): string {
 function renderBlockquote(node: TiptapNode, context: RenderContext): string {
   const inner = renderBlocks(node.content, { ...context, depth: 0 });
 
-  if (inner.length === 0) return "";
+  if (inner.length === 0) {
+    return "";
+  }
 
   return inner
     .join("\n\n")
@@ -209,11 +191,15 @@ function renderBlockquote(node: TiptapNode, context: RenderContext): string {
 }
 
 function collectCodeText(nodes: readonly TiptapNode[] | undefined): string {
-  if (!nodes) return "";
+  if (!nodes) {
+    return "";
+  }
 
   return nodes
     .map((child) => {
-      if (child.type === "hardBreak") return "\n";
+      if (child.type === "hardBreak") {
+        return "\n";
+      }
 
       if (typeof child.text === "string") {
         return sanitizeMarkdownText(child.text, { preserveTabs: true });
@@ -230,7 +216,9 @@ function renderCodeBlock(node: TiptapNode): string {
   const lang = rawLang.replace(/[`\r\n]/g, "");
   const code = collectCodeText(node.content).replace(/\r?\n$/, "");
 
-  if (!code.trim()) return "";
+  if (!code.trim()) {
+    return "";
+  }
 
   const fence = "`".repeat(Math.max(3, longestBacktickRun(code) + 1));
 
@@ -248,7 +236,9 @@ function renderContainerFallback(
       typeof child.type === "string" && BLOCK_TIPTAP_TYPES.has(child.type),
   );
 
-  if (hasBlockChild) return renderBlocks(children, state).join("\n\n");
+  if (hasBlockChild) {
+    return renderBlocks(children, state).join("\n\n");
+  }
 
   return cleanInlineBlockText(renderInlineNodes([node], state));
 }
@@ -271,7 +261,9 @@ function renderBlockNode(node: TiptapNode, state: RenderContext): string {
 
   const handler = renderers[type];
 
-  if (handler) return handler(node, state);
+  if (handler) {
+    return handler(node, state);
+  }
 
   if (SKIP_TIPTAP_MEDIA_TYPES.has(type)) {
     return extractMediaCaptionLink(node, state);
@@ -284,7 +276,9 @@ function renderBlocks(
   nodes: readonly TiptapNode[] | undefined,
   state: RenderContext,
 ): string[] {
-  if (!nodes) return [];
+  if (!nodes) {
+    return [];
+  }
 
   return nodes.map((node) => renderBlockNode(node, state)).filter(Boolean);
 }
@@ -292,7 +286,9 @@ function renderBlocks(
 function extractTopLevelNodes(doc: ExternalValue): readonly TiptapNode[] {
   const record = externalRecord(doc);
 
-  if (!record) return [];
+  if (!record) {
+    return [];
+  }
 
   if (
     record.type === "doc" ||
@@ -310,7 +306,9 @@ function isConvertedBulletParagraph(
   node: TiptapNode,
   state: RenderContext,
 ): boolean {
-  if (node.type !== "paragraph") return false;
+  if (node.type !== "paragraph") {
+    return false;
+  }
 
   const cleaned = cleanInlineBlockText(renderInlineNodes(node.content, state));
 
@@ -326,7 +324,9 @@ function renderBlocksWithTightBullets(
   for (const node of nodes) {
     const text = renderBlockNode(node, state);
 
-    if (!text) continue;
+    if (!text) {
+      continue;
+    }
 
     items.push({
       text,
@@ -338,7 +338,7 @@ function renderBlocksWithTightBullets(
     const prev = index > 0 ? items[index - 1] : null;
 
     if (prev?.tight && item.tight && acc.length > 0) {
-      acc[acc.length - 1] = `${acc[acc.length - 1]}\n${item.text}`;
+      acc[acc.length - 1] = `${acc.at(-1) ?? ""}\n${item.text}`;
 
       return acc;
     }
@@ -365,7 +365,9 @@ function renderTiptapWithContext(
 
   const finalBlocks = withOptionalTitle(blocks, options?.title);
 
-  if (finalBlocks.length === 0) return "";
+  if (finalBlocks.length === 0) {
+    return "";
+  }
 
   return stripRelatedContentSections(
     stripOtherTrackLinks(`${finalBlocks.join("\n\n")}\n`, options?.pageUrl),

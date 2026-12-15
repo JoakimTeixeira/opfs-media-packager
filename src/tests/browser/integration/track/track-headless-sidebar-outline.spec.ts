@@ -53,7 +53,9 @@ test("should extract all 21 sidebar-button lessons with true section folders and
 
       const root = document.getElementById("root");
 
-      if (!root) return;
+      if (!root) {
+        return;
+      }
 
       root.innerHTML = `
         <header><h1>Engenharia Moderna</h1><button>Concluído</button></header>
@@ -93,7 +95,11 @@ test("should extract all 21 sidebar-button lessons with true section folders and
     const outline = outlineMsg?.outline;
 
     expect(outline).toBeTruthy();
-    if (!outline) throw new Error("Expected course-outline message");
+
+    if (!outline) {
+      throw new Error("Expected course-outline message");
+    }
+
     expect(outline.title).toBe("Engenharia Moderna");
 
     expect(outline.topics[0].folderPath[0]).toBe("(Track) Engenharia Moderna");

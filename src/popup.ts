@@ -6,8 +6,10 @@ import {
   DEFAULT_TRACK_DOWNLOAD_MODE,
   segmentConcurrencyOrDefault,
   trackDownloadModeOrDefault,
+  outputFormatOrDefault,
 } from "./lib/downloads/download-preferences.ts";
 import { DEFAULT_SEGMENT_CONCURRENCY } from "./lib/downloads/segments.ts";
+import { externalString } from "./lib/security/external-values.ts";
 
 const list = requireElement<HTMLElement>("#list");
 const site = requireElement<HTMLElement>("#site");
@@ -37,7 +39,9 @@ site.textContent = initialPageUrl
   : "Current tab";
 
 async function refreshPopup(): Promise<void> {
-  if (!tabId) return;
+  if (!tabId) {
+    return;
+  }
 
   const sequence = ++popupRefresh.sequence;
 
@@ -56,28 +60,30 @@ async function refreshPopup(): Promise<void> {
     }),
   ]);
 
-  if (!state || sequence !== popupRefresh.sequence) return;
+  if (!state || sequence !== popupRefresh.sequence) {
+    return;
+  }
 
-  const legacyQualityPreference = String(settings.qualityPreference || "");
+  const legacyQualityPreference = externalString(settings.qualityPreference);
 
   // Earlier releases used the two names below. Save their value under the
   // current key after the popup reads it.
   const preferredQualityLabel =
-    String(settings.preferredQualityLabel || "") ||
-    String(settings.renditionPreference || "") ||
+    externalString(settings.preferredQualityLabel) ||
+    externalString(settings.renditionPreference) ||
     legacyQualityPreference;
 
-  if (!settings.preferredQualityLabel && preferredQualityLabel) {
-    chrome.storage.local.set({ preferredQualityLabel });
+  if (!externalString(settings.preferredQualityLabel) && preferredQualityLabel) {
+    chrome.storage.local
+      .set({ preferredQualityLabel })
+      .catch(() => announce("Could not save your quality preference."));
   }
 
   renderPopup(
     {
       ...state,
       pageUrl: state.pageUrl || initialPageUrl,
-      preferredOutput: String(
-        settings.preferredOutput || DEFAULT_OUTPUT_FORMAT,
-      ),
+      preferredOutput: outputFormatOrDefault(settings.preferredOutput),
       preferredDownloadMode:
         userSelection.downloadMode ??
         trackDownloadModeOrDefault(settings.trackDownloadMode),
@@ -90,11 +96,11 @@ async function refreshPopup(): Promise<void> {
   );
 }
 
-window.addEventListener("error", () =>
+globalThis.addEventListener("error", () =>
   announce("Something interrupted the popup. Reopen it and try again."),
 );
 
-window.addEventListener("unhandledrejection", () =>
+globalThis.addEventListener("unhandledrejection", () =>
   announce("Something interrupted the popup. Reopen it and try again."),
 );
 
@@ -132,7 +138,10 @@ if (tabId && chrome.storage.onChanged?.addListener) {
 }
 
 clear.addEventListener("click", async () => {
-  if (!tabId) return;
+  if (!tabId) {
+    return;
+  }
+
   await chrome.runtime.sendMessage({ type: "clear-detections", tabId });
   await refreshPopup();
 });

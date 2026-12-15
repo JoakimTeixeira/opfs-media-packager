@@ -1,4 +1,6 @@
 import { safeMediaUrl } from "../lib/security/security.ts";
+import { trimTrailingCharacters } from "../lib/shared/text-normalization.ts";
+import { LINKED_TOPIC_STEP_PAUSE_MILLISECONDS } from "./track-scan-timing.ts";
 import type { ExternalValue } from "../lib/security/external-values.ts";
 import type {
   HiddenFrameHandle,
@@ -9,6 +11,8 @@ import type {
   OpenHiddenIframeOptions,
   TrackScan,
 } from "./types.ts";
+
+const MAX_LINKED_PAGE_CANDIDATES = 5;
 
 interface HiddenFrameLinkedProbeDependencies {
   readonly originOfUrl: (rawUrl: string) => string;
@@ -38,11 +42,13 @@ export function createHiddenFrameLinkedProbe({
   function normalizedRoutePathKey(rawUrl: string): string {
     const safeUrl = safeMediaUrl(rawUrl);
 
-    if (!safeUrl) return "";
+    if (!safeUrl) {
+      return "";
+    }
 
     try {
       const parsed = new URL(safeUrl);
-      const cleanPath = parsed.pathname.replace(/\/+$/, "") || "/";
+      const cleanPath = trimTrailingCharacters(parsed.pathname, "/") || "/";
 
       return `${parsed.origin}${cleanPath}${parsed.search}`;
     } catch {
@@ -62,14 +68,26 @@ export function createHiddenFrameLinkedProbe({
     for (const rawUrl of rawUrls) {
       const safeUrl = safeMediaUrl(rawUrl);
 
-      if (!safeUrl) continue;
-      if (requiredOrigin && originOfUrl(safeUrl) !== requiredOrigin) continue;
+      if (!safeUrl) {
+        continue;
+      }
+
+      if (requiredOrigin && originOfUrl(safeUrl) !== requiredOrigin) {
+        continue;
+      }
+
       const key = normalizedRoutePathKey(safeUrl);
 
-      if (!key || (parentKey && key === parentKey) || seen.has(key)) continue;
+      if (!key || (parentKey && key === parentKey) || seen.has(key)) {
+        continue;
+      }
+
       seen.add(key);
       resolved.push(safeUrl);
-      if (resolved.length >= 5) break;
+
+      if (resolved.length >= MAX_LINKED_PAGE_CANDIDATES) {
+        break;
+      }
     }
 
     return resolved;
@@ -149,7 +167,9 @@ export function createHiddenFrameLinkedProbe({
     const cursor = { lastStreamKey: options.previousStreamKey };
 
     for (const [position, url] of sameOriginUrls.entries()) {
-      if (position > 0) await pauseMs(550);
+      if (position > 0) {
+        await pauseMs(LINKED_TOPIC_STEP_PAUSE_MILLISECONDS);
+      }
 
       const isLast = position === sameOriginUrls.length - 1;
 

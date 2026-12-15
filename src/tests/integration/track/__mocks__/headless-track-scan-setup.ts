@@ -59,7 +59,10 @@ export async function waitForScanReady(
       extSender,
     );
 
-    if (response?.scan?.status === "ready") return response.scan;
+    if (response?.scan?.status === "ready") {
+      return response.scan;
+    }
+
     await new Promise<void>((resolve) => setTimeout(resolve, 25));
   }
 
@@ -68,7 +71,9 @@ export async function waitForScanReady(
     extSender,
   );
 
-  if (latest?.scan?.status === "ready") return latest.scan;
+  if (latest?.scan?.status === "ready") {
+    return latest.scan;
+  }
 
   throw new Error(
     `Track scan did not become ready within ${timeoutMs} ms (last status: ${latest?.scan?.status ?? "missing"})`,

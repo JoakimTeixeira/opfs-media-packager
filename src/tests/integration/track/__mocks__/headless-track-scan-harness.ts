@@ -86,7 +86,9 @@ export function createHarness() {
             const entries: Record<string, ExternalValue> = {};
 
             for (const key of keys) {
-              if (sessionStore.has(key)) entries[key] = sessionStore.get(key);
+              if (sessionStore.has(key)) {
+                entries[key] = sessionStore.get(key);
+              }
             }
 
             return entries;
@@ -102,7 +104,9 @@ export function createHarness() {
         async remove(keys: string | readonly string[]): Promise<void> {
           const list = Array.isArray(keys) ? keys : [keys];
 
-          for (const key of list) sessionStore.delete(key);
+          for (const key of list) {
+            sessionStore.delete(key);
+          }
         },
       },
     },
@@ -110,7 +114,9 @@ export function createHarness() {
       async get(tabId: number): Promise<MockTab> {
         const tab = tabs.get(tabId);
 
-        if (!tab) throw new Error("Tab not found");
+        if (!tab) {
+          throw new Error("Tab not found");
+        }
 
         return { ...tab };
       },
@@ -144,7 +150,10 @@ export function createHarness() {
       },
       async remove(tabId: number): Promise<void> {
         tabs.delete(tabId);
-        for (const listener of tabRemovedListeners) await listener(tabId);
+
+        for (const listener of tabRemovedListeners) {
+          await listener(tabId);
+        }
       },
       async sendMessage(
         tabId: number,
@@ -233,8 +242,13 @@ export function createHarness() {
         readonly removeRuleIds?: readonly number[];
         readonly addRules?: readonly Record<string, ExternalValue>[];
       }): Promise<void> {
-        for (const id of removeRuleIds) calls.dnrRemoved.push(id);
-        for (const rule of addRules) calls.dnrAdded.push(rule);
+        for (const id of removeRuleIds) {
+          calls.dnrRemoved.push(id);
+        }
+
+        for (const rule of addRules) {
+          calls.dnrAdded.push(rule);
+        }
       },
     },
     webRequest: {
@@ -275,7 +289,9 @@ export function createHarness() {
       for (const listener of messageListeners) {
         const keepOpen = listener(message, sender, sendResponse);
 
-        if (state.responded || keepOpen) return;
+        if (state.responded || keepOpen) {
+          return;
+        }
       }
 
       resolve(undefined);
@@ -283,7 +299,9 @@ export function createHarness() {
   }
 
   function emitWebRequest(details: WebRequestDetails): void {
-    for (const listener of webRequestListeners) listener(details);
+    for (const listener of webRequestListeners) {
+      listener(details);
+    }
   }
 
   async function emitTabUpdated(

@@ -1,5 +1,5 @@
 import type { ExternalValue } from "../security/external-values.ts";
-import { safeMediaUrl } from "../security/security.ts";
+import { safeHttpsUrl } from "../security/security.ts";
 
 const VIMEO_PLAYER_HOST = /^player\.vimeo\.com$/i;
 const VIMEO_PUBLIC_HOST = /^(?:www\.)?vimeo\.com$/i;
@@ -7,41 +7,45 @@ const IFRAMELY_HOST = /^(?:www\.)?iframely\.net$/i;
 const VIMEO_VIDEO_ID = /^\/(?:video\/)?(\d+)(?:\/([a-f0-9]+))?/i;
 const VIMEO_SHARE_PATH = /^\/share\/([a-f0-9-]{8,64})\/?$/i;
 
-function parseSafeHttpsUrl(value: ExternalValue): URL | null {
-  const safe = safeMediaUrl(value);
-
-  if (!safe) return null;
-  const parsed = new URL(safe);
-
-  return parsed.protocol === "https:" ? parsed : null;
-}
-
 function normalizeVimeoVideoUrl(parsed: URL): string | null {
   const videoMatch = VIMEO_VIDEO_ID.exec(parsed.pathname);
 
-  if (!videoMatch) return null;
+  if (!videoMatch) {
+    return null;
+  }
 
   const target = new URL(`https://player.vimeo.com/video/${videoMatch[1]}`);
   const hashParam = parsed.searchParams.get("h") || videoMatch[2] || "";
   const appId = parsed.searchParams.get("app_id") || "";
 
-  if (hashParam) target.searchParams.set("h", hashParam);
-  if (appId) target.searchParams.set("app_id", appId);
+  if (hashParam) {
+    target.searchParams.set("h", hashParam);
+  }
+
+  if (appId) {
+    target.searchParams.set("app_id", appId);
+  }
 
   return target.href;
 }
 
 function normalizeVimeoShareUrl(parsed: URL): string | null {
-  if (!VIMEO_PUBLIC_HOST.test(parsed.hostname)) return null;
+  if (!VIMEO_PUBLIC_HOST.test(parsed.hostname)) {
+    return null;
+  }
 
   const shareMatch = VIMEO_SHARE_PATH.exec(parsed.pathname);
 
-  if (!shareMatch) return null;
+  if (!shareMatch) {
+    return null;
+  }
 
   const target = new URL(`https://vimeo.com/share/${shareMatch[1]}`);
   const hashParam = parsed.searchParams.get("h") || "";
 
-  if (hashParam) target.searchParams.set("h", hashParam);
+  if (hashParam) {
+    target.searchParams.set("h", hashParam);
+  }
 
   return target.href;
 }
@@ -67,25 +71,34 @@ function unwrapIframelyTarget(parsed: URL): string | null {
 
   const innerUrl = parsed.searchParams.get("url");
 
-  if (!innerUrl) return null;
-  const innerParsed = parseSafeHttpsUrl(innerUrl);
+  if (!innerUrl) {
+    return null;
+  }
+
+  const innerParsed = safeHttpsUrl(innerUrl);
 
   return innerParsed ? normalizeVimeoTargetUrl(innerParsed) : null;
 }
 
 /** Normalizes a supported embedded iframe video player or wrapper URL into canonical HTTPS. */
 export function normalizeEmbedPlayerUrl(value: ExternalValue): string | null {
-  const parsed = parseSafeHttpsUrl(value);
+  const parsed = safeHttpsUrl(value);
 
-  if (!parsed) return null;
+  if (!parsed) {
+    return null;
+  }
 
   const vimeoTarget = normalizeVimeoTargetUrl(parsed);
 
-  if (vimeoTarget) return vimeoTarget;
+  if (vimeoTarget) {
+    return vimeoTarget;
+  }
 
   const wrappedTarget = unwrapIframelyTarget(parsed);
 
-  if (!wrappedTarget) return null;
+  if (!wrappedTarget) {
+    return null;
+  }
 
   if (VIMEO_PLAYER_HOST.test(new URL(wrappedTarget).hostname)) {
     return wrappedTarget;
@@ -93,7 +106,9 @@ export function normalizeEmbedPlayerUrl(value: ExternalValue): string | null {
 
   const apiKey = parsed.searchParams.get("key")?.trim() || "";
 
-  if (!apiKey) return wrappedTarget;
+  if (!apiKey) {
+    return wrappedTarget;
+  }
 
   const canonical = new URL("https://iframely.net/api/iframe");
 
@@ -110,7 +125,10 @@ export function isEmbeddedVideoPlayerUrl(value: ExternalValue): boolean {
 export function isDirectEmbedPlayerUrl(value: ExternalValue): boolean {
   const normalized = normalizeEmbedPlayerUrl(value);
 
-  if (!normalized) return false;
+  if (!normalized) {
+    return false;
+  }
+
   const parsed = new URL(normalized);
 
   return (
@@ -123,7 +141,7 @@ export function isDirectEmbedPlayerUrl(value: ExternalValue): boolean {
 export function unwrapEmbedWrapperFallbackUrl(
   value: ExternalValue,
 ): string | null {
-  const parsed = parseSafeHttpsUrl(value);
+  const parsed = safeHttpsUrl(value);
 
   return parsed ? unwrapIframelyTarget(parsed) : null;
 }
@@ -150,7 +168,7 @@ export function extractNestedEmbedPlayerUrl(
   const decoded = htmlText
     .replaceAll("&amp;", "&")
     .replace(/&#(?:x2f|47);/gi, "/")
-    .replaceAll("\\/", "/");
+    .replaceAll(String.raw`\/`, "/");
 
   for (const pattern of NESTED_PLAYER_PATTERNS) {
     for (const match of decoded.matchAll(pattern)) {

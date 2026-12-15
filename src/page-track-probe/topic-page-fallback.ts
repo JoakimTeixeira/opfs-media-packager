@@ -68,7 +68,9 @@ export function createTopicPageFallback({
     linked: LinkedVideoResolution,
     fallback: T,
   ): HeadlessProbeResult | T {
-    if (linked.rateLimited) return RATE_LIMITED_PROBE_RESULT;
+    if (linked.rateLimited) {
+      return RATE_LIMITED_PROBE_RESULT;
+    }
 
     if (linked.stream) {
       return Object.freeze({
@@ -92,15 +94,22 @@ export function createTopicPageFallback({
   async function probeViaTopicPageHtml(
     candidatePageUrl: string,
   ): Promise<HeadlessProbeResult | null> {
-    if (!candidatePageUrl) return null;
+    if (!candidatePageUrl) {
+      return null;
+    }
 
     const outcome = await fetchOriginResponseWithBackoff(candidatePageUrl, {
       cache: "no-store",
       credentials: "include",
     });
 
-    if (outcome.rateLimited) return RATE_LIMITED_PROBE_RESULT;
-    if (!outcome.response) return null;
+    if (outcome.rateLimited) {
+      return RATE_LIMITED_PROBE_RESULT;
+    }
+
+    if (!outcome.response) {
+      return null;
+    }
 
     try {
       const rawHtml = await outcome.response.text();
@@ -133,7 +142,10 @@ export function createTopicPageFallback({
 
       const linkedUrls = extractLinkedUrlsFromText(html, candidatePageUrl);
 
-      if (!linkedUrls.length) return null;
+      if (!linkedUrls.length) {
+        return null;
+      }
+
       const linked = await resolveLinkedVideoHeadless(linkedUrls);
 
       return toLinkedProbeResult(linked, null);
@@ -197,12 +209,19 @@ export function createTopicPageFallback({
       headers: spacePostsState.headers,
     });
 
-    if (outcome.rateLimited) return RATE_LIMITED_PROBE_RESULT;
-    if (!outcome.response) return null;
+    if (outcome.rateLimited) {
+      return RATE_LIMITED_PROBE_RESULT;
+    }
+
+    if (!outcome.response) {
+      return null;
+    }
 
     const parsed = tryParseJson(await outcome.response.text().catch(() => ""));
 
-    if (!parsed) return null;
+    if (!parsed) {
+      return null;
+    }
 
     const postId =
       topicId ||
@@ -227,7 +246,9 @@ export function createTopicPageFallback({
       return cachedStreamsById.get(topicId);
     }
 
-    if (!itemPostRoute?.[2]) return undefined;
+    if (!itemPostRoute?.[2]) {
+      return undefined;
+    }
 
     return cachedStreamsById.get(
       `post:${decodeURIComponent(itemPostRoute[2]).toLowerCase()}`,
@@ -238,11 +259,15 @@ export function createTopicPageFallback({
     isApiTrack: boolean,
     topicId: string,
   ): Promise<HeadlessProbeResult | null> {
-    if (!isApiTrack || !/^\d+$/.test(topicId)) return null;
+    if (!isApiTrack || !/^\d+$/.test(topicId)) {
+      return null;
+    }
 
     const apiResult = await probeViaApiTrackEndpoint(topicId);
 
-    if (apiResult.rateLimited) return RATE_LIMITED_PROBE_RESULT;
+    if (apiResult.rateLimited) {
+      return RATE_LIMITED_PROBE_RESULT;
+    }
 
     if (apiResult.ok) {
       return Object.freeze({

@@ -176,8 +176,13 @@ export function initializeDownloadRequestHandoffs({
               );
             }
 
-            if (!handoffDownload.qualityOptions?.length) await analyze();
-            if (autoStart) await startDownload();
+            if (!handoffDownload.qualityOptions?.length) {
+              await analyze();
+            }
+
+            if (autoStart) {
+              await startDownload();
+            }
           } catch (error) {
             setFailure(
               autoStart
@@ -187,10 +192,15 @@ export function initializeDownloadRequestHandoffs({
             );
           }
         },
+      )
+      .catch((error: ThrownValue) =>
+        setFailure("Could not open the requested download", error),
       );
   }
 
-  if (!trackDownloadId) return;
+  if (!trackDownloadId) {
+    return;
+  }
 
   chrome.runtime
     .sendMessage({ type: "take-track-download", trackDownloadId })

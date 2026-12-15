@@ -77,7 +77,10 @@ export function installPageRequestObservers(
             ...(this.__hlsDirectSaverHeaders || {}),
           });
 
-          if (typeof this.responseText !== "string") return;
+          if (typeof this.responseText !== "string") {
+            return;
+          }
+
           const apiMatch = apiContentPath.exec(requestUrl);
 
           if (apiMatch) {
@@ -91,7 +94,9 @@ export function installPageRequestObservers(
               });
             }
 
-            inspectApiTrackResponse(this.responseText, apiMatch[1]);
+            inspectApiTrackResponse(this.responseText, apiMatch[1]).catch(
+              () => {},
+            );
 
             return;
           }
@@ -115,8 +120,13 @@ export function installPageRequestObservers(
   };
 
   const fetchInputUrl = (input: RequestInfo | URL): string => {
-    if (typeof input === "string") return input;
-    if (input instanceof URL) return input.href;
+    if (typeof input === "string") {
+      return input;
+    }
+
+    if (input instanceof URL) {
+      return input.href;
+    }
 
     if (typeof Request !== "undefined" && input instanceof Request) {
       return input.url;
@@ -125,10 +135,10 @@ export function installPageRequestObservers(
     return "";
   };
 
-  const originalFetch = window.fetch;
+  const originalFetch = globalThis.fetch;
 
   if (typeof originalFetch === "function") {
-    window.fetch = function (
+    globalThis.fetch = function (
       this: typeof globalThis,
       input: RequestInfo | URL,
       init?: RequestInit,
@@ -145,7 +155,10 @@ export function installPageRequestObservers(
 
       pending
         .then((response) => {
-          if (!response || !response.ok) return;
+          if (!response?.ok) {
+            return;
+          }
+
           const contentType = response.headers?.get("content-type") || "";
           const apiMatch = apiContentPath.exec(requestUrl);
 

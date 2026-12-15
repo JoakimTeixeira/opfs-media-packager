@@ -11,7 +11,9 @@ export function createMediaAuthorizationService(
     value: ExternalValue,
     expectedOrigin: string,
   ): value is string {
-    if (typeof value !== "string") return false;
+    if (typeof value !== "string") {
+      return false;
+    }
 
     try {
       const url = new URL(value);
@@ -29,7 +31,10 @@ export function createMediaAuthorizationService(
     value: ExternalValue,
     expectedOrigin: string,
   ): value is string {
-    if (isOwnBlobUrl(value, expectedOrigin)) return true;
+    if (isOwnBlobUrl(value, expectedOrigin)) {
+      return true;
+    }
+
     const safe = safeMediaUrl(value);
 
     return Boolean(safe && isDirectVideoUrl(safe));

@@ -11,7 +11,9 @@ function createDirectoryHandle(
     async getFileHandle(name: string) {
       const file = files.get(name);
 
-      if (!file) throw new Error("File does not exist.");
+      if (!file) {
+        throw new Error("File does not exist.");
+      }
 
       return {
         async getFile() {

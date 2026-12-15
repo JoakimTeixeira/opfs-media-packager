@@ -9,6 +9,7 @@ import type {
   TrackTopic,
   StepSidebarTopicsContext,
 } from "./types.ts";
+import { LINKED_TOPIC_STEP_PAUSE_MILLISECONDS } from "./track-scan-timing.ts";
 
 interface HiddenFrameTopicOrchestrationDependencies {
   readonly resolveTopicLinkedUrls: ResolveTopicLinkedUrls;
@@ -203,7 +204,10 @@ export function createHiddenFrameTopicOrchestration({
         continue;
       }
 
-      if (linkedCursor.count > 0) await pauseMs(550);
+      if (linkedCursor.count > 0) {
+        await pauseMs(LINKED_TOPIC_STEP_PAUSE_MILLISECONDS);
+      }
+
       linkedCursor.count += 1;
 
       const multi = await probeLinkedUrlsInHiddenFrames({

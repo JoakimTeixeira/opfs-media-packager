@@ -16,6 +16,7 @@ import {
   topicTitle,
   tryParseUrl,
 } from "./topic-outline-dom.ts";
+import { dataAttributeValue } from "../lib/shared/dom.ts";
 
 interface SidebarOutlineDependencies {
   readonly buttonSidebarTopics: (current: URL) => ButtonSidebarTopic[];
@@ -34,22 +35,29 @@ export function createSidebarOutlineService(
       const copy = header.cloneNode(true);
 
       if (copy instanceof Element) {
-        copy
-          .querySelectorAll("button, [role=button], svg, script, style")
-          .forEach((element) => element.remove());
+        for (const element of copy.querySelectorAll(
+          "button, [role=button], svg, script, style",
+        )) {
+          element.remove();
+        }
 
         const line = (copy.textContent || "")
           .split(/\r?\n/)
           .map(cleanText)
           .find(isSectionHeadingText);
 
-        if (line) return line;
+        if (line) {
+          return line;
+        }
       }
     }
 
     const fromTitle = cleanText(document.title.split(/[|·–-]/).at(-1) || "");
 
-    if (fromTitle) return fromTitle;
+    if (fromTitle) {
+      return fromTitle;
+    }
+
     const slug = /^\/c\/([^/]+)/i.exec(location.pathname)?.[1] || "Track";
 
     return cleanText(decodeURIComponent(slug).replace(/-/g, " "));
@@ -70,10 +78,16 @@ export function createSidebarOutlineService(
     const add = (href: string, element: Element | null): void => {
       const url = tryParseUrl(href, current);
 
-      if (!url) return;
+      if (!url) {
+        return;
+      }
+
       const match = topicPath.exec(url.pathname);
 
-      if (!match || byTopic.has(match[2])) return;
+      if (!match || byTopic.has(match[2])) {
+        return;
+      }
+
       const title = element ? topicTitle(element) : "Topic";
       const heading = element ? sidebarSectionTitle(element) : "";
 
@@ -92,9 +106,12 @@ export function createSidebarOutlineService(
     const addLinks = (selector: string): void => {
       for (const candidate of document.querySelectorAll(selector)) {
         const href =
-          candidate.getAttribute("href") || candidate.getAttribute("data-href");
+          candidate.getAttribute("href") ||
+          dataAttributeValue(candidate, "href");
 
-        if (href) add(href, candidate);
+        if (href) {
+          add(href, candidate);
+        }
       }
     };
 
@@ -102,12 +119,18 @@ export function createSidebarOutlineService(
       "aside a[href], [role=complementary] a[href], nav a[href], aside [data-href]",
     );
 
-    if (sidebarOnly) return [...byTopic.values()];
-
-    if (byTopic.size < 2) addLinks("a[href], [data-href]");
+    if (sidebarOnly) {
+      return [...byTopic.values()];
+    }
 
     if (byTopic.size < 2) {
-      for (const href of serializedSidebarTopicUrls(current)) add(href, null);
+      addLinks("a[href], [data-href]");
+    }
+
+    if (byTopic.size < 2) {
+      for (const href of serializedSidebarTopicUrls(current)) {
+        add(href, null);
+      }
     }
 
     return [...byTopic.values()];
@@ -137,10 +160,13 @@ export function createSidebarOutlineService(
       );
     });
 
-    controls.forEach((control) => {
+    for (const control of controls) {
       expandedSidebarControls.add(control);
-      if (control instanceof HTMLElement) control.click();
-    });
+
+      if (control instanceof HTMLElement) {
+        control.click();
+      }
+    }
 
     return controls.length > 0;
   }
@@ -175,7 +201,9 @@ export function createSidebarOutlineService(
         count: 0,
       };
 
-      if (!existing) sections.set(item.sectionKey, section);
+      if (!existing) {
+        sections.set(item.sectionKey, section);
+      }
 
       if (!section.titled && item.sectionTitle) {
         section.title = item.sectionTitle;
@@ -186,7 +214,10 @@ export function createSidebarOutlineService(
     const topics = found.flatMap((item): TrackOutlineTopic[] => {
       const section = sections.get(item.sectionKey);
 
-      if (!section) return [];
+      if (!section) {
+        return [];
+      }
+
       section.count += 1;
 
       return [
@@ -220,7 +251,9 @@ export function createSidebarOutlineService(
     const trackTitle = sidebarTrackTitle();
     const found = resolvedSidebarTopics(current);
 
-    if (found.length < 2) return null;
+    if (found.length < 2) {
+      return null;
+    }
 
     return assembleTrackOutline(trackTitle, found);
   }

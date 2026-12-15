@@ -37,6 +37,7 @@ const allowedPublicIntegrationHosts = new Set([
   "json.schemastore.org",
   "developer.mozilla.org",
   "www.typescriptlang.org",
+  "docs.sonarsource.com",
 ]);
 
 const allowedSyntheticHostnames = new Set([
@@ -145,7 +146,9 @@ test("should use only anonymized example domains and documented public integrati
       continue;
     }
 
-    if (file.endsWith("package-lock.json")) continue;
+    if (file.endsWith("package-lock.json")) {
+      continue;
+    }
 
     const text = await readFile(file, "utf8");
 
@@ -157,7 +160,9 @@ test("should use only anonymized example domains and documented public integrati
         .replace(/\.+$/, "")
         .toLowerCase();
 
-      if (!hostname) continue;
+      if (!hostname) {
+        continue;
+      }
 
       assert.ok(
         isAllowedRepositoryHostname(hostname),

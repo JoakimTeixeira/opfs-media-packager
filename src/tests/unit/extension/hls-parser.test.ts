@@ -14,7 +14,10 @@ test("should resolve and order master manifest quality options", () => {
   );
 
   expect(result.type).toBe("master");
-  if (result.type !== "master") throw new Error("Expected a master manifest");
+
+  if (result.type !== "master") {
+    throw new Error("Expected a master manifest");
+  }
 
   expect(result.qualityOptions).toMatchObject([
     { uri: "https://media.example/720/index.m3u8", label: "720p (1280×720)" },
@@ -34,7 +37,10 @@ test("should attach separate audio rendition URIs from EXT-X-MEDIA groups", () =
   );
 
   expect(result.type).toBe("master");
-  if (result.type !== "master") throw new Error("Expected a master manifest");
+
+  if (result.type !== "master") {
+    throw new Error("Expected a master manifest");
+  }
 
   expect(result.qualityOptions[0]).toMatchObject({
     uri: "https://media.example/sep/video/1080/index.m3u8",
@@ -50,7 +56,11 @@ test("should parse media ranges, discontinuities, and completed manifests", () =
   );
 
   expect(result.type).toBe("media");
-  if (result.type !== "media") throw new Error("Expected a media manifest");
+
+  if (result.type !== "media") {
+    throw new Error("Expected a media manifest");
+  }
+
   expect(result.segments[0].range?.header).toBe("bytes=0-9");
   expect(result.segments[1].discontinuity).toBe(true);
   expect(result.totalDurationSeconds).toBe(5);

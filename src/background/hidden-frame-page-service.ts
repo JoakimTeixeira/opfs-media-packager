@@ -63,20 +63,20 @@ export function createHiddenFramePageService({
       pendingHiddenFrameReady.set(probeId, {
         tabId: sourceTabId,
         origin: originOfUrl(url),
-        resolve(frameId) {
+        resolve(readyFrameId) {
           clearTimeout(timer);
           pendingHiddenFrameReady.delete(probeId);
 
           if (
             typeof onReady === "function" &&
-            frameId !== null &&
-            Number.isSafeInteger(frameId) &&
-            frameId > 0
+            readyFrameId !== null &&
+            Number.isSafeInteger(readyFrameId) &&
+            readyFrameId > 0
           ) {
-            onReady(frameId);
+            onReady(readyFrameId);
           }
 
-          resolve(frameId);
+          resolve(readyFrameId);
         },
       });
     });
@@ -155,7 +155,9 @@ export function createHiddenFramePageService({
     frameId: number,
     isLinkedVideo: boolean,
   ): Promise<string> {
-    if (!isLinkedVideo) return "";
+    if (!isLinkedVideo) {
+      return "";
+    }
 
     return chrome.tabs
       .sendMessage(sourceTabId, { type: "get-page-heading" }, { frameId })
@@ -237,7 +239,10 @@ export function createHiddenFramePageService({
       },
     );
 
-    if (!frame || !holder.observer) return null;
+    if (!frame || !holder.observer) {
+      return null;
+    }
+
     const navIndex = options.item.navigationIndex;
 
     if (

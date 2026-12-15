@@ -84,7 +84,9 @@ test("extracts ordered sections/topics with stripped durations from /c/<slug> ov
     await page.evaluate(() => {
       const root = document.getElementById("root");
 
-      if (!root) return;
+      if (!root) {
+        return;
+      }
 
       root.innerHTML = `
         <main>
@@ -139,7 +141,10 @@ test("extracts ordered sections/topics with stripped durations from /c/<slug> ov
       .find((recorded) => recorded?.type === "track-outline")?.outline;
 
     expect(outline).toBeTruthy();
-    if (!outline) throw new Error("Expected track outline");
+
+    if (!outline) {
+      throw new Error("Expected track outline");
+    }
 
     expect(outline.topics.map((topic) => topic.fileTitle)).toEqual([
       "1.1 Spec Driven Architecture and Rules",
@@ -171,7 +176,9 @@ test("extracts ordered sections/topics with stripped durations from /c/<slug> ov
     const clickReport = await page.evaluate(async () => {
       const root = document.getElementById("root");
 
-      if (!root) return { clickedId: "" };
+      if (!root) {
+        return { clickedId: "" };
+      }
 
       const clicked: { id: string } = { id: "" };
 

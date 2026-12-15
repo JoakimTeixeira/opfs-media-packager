@@ -1,3 +1,5 @@
+const MAX_WINDOWS_1252_BYTE = 0xff;
+
 const WINDOWS_1252_EXTRA = new Map<string, number>([
   ["\u20AC", 0x80],
   ["\u201A", 0x82],
@@ -43,10 +45,13 @@ const STRICT_UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
 function windows1252Byte(char: string): number | null {
   const mapped = WINDOWS_1252_EXTRA.get(char);
 
-  if (mapped !== undefined) return mapped;
-  const code = char.charCodeAt(0);
+  if (mapped !== undefined) {
+    return mapped;
+  }
 
-  return code <= 0xff ? code : null;
+  const code = char.codePointAt(0);
+
+  return code !== undefined && code <= MAX_WINDOWS_1252_BYTE ? code : null;
 }
 
 function toWindows1252Bytes(text: string): Uint8Array | null {
@@ -55,7 +60,10 @@ function toWindows1252Bytes(text: string): Uint8Array | null {
   for (const char of text) {
     const byte = windows1252Byte(char);
 
-    if (byte === null) return null;
+    if (byte === null) {
+      return null;
+    }
+
     bytes.push(byte);
   }
 
@@ -71,16 +79,22 @@ function decodeStrictUtf8(bytes: Uint8Array): string | null {
 }
 
 function countMojibakeMarkers(text: string): number {
-  return text.match(MOJIBAKE_MARKER_PATTERN)?.length ?? 0;
+  return Array.from(text.matchAll(MOJIBAKE_MARKER_PATTERN)).length;
 }
 
 function repairLine(line: string): string {
   const beforeMarkers = countMojibakeMarkers(line);
 
-  if (beforeMarkers === 0) return line;
+  if (beforeMarkers === 0) {
+    return line;
+  }
+
   const bytes = toWindows1252Bytes(line);
 
-  if (!bytes) return line;
+  if (!bytes) {
+    return line;
+  }
+
   const decoded = decodeStrictUtf8(bytes);
 
   if (

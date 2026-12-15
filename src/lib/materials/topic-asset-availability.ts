@@ -11,7 +11,9 @@ import type {
 export function countTopicCompanionDocuments(
   documents: TopicCompanionDocuments | null | undefined,
 ): number {
-  if (!documents) return 0;
+  if (!documents) {
+    return 0;
+  }
 
   return (
     (documents.markdown ? 1 : 0) +
@@ -29,7 +31,9 @@ function pluralBadge(
   singular: string,
   plural = `${singular}s`,
 ): readonly string[] {
-  if (count <= 0) return [];
+  if (count <= 0) {
+    return [];
+  }
 
   return [`${count} ${count === 1 ? singular : plural}`];
 }
@@ -49,7 +53,9 @@ const SPECIFIC_DOCUMENT_BADGES: Readonly<Record<string, string>> =
 function summarizeAttachedFiles(
   files: readonly TopicFileAsset[] | undefined,
 ): readonly string[] {
-  if (!files?.length) return [];
+  if (!files?.length) {
+    return [];
+  }
 
   const counts = new Map<string, number>();
 
@@ -70,7 +76,9 @@ function summarizeAttachedFiles(
 export function summarizeTopicCompanionDocuments(
   documents: TopicCompanionDocuments | null | undefined,
 ): string[] {
-  if (!documents) return [];
+  if (!documents) {
+    return [];
+  }
 
   return [
     ...(documents.markdown || documents.extraNotes?.length ? ["MD"] : []),
@@ -101,8 +109,13 @@ export function isTopicDownloadableForMode(
   const hasSubtitles = Boolean(topic.subtitles?.length);
   const hasDocuments = countTopicCompanionDocuments(topic.documents) > 0;
 
-  if (mode === "documents") return hasDocuments;
-  if (mode === "videos") return hasVideo || hasSubtitles;
+  if (mode === "documents") {
+    return hasDocuments;
+  }
+
+  if (mode === "videos") {
+    return hasVideo || hasSubtitles;
+  }
 
   return hasVideo || hasSubtitles || hasDocuments;
 }

@@ -14,10 +14,17 @@ export function collectOffscreenOutline(
   const observer = new MutationObserver(inspect);
 
   const finish = (): void => {
-    if (state.done) return;
+    if (state.done) {
+      return;
+    }
+
     state.done = true;
     clearTimeout(hardTimer);
-    if (state.settleTimer !== null) clearTimeout(state.settleTimer);
+
+    if (state.settleTimer !== null) {
+      clearTimeout(state.settleTimer);
+    }
+
     observer.disconnect();
 
     window.parent.postMessage(
@@ -33,7 +40,10 @@ export function collectOffscreenOutline(
   };
 
   function inspect(): void {
-    if (state.done) return;
+    if (state.done) {
+      return;
+    }
+
     expandSidebarSections();
     const outline = buildSidebarTrackOutline();
 
@@ -42,7 +52,11 @@ export function collectOffscreenOutline(
     }
 
     state.best = outline;
-    if (state.settleTimer !== null) clearTimeout(state.settleTimer);
+
+    if (state.settleTimer !== null) {
+      clearTimeout(state.settleTimer);
+    }
+
     state.settleTimer = setTimeout(finish, 250);
   }
 

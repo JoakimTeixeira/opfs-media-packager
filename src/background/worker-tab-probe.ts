@@ -129,7 +129,9 @@ export function createWorkerTabProbe({
     probe: WorkerTabProbe,
     scan: TrackScan,
   ): Promise<void> {
-    if (!probe.streamCaptured || probe.hasSubtitles) return;
+    if (!probe.streamCaptured || probe.hasSubtitles) {
+      return;
+    }
 
     const domSubtitles = externalRecord(
       await chrome.tabs
@@ -144,15 +146,17 @@ export function createWorkerTabProbe({
     const topicText = scan.topics[probe.topicIndex]?.fileTitle || "";
     const tab = await chrome.tabs.get(tabId).catch(() => null);
 
-    const resolvedTracks = (
-      await Promise.all(
-        (domSubtitles.tracks as SubtitleCandidate[]).map((track) =>
-          resolveExtraSubtitle(track, tab?.url || "", topicText, tabId),
-        ),
-      )
-    ).filter(isPresent);
+    const resolvedCandidates = await Promise.all(
+      (domSubtitles.tracks as SubtitleCandidate[]).map((track) =>
+        resolveExtraSubtitle(track, tab?.url || "", topicText, tabId),
+      ),
+    );
 
-    if (resolvedTracks.length) await storeProbeSubtitles(tabId, resolvedTracks);
+    const resolvedTracks = resolvedCandidates.filter(isPresent);
+
+    if (resolvedTracks.length) {
+      await storeProbeSubtitles(tabId, resolvedTracks);
+    }
   }
 
   async function attachWorkerDomDocuments(
@@ -164,11 +168,15 @@ export function createWorkerTabProbe({
       (item) => item.topicIndex === probe.topicIndex,
     );
 
-    if (existing?.documents) return;
+    if (existing?.documents) {
+      return;
+    }
 
     const domDocuments = await extractFrameDocuments(tabId);
 
-    if (!domDocuments) return;
+    if (!domDocuments) {
+      return;
+    }
 
     if (existing) {
       await storeDiscoveredTopic(
@@ -232,10 +240,13 @@ export function createWorkerTabProbe({
     clearWorkerEarlyAdvance(tabId);
     const probe = await getTabProbe(tabId);
 
-    if (!probe) return;
+    if (!probe) {
+      return;
+    }
+
     const scan = await getTrackScan(probe.scanId);
 
-    if (!scan || scan.status !== "scanning") {
+    if (scan?.status !== "scanning") {
       await closeWorker(tabId, probe.workerWindowId ?? null);
 
       return;
@@ -243,7 +254,11 @@ export function createWorkerTabProbe({
 
     await attachWorkerDomSubtitles(tabId, probe, scan);
     await attachWorkerDomDocuments(tabId, probe, scan);
-    if (await tryFollowLinkedVideoInWorker(tabId, probe)) return;
+
+    if (await tryFollowLinkedVideoInWorker(tabId, probe)) {
+      return;
+    }
+
     await incrementCheckedTopicCount(probe.scanId);
 
     const queuedAfterCurrent = probe.queue.slice(probe.queuePos + 1);
@@ -269,7 +284,9 @@ export function createWorkerTabProbe({
         probe.workerWindowId ?? null,
       );
 
-      if (allWorkersDone) await markTrackScanReady(probe.scanId);
+      if (allWorkersDone) {
+        await markTrackScanReady(probe.scanId);
+      }
 
       return;
     }

@@ -18,14 +18,18 @@ function extractYouTubeVideoId(url: string): string {
   const parsed = new URL(url);
 
   if (parsed.hostname === "youtu.be") {
-    return parsed.pathname.split("/").filter(Boolean)[0] ?? "";
+    return parsed.pathname.split("/").find(Boolean) ?? "";
   }
 
-  if (!YOUTUBE_EMBED_HOST_PATTERN.test(parsed.hostname)) return "";
+  if (!YOUTUBE_EMBED_HOST_PATTERN.test(parsed.hostname)) {
+    return "";
+  }
 
   const embedMatch = YOUTUBE_EMBED_PATH_PATTERN.exec(parsed.pathname);
 
-  if (embedMatch) return embedMatch[1];
+  if (embedMatch) {
+    return embedMatch[1];
+  }
 
   return parsed.searchParams.get("v") ?? "";
 }
@@ -40,14 +44,18 @@ export function normalizeEmbeddedVideoUrl(
 ): string | null {
   const resolved = resolveSafeUrl(rawUrl, pageUrl);
 
-  if (!resolved) return null;
+  if (!resolved) {
+    return null;
+  }
 
   const parsed = new URL(resolved);
 
   if (YOUTUBE_EMBED_HOST_PATTERN.test(parsed.hostname)) {
     const match = YOUTUBE_EMBED_PATH_PATTERN.exec(parsed.pathname);
 
-    if (match) return `https://www.youtube.com/watch?v=${match[1]}`;
+    if (match) {
+      return `https://www.youtube.com/watch?v=${match[1]}`;
+    }
   }
 
   return resolved;
@@ -84,8 +92,13 @@ function selectPreferredEmbedUrl(
   contentUrl: string | null,
   iframeUrl: string | null,
 ): string | null {
-  if (!contentUrl) return iframeUrl;
-  if (!iframeUrl) return contentUrl;
+  if (!contentUrl) {
+    return iframeUrl;
+  }
+
+  if (!iframeUrl) {
+    return contentUrl;
+  }
 
   if (isIframelyEmbedUrl(iframeUrl) && isVimeoShareUrl(contentUrl)) {
     return iframeUrl;
@@ -111,7 +124,9 @@ export function extractFeaturedMediaEmbed(
 ): { readonly url: string; readonly title: string } | null {
   const root = externalRecord(payload);
 
-  if (!root) return null;
+  if (!root) {
+    return null;
+  }
 
   const topicRecord = externalRecord(root.lesson);
   const post = externalRecord(root.post);
@@ -121,7 +136,9 @@ export function extractFeaturedMediaEmbed(
     externalRecord(topicRecord?.featured_media_embed) ??
     externalRecord(post?.featured_media_embed);
 
-  if (!embed) return null;
+  if (!embed) {
+    return null;
+  }
 
   const htmlText = stringField(embed.html);
 
@@ -140,17 +157,23 @@ export function extractFeaturedMediaEmbed(
 
   const url = selectPreferredEmbedUrl(contentUrl, iframeUrl);
 
-  if (!url) return null;
+  if (!url) {
+    return null;
+  }
 
   return Object.freeze({ url, title: stringField(embed.title) });
 }
 
 function markdownContainsVideoLink(markdown: string, url: string): boolean {
-  if (markdown.includes(url)) return true;
+  if (markdown.includes(url)) {
+    return true;
+  }
 
   const videoId = extractYouTubeVideoId(url);
 
-  if (!videoId) return false;
+  if (!videoId) {
+    return false;
+  }
 
   return (
     markdown.includes(`v=${videoId}`) ||
@@ -173,7 +196,9 @@ function formatNonEmptyMarkdownWithVideo(
     return `${heading}\n\n${videoLine}\n\n${rest}\n`;
   }
 
-  if (current.startsWith("# ")) return `${current}\n\n${videoLine}\n`;
+  if (current.startsWith("# ")) {
+    return `${current}\n\n${videoLine}\n`;
+  }
 
   const cleanTitle = sanitizeMarkdownText(fallbackTitle).trim();
   const header = cleanTitle ? `# ${cleanTitle}\n\n` : "";

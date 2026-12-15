@@ -10,7 +10,10 @@ export function createHiddenProbeFrameService(
   function close(probeId: string): void {
     const frame = frames.get(probeId);
 
-    if (!frame) return;
+    if (!frame) {
+      return;
+    }
+
     frames.delete(probeId);
     frame.remove();
   }
@@ -19,7 +22,10 @@ export function createHiddenProbeFrameService(
     close(probeId);
     const parsed = tryParseUrl(url);
 
-    if (!parsed || parsed.origin !== location.origin) return false;
+    if (parsed?.origin !== location.origin) {
+      return false;
+    }
+
     const frame = document.createElement("iframe");
 
     frame.name = `${framePrefix}${probeId}`;
@@ -37,7 +43,10 @@ export function createHiddenProbeFrameService(
     const frame = frames.get(probeId);
     const parsed = tryParseUrl(url);
 
-    if (!frame || !parsed || parsed.origin !== location.origin) return false;
+    if (!frame || parsed?.origin !== location.origin) {
+      return false;
+    }
+
     frame.src = parsed.href;
 
     return true;

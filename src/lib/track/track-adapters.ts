@@ -3,7 +3,9 @@ import type { ExternalValue } from "../security/external-values.ts";
 type TrackAdapterId = "api-track" | "sidebar-track";
 
 function pageUrl(value: ExternalValue): URL | null {
-  if (typeof value !== "string" || !URL.canParse(value)) return null;
+  if (typeof value !== "string" || !URL.canParse(value)) {
+    return null;
+  }
 
   return new URL(value);
 }
@@ -32,8 +34,13 @@ function isSpacePostPath(page: URL): boolean {
 export function trackAdapterId(value: ExternalValue): TrackAdapterId | null {
   const page = pageUrl(value);
 
-  if (!page || page.protocol !== "https:") return null;
-  if (isApiTrackPath(page)) return "api-track";
+  if (page?.protocol !== "https:") {
+    return null;
+  }
+
+  if (isApiTrackPath(page)) {
+    return "api-track";
+  }
 
   return isSidebarTrackPath(page) ||
     isSpaceTrackPath(page) ||

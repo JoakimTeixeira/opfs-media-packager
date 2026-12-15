@@ -96,7 +96,9 @@ export function registerRuntimeMessageRouter({
     (rawMessage: ExternalValue, sender, sendResponse) => {
       const message = externalRecord(rawMessage);
 
-      if (!message || typeof message.type !== "string") return;
+      if (!message || typeof message.type !== "string") {
+        return;
+      }
 
       if (
         extensionOnlyMessages.has(message.type) &&

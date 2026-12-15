@@ -24,11 +24,14 @@ function isThumbnailTopicRow(
 }
 
 export function isSidebarTopicElement(element: Element): boolean {
-  if (element.closest("header")) return false;
+  if (element.closest("header")) {
+    return false;
+  }
+
   const lines = elementTextLines(element);
 
   if (lines.length >= 2) {
-    const last = lines[lines.length - 1];
+    const last = lines.at(-1) || "";
 
     const hasTitle = lines.some(
       (line) =>

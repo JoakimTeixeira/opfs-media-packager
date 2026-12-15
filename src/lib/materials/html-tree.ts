@@ -1,3 +1,5 @@
+import { currentStackElement } from "./html-tree-stack.ts";
+
 export interface HtmlElementNode {
   readonly kind: "element";
   readonly tag: string;
@@ -29,6 +31,11 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = Object.freeze({
   rdquo: "”",
   copy: "©",
 });
+
+const HTML_COMMENT_END = "-->";
+const MAX_UNICODE_CODE_POINT = 0x10ffff;
+const UNICODE_SURROGATE_START = 0xd800;
+const UNICODE_SURROGATE_END = 0xdfff;
 
 const VOID_HTML_TAGS = new Set([
   "area",
@@ -70,8 +77,17 @@ function decodeNumericEntity(
     ? Number.parseInt(decDigits, 10)
     : Number.parseInt(hexDigits ?? "", 16);
 
-  if (!Number.isSafeInteger(code) || code <= 0 || code > 0x10ffff) return null;
-  if (code >= 0xd800 && code <= 0xdfff) return null;
+  if (
+    !Number.isSafeInteger(code) ||
+    code <= 0 ||
+    code > MAX_UNICODE_CODE_POINT
+  ) {
+    return null;
+  }
+
+  if (code >= UNICODE_SURROGATE_START && code <= UNICODE_SURROGATE_END) {
+    return null;
+  }
 
   return String.fromCodePoint(code);
 }
@@ -106,7 +122,9 @@ function parseHtmlAttributes(rawAttrs: string): Record<string, string> {
 }
 
 function isSkippedElement(tag: string, attrs: Record<string, string>): boolean {
-  if (SKIP_HTML_TAGS.has(tag)) return true;
+  if (SKIP_HTML_TAGS.has(tag)) {
+    return true;
+  }
 
   return attrs["data-testid"] === "editor-content-blocks-file-card";
 }
@@ -117,7 +135,9 @@ function closeTagInStack(stack: HtmlElementNode[], tag: string): void {
     -1,
   );
 
-  if (matchIndex > 0) stack.splice(matchIndex);
+  if (matchIndex > 0) {
+    stack.splice(matchIndex);
+  }
 }
 
 function handleOpeningTag(
@@ -133,7 +153,7 @@ function handleOpeningTag(
 
   if (VOID_HTML_TAGS.has(tag) || selfClosing) {
     if (!insideSkip && (tag === "br" || tag === "hr")) {
-      stack[stack.length - 1].children.push({
+      currentStackElement(stack).children.push({
         kind: "element",
         tag,
         attrs,
@@ -145,7 +165,7 @@ function handleOpeningTag(
     return;
   }
 
-  if (tag === "li" && stack[stack.length - 1].tag === "li") {
+  if (tag === "li" && currentStackElement(stack).tag === "li") {
     stack.pop();
   }
 
@@ -159,9 +179,199 @@ function handleOpeningTag(
     skip,
   };
 
-  if (!skip) stack[stack.length - 1].children.push(element);
+  if (!skip) {
+    currentStackElement(stack).children.push(element);
+  }
 
   stack.push(element);
+}
+
+interface HtmlTagToken {
+  readonly tag: string;
+  readonly closing: boolean;
+  readonly rawAttrs: string;
+  readonly end: number;
+}
+
+function readHtmlTag(html: string, start: number): HtmlTagToken | null {
+  const state = { cursor: start + 1, quote: "" };
+  const closing = html[state.cursor] === "/";
+
+  if (closing) {
+    state.cursor += 1;
+  }
+
+  const nameStart = state.cursor;
+
+  if (!isAsciiLetter(html[state.cursor])) {
+    return null;
+  }
+
+  state.cursor += 1;
+
+  while (isHtmlTagNameCharacter(html[state.cursor])) {
+    state.cursor += 1;
+  }
+
+  const tag = html.slice(nameStart, state.cursor).toLowerCase();
+  const attrsStart = state.cursor;
+  const tagEnd = scanHtmlTagEnd(html, state);
+
+  return tagEnd < 0
+    ? null
+    : {
+        tag,
+        closing,
+        rawAttrs: html.slice(attrsStart, tagEnd),
+        end: tagEnd + 1,
+      };
+}
+
+function scanHtmlTagEnd(
+  html: string,
+  state: { cursor: number; quote: string },
+): number {
+  while (state.cursor < html.length) {
+    const tagEnd = advanceHtmlTagCursor(html, state);
+
+    if (tagEnd !== null) {
+      return tagEnd;
+    }
+  }
+
+  return -1;
+}
+
+function advanceHtmlTagCursor(
+  html: string,
+  state: { cursor: number; quote: string },
+): number | null {
+  const character = html[state.cursor];
+
+  if (state.quote) {
+    if (character === state.quote) {
+      state.quote = "";
+    }
+
+    state.cursor += 1;
+
+    return null;
+  }
+
+  if (character === "'" || character === '"') {
+    state.quote = character;
+    state.cursor += 1;
+
+    return null;
+  }
+
+  if (character === "<") {
+    return -1;
+  }
+
+  if (character === ">") {
+    return state.cursor;
+  }
+
+  state.cursor += 1;
+
+  return null;
+}
+
+function isAsciiLetter(character: string | undefined): boolean {
+  return isAsciiLowercaseLetter(character) || isAsciiUppercaseLetter(character);
+}
+
+function isHtmlTagNameCharacter(character: string | undefined): boolean {
+  return Boolean(
+    isAsciiLetter(character) ||
+    isAsciiDigit(character) ||
+    character === ":" ||
+    character === "-",
+  );
+}
+
+function isAsciiLowercaseLetter(character: string | undefined): boolean {
+  return Boolean(character && character >= "a" && character <= "z");
+}
+
+function isAsciiUppercaseLetter(character: string | undefined): boolean {
+  return Boolean(character && character >= "A" && character <= "Z");
+}
+
+function isAsciiDigit(character: string | undefined): boolean {
+  return Boolean(character && character >= "0" && character <= "9");
+}
+
+function appendHtmlText(stack: HtmlElementNode[], rawText: string): void {
+  if (!rawText || stack.some((frame) => frame.skip)) {
+    return;
+  }
+
+  currentStackElement(stack).children.push({
+    kind: "text",
+    text: decodeHtmlEntities(rawText),
+  });
+}
+
+function rawTextElementEnd(html: string, start: number, tag: string): number {
+  const closingTagPattern = new RegExp(String.raw`</${tag}\s*>`, "i");
+  const closingTag = closingTagPattern.exec(html.slice(start));
+
+  return closingTag ? start + closingTag.index + closingTag[0].length : -1;
+}
+
+function parseHtmlAt(
+  html: string,
+  cursor: number,
+  stack: HtmlElementNode[],
+): number {
+  if (!html.startsWith("<", cursor)) {
+    const nextTag = html.indexOf("<", cursor);
+    const textEnd = nextTag === -1 ? html.length : nextTag;
+
+    appendHtmlText(stack, html.slice(cursor, textEnd));
+
+    return textEnd;
+  }
+
+  const commentEnd = html.startsWith("<!--", cursor)
+    ? html.indexOf("-->", cursor + 4)
+    : -1;
+
+  if (commentEnd !== -1) {
+    return commentEnd + HTML_COMMENT_END.length;
+  }
+
+  const token = readHtmlTag(html, cursor);
+
+  if (!token) {
+    appendHtmlText(stack, "<");
+
+    return cursor + 1;
+  }
+
+  if (token.closing) {
+    closeTagInStack(stack, token.tag);
+
+    return token.end;
+  }
+
+  handleOpeningTag(stack, token.tag, token.rawAttrs);
+
+  if (!["script", "style", "noscript"].includes(token.tag)) {
+    return token.end;
+  }
+
+  const rawCloseEnd = rawTextElementEnd(html, token.end, token.tag);
+
+  if (rawCloseEnd <= 0) {
+    return token.end;
+  }
+
+  closeTagInStack(stack, token.tag);
+
+  return rawCloseEnd;
 }
 
 export function parseHtmlToElements(html: string): readonly HtmlChild[] {
@@ -175,33 +385,8 @@ export function parseHtmlToElements(html: string): readonly HtmlChild[] {
 
   const stack: HtmlElementNode[] = [root];
 
-  const tokenPattern =
-    /<!--[\s\S]*?-->|<(script|style|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>|<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:[^"'<>]|"[^"]*"|'[^']*')*)>|([^<]+|<)/gi;
-
-  for (const match of html.matchAll(tokenPattern)) {
-    const textPart = match[5];
-
-    if (textPart) {
-      if (!stack.some((frame) => frame.skip)) {
-        stack[stack.length - 1].children.push({
-          kind: "text",
-          text: decodeHtmlEntities(textPart),
-        });
-      }
-
-      continue;
-    }
-
-    const tagName = match[3]?.toLowerCase();
-
-    if (!tagName) continue;
-
-    if (match[2] === "/") {
-      closeTagInStack(stack, tagName);
-      continue;
-    }
-
-    handleOpeningTag(stack, tagName, match[4]);
+  for (const state = { cursor: 0 }; state.cursor < html.length;) {
+    state.cursor = parseHtmlAt(html, state.cursor, stack);
   }
 
   return root.children;

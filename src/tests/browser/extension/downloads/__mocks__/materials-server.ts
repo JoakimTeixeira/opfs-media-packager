@@ -41,7 +41,10 @@ export function handleMaterialsE2eRequest(
     .pathname;
 
   if (host.startsWith("e2e.excalidraw.com")) {
-    if (pathname === "/s/test-room/scene-1") recordHit("diagram");
+    if (pathname === "/s/test-room/scene-1") {
+      recordHit("diagram");
+    }
+
     response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     response.end(E2E_EXCALIDRAW_HTML);
 
@@ -133,7 +136,10 @@ export function handleMaterialsE2eRequest(
   const matched = staticRoutes.get(pathname);
 
   if (matched) {
-    if (matched.hitKey) recordHit(matched.hitKey);
+    if (matched.hitKey) {
+      recordHit(matched.hitKey);
+    }
+
     response.writeHead(200, { "Content-Type": matched.contentType });
     response.end(matched.body);
 

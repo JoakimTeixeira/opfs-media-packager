@@ -35,7 +35,10 @@ function directVideosFromRecord(
   for (const key of DIRECT_VIDEO_RECORD_KEYS) {
     const value = record[key];
 
-    if (typeof value !== "string") continue;
+    if (typeof value !== "string") {
+      continue;
+    }
+
     const cleaned = cleanCandidateUrl(decodeHtmlEntities(value));
 
     if (isSafeHttpsUrl(cleaned) && isDirectVideoUrl(cleaned)) {
@@ -52,7 +55,10 @@ function appendUniqueMediaUrls(
   target: string[],
 ): void {
   for (const candidate of candidates) {
-    if (seen.has(candidate)) continue;
+    if (seen.has(candidate)) {
+      continue;
+    }
+
     seen.add(candidate);
     target.push(candidate);
   }
@@ -93,9 +99,9 @@ export function extractMediaFromJson(root: ExternalValue): ExtractedMedia {
 
   const scanString = (value: string): void => {
     const normalized =
-      value.includes("\\/") ||
+      value.includes(String.raw`\/`) ||
       value.includes("&amp;") ||
-      value.includes("\\u0026")
+      value.includes(String.raw`\u0026`)
         ? decodeHtmlEntities(value)
         : value;
 
@@ -123,14 +129,19 @@ export function extractMediaFromJson(root: ExternalValue): ExtractedMedia {
     const current = queue[cursor.head];
 
     cursor.head += 1;
-    if (!current) continue;
+
+    if (!current) {
+      continue;
+    }
 
     if (typeof current === "string") {
       scanString(current);
       continue;
     }
 
-    if (typeof current !== "object") continue;
+    if (typeof current !== "object") {
+      continue;
+    }
 
     if (Array.isArray(current)) {
       queue.push(...current);

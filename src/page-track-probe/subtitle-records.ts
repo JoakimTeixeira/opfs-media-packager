@@ -74,7 +74,9 @@ function subtitleTrackFromRecord(
 ): ProbeSubtitleTrack | null {
   const trackKind = firstStringField(record, ["kind"]).toLowerCase();
 
-  if (isSkippedSubtitleRecord(record, trackKind)) return null;
+  if (isSkippedSubtitleRecord(record, trackKind)) {
+    return null;
+  }
 
   const explicitSubtitleUrl = firstStringField(record, [
     "webvtt_file_url",
@@ -87,7 +89,9 @@ function subtitleTrackFromRecord(
   const rawUrl =
     explicitSubtitleUrl || firstStringField(record, ["src", "url", "file_url"]);
 
-  if (!rawUrl || isStoryboardSubtitleUrl(rawUrl)) return null;
+  if (!rawUrl || isStoryboardSubtitleUrl(rawUrl)) {
+    return null;
+  }
 
   const isSubtitleRecord =
     Boolean(explicitSubtitleUrl) ||
@@ -95,7 +99,9 @@ function subtitleTrackFromRecord(
     trackKind === "subtitles" ||
     trackKind === "captions";
 
-  if (!isSubtitleRecord) return null;
+  if (!isSubtitleRecord) {
+    return null;
+  }
 
   const { language, label } = subtitleMetadataFromRecord(record);
 
@@ -107,12 +113,16 @@ export function subtitleTracksFromRecord(
 ): readonly ProbeSubtitleTrack[] {
   const trackKind = firstStringField(record, ["kind"]).toLowerCase();
 
-  if (isSkippedSubtitleRecord(record, trackKind)) return [];
+  if (isSkippedSubtitleRecord(record, trackKind)) {
+    return [];
+  }
 
   const tracks: ProbeSubtitleTrack[] = [];
   const directTrack = subtitleTrackFromRecord(record);
 
-  if (directTrack) tracks.push(directTrack);
+  if (directTrack) {
+    tracks.push(directTrack);
+  }
 
   const transcriptUrl = mediaTranscriptUrlFromRecord(record);
 

@@ -51,10 +51,14 @@ export function createCurrentTopicSeedService({
     markdown: string,
     pageUrl: string,
   ): boolean {
-    if (!markdown || !pageUrl) return false;
+    if (!markdown || !pageUrl) {
+      return false;
+    }
 
     for (const match of markdown.matchAll(/https?:\/\/[^\s)>"]+/gi)) {
-      if (isSupplementaryLinkedPostUrl(match[0], pageUrl)) return true;
+      if (isSupplementaryLinkedPostUrl(match[0], pageUrl)) {
+        return true;
+      }
     }
 
     return false;
@@ -65,11 +69,16 @@ export function createCurrentTopicSeedService({
     scan: TrackScan,
     sourceTabId: number | null,
   ): Promise<Set<number>> {
-    if (!validTabId(sourceTabId)) return new Set();
+    if (!validTabId(sourceTabId)) {
+      return new Set();
+    }
+
     const sourceState = await getState(sourceTabId).catch(() => null);
     const activeStream = sourceState?.streams?.[0] || null;
 
-    if (!activeStream || !sourceState) return new Set();
+    if (!activeStream || !sourceState) {
+      return new Set();
+    }
 
     const currentIdx = scan.topics.findIndex(
       (item) =>
@@ -77,7 +86,9 @@ export function createCurrentTopicSeedService({
         (sourceState.pageUrl && item.url === sourceState.pageUrl),
     );
 
-    if (currentIdx < 0) return new Set();
+    if (currentIdx < 0) {
+      return new Set();
+    }
 
     const pageTracks = externalRecord(
       await chrome.tabs

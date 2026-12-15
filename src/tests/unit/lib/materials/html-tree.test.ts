@@ -17,6 +17,20 @@ test("should decode text and discard script and file-card content", () => {
   ]);
 });
 
+test("should handle an unclosed raw HTML element without exposing its contents", () => {
+  expect(parseHtmlToElements("<script>unfinished code")).toEqual([]);
+});
+
+test("should recover after a malformed tag contains another opening delimiter", () => {
+  expect(parseHtmlToElements("<p x=<div>value</div>")).toContainEqual({
+    kind: "element",
+    tag: "div",
+    attrs: {},
+    skip: false,
+    children: [{ kind: "text", text: "value" }],
+  });
+});
+
 test("should retain line breaks and recover from omitted list item closing tags", () => {
   const nodes = parseHtmlToElements("<ul><li>One<br>two<li>Three</ul>");
 
@@ -24,6 +38,17 @@ test("should retain line breaks and recover from omitted list item closing tags"
   const list = nodes[0];
 
   expect(list.kind).toBe("element");
-  if (list.kind !== "element") throw new Error("Expected a list element");
+
+  if (list.kind !== "element") {
+    throw new Error("Expected a list element");
+  }
+
   expect(list.children).toHaveLength(2);
+});
+
+test("should preserve an incomplete opening tag as text", () => {
+  expect(parseHtmlToElements("<p")).toEqual([
+    { kind: "text", text: "<" },
+    { kind: "text", text: "p" },
+  ]);
 });

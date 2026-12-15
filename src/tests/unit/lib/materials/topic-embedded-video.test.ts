@@ -26,8 +26,25 @@ test("should normalize embedded video URLs and include videos in lesson Markdown
 
   assert.equal(normalizeEmbeddedVideoUrl("javascript:alert(1)", pageUrl), null);
 
+  assert.equal(
+    normalizeEmbeddedVideoUrl("https://video.example.test/player/123", pageUrl),
+    "https://video.example.test/player/123",
+  );
+
   assert.equal(extractFeaturedMediaEmbed(null, pageUrl), null);
   assert.equal(extractFeaturedMediaEmbed({}, pageUrl), null);
+
+  assert.equal(
+    extractFeaturedMediaEmbed(
+      {
+        lesson: {
+          featured_media_embed: { content: "javascript:alert(1)" },
+        },
+      },
+      pageUrl,
+    ),
+    null,
+  );
 
   assert.deepEqual(
     extractFeaturedMediaEmbed(
@@ -207,5 +224,10 @@ test("should normalize embedded video URLs and include videos in lesson Markdown
       { url: "https://vimeo.com/123", title: "Vimeo" },
     ).markdown,
     "Other [v](https://vimeo.com/123)\n",
+  );
+
+  assert.match(
+    withEmbeddedVideoMarkdown(empty, { url: "https://vimeo.com/456" }).markdown,
+    /https:\/\/vimeo\.com\/456/u,
   );
 });

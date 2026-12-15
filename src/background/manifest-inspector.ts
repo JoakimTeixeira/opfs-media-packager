@@ -9,6 +9,9 @@ import { createMediaRequest } from "../lib/media/media-request.ts";
 import { isTrackPage } from "../lib/track/track-adapters.ts";
 import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 
+const HTTP_METHOD_NOT_ALLOWED = 405;
+const HTTP_NOT_IMPLEMENTED = 501;
+
 interface ManifestInspectorDependencies {
   readonly fetchFromTrackPage: (
     tabId: number,
@@ -42,8 +45,13 @@ export function createManifestInspector(
       try {
         const response = await fetch(safeUrl, init);
 
-        if (response.url && !safeMediaUrl(response.url)) continue;
-        if (response.ok) return response;
+        if (response.url && !safeMediaUrl(response.url)) {
+          continue;
+        }
+
+        if (response.ok) {
+          return response;
+        }
 
         if (
           method === "HEAD" &&
@@ -66,7 +74,9 @@ export function createManifestInspector(
   ): Promise<HlsMasterMetadata> {
     const safeUrl = safeMediaUrl(url);
 
-    if (!safeUrl) throw new Error("Unsafe manifest URL.");
+    if (!safeUrl) {
+      throw new Error("Unsafe manifest URL.");
+    }
 
     const response = await fetchMediaResponse(safeUrl, sourceUrl, "GET");
 
@@ -104,13 +114,23 @@ export function createManifestInspector(
   ): Promise<string | null> {
     const safeUrl = safeMediaUrl(url);
 
-    if (!safeUrl) return null;
+    if (!safeUrl) {
+      return null;
+    }
 
     const head = await fetchMediaResponse(safeUrl, sourceUrl, "HEAD");
 
-    if (head?.ok) return safeUrl;
+    if (head?.ok) {
+      return safeUrl;
+    }
 
-    if (head && head.status !== 405 && head.status !== 501) return null;
+    if (
+      head &&
+      head.status !== HTTP_METHOD_NOT_ALLOWED &&
+      head.status !== HTTP_NOT_IMPLEMENTED
+    ) {
+      return null;
+    }
 
     const response = await fetchMediaResponse(safeUrl, sourceUrl, "GET");
 

@@ -1,9 +1,16 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import {
+  externalString,
   externalRecord,
   externalTabId,
 } from "../../../../lib/security/external-values.ts";
+
+test("should accept external text without stringifying objects", () => {
+  assert.equal(externalString("saved preference"), "saved preference");
+  assert.equal(externalString({ value: "saved preference" }), "");
+  assert.equal(externalString(null), "");
+});
 
 test("should accept only plain object records and reject primitives, null, arrays, and functions", () => {
   assert.deepEqual(externalRecord({ ok: true }), { ok: true });

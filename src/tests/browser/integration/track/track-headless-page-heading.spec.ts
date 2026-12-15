@@ -52,7 +52,9 @@ async function queryPageHeading(
         listener({ type: "get-page-heading" }, {}, (payload) => {
           const record = payload as { readonly title?: string } | undefined;
 
-          if (typeof record?.title === "string") replyBox.title = record.title;
+          if (typeof record?.title === "string") {
+            replyBox.title = record.title;
+          }
         });
       }
 

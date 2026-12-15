@@ -32,12 +32,12 @@ describe("content script runtime message routing", () => {
         { type: "open-hidden-probe-frame", probeId: 17, url: "" },
         sendResponse,
       ),
-    ).toBe(false);
+    ).toBeUndefined();
 
     expect(sendResponse).not.toHaveBeenCalled();
   });
 
-  test("should return the result for a valid hidden-frame request", () => {
+  test("should reply synchronously for a valid hidden-frame request", () => {
     const handlers = createMessageHandlers();
     const sendResponse = vi.fn();
 
@@ -50,7 +50,7 @@ describe("content script runtime message routing", () => {
         },
         sendResponse,
       ),
-    ).toBe(false);
+    ).toBeUndefined();
 
     expect(sendResponse).toHaveBeenCalledWith({ ok: true });
   });
@@ -68,6 +68,6 @@ describe("content script runtime message routing", () => {
         },
         vi.fn(),
       ),
-    ).toBe(false);
+    ).toBeUndefined();
   });
 });

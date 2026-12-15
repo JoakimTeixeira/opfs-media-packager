@@ -71,7 +71,12 @@ export function createTrackScanMessageHandlers({
       const key = outlineKey(tabId);
 
       enqueueDetection(async () => {
-        if ((await chrome.tabs.get(tabId)).url !== pageUrl) return;
+        const currentTab = await chrome.tabs.get(tabId);
+
+        if (currentTab.url !== pageUrl) {
+          return;
+        }
+
         await synchronizePageState(tabId, pageUrl);
         const stored = await chrome.storage.session.get(key);
         const existing = externalRecord(stored[key]);
@@ -80,11 +85,7 @@ export function createTrackScanMessageHandlers({
           ? existing.topics.length
           : 0;
 
-        if (
-          existing &&
-          existing.pageUrl === pageUrl &&
-          existingCount > topics.length
-        ) {
+        if (existing?.pageUrl === pageUrl && existingCount > topics.length) {
           return;
         }
 
@@ -141,9 +142,9 @@ export function createTrackScanMessageHandlers({
       return true;
     },
     "get-track-scan"(message, _sender, sendResponse) {
-      getTrackScan(String(message.scanId)).then((scan) =>
-        sendResponse({ scan }),
-      );
+      getTrackScan(String(message.scanId))
+        .then((scan) => sendResponse({ scan }))
+        .catch(() => sendResponse({ scan: null }));
 
       return true;
     },

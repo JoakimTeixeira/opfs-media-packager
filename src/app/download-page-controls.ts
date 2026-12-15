@@ -13,6 +13,8 @@ import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
 import type { ThrownValue } from "../lib/security/external-values.ts";
 import type { ActiveDownloadJob } from "./download-page-model.ts";
 
+const SAVE_DOWNLOAD_SETTINGS_ERROR_TITLE = "Could not save download settings";
+
 interface DownloadPageControlsState {
   manifestAnalysis: MasterManifestAnalysis | null;
   controller: AbortController | null;
@@ -105,7 +107,9 @@ export function createDownloadPageControls({
   });
 
   elements.skipVideoButton.addEventListener("click", () => {
-    if (!appState.trackRunActive || !appState.trackVideoActive) return;
+    if (!appState.trackRunActive || !appState.trackVideoActive) {
+      return;
+    }
 
     appState.trackVideoSkipped = true;
     elements.skipVideoButton.disabled = true;
@@ -147,9 +151,13 @@ export function createDownloadPageControls({
   });
 
   elements.concurrency.addEventListener("change", () => {
-    chrome.storage.local.set({
-      segmentConcurrency: Number(elements.concurrency.value),
-    });
+    chrome.storage.local
+      .set({
+        segmentConcurrency: Number(elements.concurrency.value),
+      })
+      .catch((error: ThrownValue) =>
+        setFailure(SAVE_DOWNLOAD_SETTINGS_ERROR_TITLE, error),
+      );
 
     syncTrackPreferencesFromControls();
   });
@@ -162,7 +170,12 @@ export function createDownloadPageControls({
       nextFormat,
     );
 
-    chrome.storage.local.set({ preferredOutput: elements.container.value });
+    chrome.storage.local
+      .set({ preferredOutput: elements.container.value })
+      .catch((error: ThrownValue) =>
+        setFailure(SAVE_DOWNLOAD_SETTINGS_ERROR_TITLE, error),
+      );
+
     updateOutputNote();
 
     if (appState.selectedSubtitleTrack) {
@@ -179,11 +192,19 @@ export function createDownloadPageControls({
         Number(elements.qualitySelect.value)
       ];
 
-    if (!selected) return;
+    if (!selected) {
+      return;
+    }
 
     appState.selectedQualityManifestUrl = selected.uri;
     appState.userSelectedQualityForUrl = elements.manifestUrl.value.trim();
-    chrome.storage.local.set({ preferredQualityLabel: selected.label });
+
+    chrome.storage.local
+      .set({ preferredQualityLabel: selected.label })
+      .catch((error: ThrownValue) =>
+        setFailure(SAVE_DOWNLOAD_SETTINGS_ERROR_TITLE, error),
+      );
+
     syncTrackPreferencesFromControls();
   });
 
@@ -201,24 +222,29 @@ export function createDownloadPageControls({
       updateOutputNote();
     });
 
-  window.addEventListener("error", (event) =>
+  globalThis.addEventListener("error", (event) =>
     setFailure("Something interrupted this page", event.error || event.message),
   );
 
-  window.addEventListener("unhandledrejection", (event) =>
+  globalThis.addEventListener("unhandledrejection", (event) =>
     setFailure("Something interrupted this download", event.reason),
   );
 
-  chrome.storage.session.get("lastDownloadRun").then((stored) => {
-    const previous = stored.lastDownloadRun as ActiveDownloadJob | undefined;
+  chrome.storage.session
+    .get("lastDownloadRun")
+    .then((stored) => {
+      const previous = stored.lastDownloadRun as ActiveDownloadJob | undefined;
 
-    if (previous?.state === "running" || previous?.state === "interrupted") {
-      setStatus(
-        "Previous download was interrupted",
-        `${previous.filename || "Video"} stopped after ${previous.completedSegments || 0} of ${previous.totalSegments || "?"} segments. Start it again from the video page.`,
-      );
-    }
-  });
+      if (previous?.state === "running" || previous?.state === "interrupted") {
+        setStatus(
+          "Previous download was interrupted",
+          `${previous.filename || "Video"} stopped after ${previous.completedSegments || 0} of ${previous.totalSegments || "?"} segments. Start it again from the video page.`,
+        );
+      }
+    })
+    .catch((error: ThrownValue) =>
+      setFailure("Could not check the previous download", error),
+    );
 
   return preferencesReady;
 }

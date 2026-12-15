@@ -48,7 +48,10 @@ export function createDocumentExportService(
       };
 
       const finishResolve = (): void => {
-        if (state.done) return;
+        if (state.done) {
+          return;
+        }
+
         state.done = true;
         cleanup();
         resolve();
@@ -57,7 +60,10 @@ export function createDocumentExportService(
       const onLoad = (): void => finishResolve();
 
       const onAbort = (): void => {
-        if (state.done) return;
+        if (state.done) {
+          return;
+        }
+
         state.done = true;
         cleanup();
         reject(new DOMException("Download cancelled", "AbortError"));
@@ -91,7 +97,10 @@ export function createDocumentExportService(
   }): Promise<T | undefined> {
     const safeUrl = safeMediaUrl(options.url);
 
-    if (!safeUrl) throw new Error("Unsafe export target URL.");
+    if (!safeUrl) {
+      throw new Error("Unsafe export target URL.");
+    }
+
     const frameToken = `${options.framePrefix}${crypto.randomUUID()}`;
     const frame = document.createElement("iframe");
 
@@ -141,7 +150,9 @@ export function createDocumentExportService(
   function collectDocumentSourceUrls(
     documents: TopicCompanionDocuments | undefined,
   ): readonly (string | undefined)[] {
-    if (!documents) return [];
+    if (!documents) {
+      return [];
+    }
 
     return [
       ...documents.pdfs.map((asset) => asset.sourceUrl),
@@ -162,7 +173,9 @@ export function createDocumentExportService(
   ): string | null {
     const existingDownloads = dependencies.existingDownloads();
 
-    if (!existingDownloads?.size) return null;
+    if (!existingDownloads?.size) {
+      return null;
+    }
 
     if (asset.kind === "pdf") {
       const candidate = peekUniqueDocumentFilename(
@@ -250,7 +263,7 @@ export function createDocumentExportService(
     readonly mime: string;
   }> {
     if (link.kind === "diagram") {
-      const response = await exportViaHiddenFrame<ExportDiagramResponse>({
+      const diagramResponse = await exportViaHiddenFrame<ExportDiagramResponse>({
         url: link.url,
         framePrefix: "opfs-media-packager-diagram-frame:",
         messageType: "export-diagram-svg",
@@ -259,14 +272,14 @@ export function createDocumentExportService(
         signal,
       });
 
-      if (!response?.svg || response.ok === false) {
+      if (!diagramResponse?.svg || diagramResponse.ok === false) {
         throw new Error(
-          response?.error || "Could not export Excalidraw diagram.",
+          diagramResponse?.error || "Could not export Excalidraw diagram.",
         );
       }
 
       return Object.freeze({
-        contents: response.svg,
+        contents: diagramResponse.svg,
         extension: "svg",
         mime: "image/svg+xml",
       });
@@ -274,7 +287,9 @@ export function createDocumentExportService(
 
     const safeSlidesUrl = safeMediaUrl(link.url);
 
-    if (!safeSlidesUrl) throw new Error("Unsafe slides URL.");
+    if (!safeSlidesUrl) {
+      throw new Error("Unsafe slides URL.");
+    }
 
     const response = await exportViaHiddenFrame<ExportSlidesResponse>({
       url: slidesStartUrl(safeSlidesUrl),
@@ -291,7 +306,9 @@ export function createDocumentExportService(
 
     const pdfBytes = bytesFromBase64(response.pdfBase64);
 
-    if (!pdfBytes.byteLength) throw new Error("Empty slide deck PDF.");
+    if (!pdfBytes.byteLength) {
+      throw new Error("Empty slide deck PDF.");
+    }
 
     return Object.freeze({
       contents: pdfBytes,

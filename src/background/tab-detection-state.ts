@@ -15,8 +15,13 @@ import type {
 
 export function createTabDetectionState() {
   function rawStoredStreams(value: ExternalRecord | null): ExternalValue[] {
-    if (Array.isArray(value?.streams)) return value.streams;
-    if (Array.isArray(value?.videos)) return value.videos;
+    if (Array.isArray(value?.streams)) {
+      return value.streams;
+    }
+
+    if (Array.isArray(value?.videos)) {
+      return value.videos;
+    }
 
     return [];
   }
@@ -70,7 +75,9 @@ export function createTabDetectionState() {
   ): Promise<TabDetectionState> {
     const state = await getState(tabId);
 
-    if (!pageUrl || state.pageUrl === pageUrl) return state;
+    if (!pageUrl || state.pageUrl === pageUrl) {
+      return state;
+    }
 
     if (!state.pageUrl) {
       const boundState: TabDetectionState = { ...state, pageUrl };

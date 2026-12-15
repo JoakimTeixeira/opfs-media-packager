@@ -39,8 +39,13 @@ const BLOCK_HTML_TAGS = new Set([
 function extractPreText(children: readonly HtmlChild[]): string {
   return children
     .map((child) => {
-      if (child.kind === "text") return child.text;
-      if (child.tag === "br") return "\n";
+      if (child.kind === "text") {
+        return child.text;
+      }
+
+      if (child.tag === "br") {
+        return "\n";
+      }
 
       const inner = extractPreText(child.children);
 
@@ -55,13 +60,17 @@ function extractCodeLanguage(element: HtmlElementNode): string {
     /(?:language-|lang-)([a-z0-9_+-]+)/i.exec(element.attrs.class ?? "")?.[1] ||
     "";
 
-  if (direct) return direct;
+  if (direct) {
+    return direct;
+  }
 
   const firstElement = element.children.find(
     (child): child is HtmlElementNode => child.kind === "element",
   );
 
-  if (!firstElement || firstElement.tag !== "code") return "";
+  if (firstElement?.tag !== "code") {
+    return "";
+  }
 
   return (
     firstElement.attrs["data-language"] ||
@@ -90,7 +99,9 @@ function marksForInlineTag(
 
   const simpleType = simpleMarkMap[element.tag];
 
-  if (simpleType) return [...currentMarks, { type: simpleType }];
+  if (simpleType) {
+    return [...currentMarks, { type: simpleType }];
+  }
 
   if (element.tag === "a") {
     const href = safeMarkdownHref(element.attrs.href, pageUrl);
@@ -113,7 +124,9 @@ function htmlChildrenToInlineTiptap(
       return [{ type: "text", text: child.text.replace(/\s+/g, " "), marks }];
     }
 
-    if (child.tag === "br") return [{ type: "hardBreak" }];
+    if (child.tag === "br") {
+      return [{ type: "hardBreak" }];
+    }
 
     const nextMarks = marksForInlineTag(child, marks, pageUrl);
 
@@ -129,7 +142,9 @@ function buildListTiptapNode(
     [];
 
   for (const child of element.children) {
-    if (child.kind !== "element") continue;
+    if (child.kind !== "element") {
+      continue;
+    }
 
     if (child.tag === "li") {
       items.push({
@@ -142,9 +157,11 @@ function buildListTiptapNode(
 
     if (child.tag === "ul" || child.tag === "ol") {
       const nested = buildListTiptapNode(child, pageUrl);
-      const lastTopic = items[items.length - 1];
+      const lastTopic = items.at(-1);
 
-      if (lastTopic) lastTopic.content.push(nested);
+      if (lastTopic) {
+        lastTopic.content.push(nested);
+      }
     }
   }
 
@@ -211,7 +228,9 @@ function htmlElementToBlockTiptap(
     ];
   }
 
-  if (element.tag === "hr") return [{ type: "horizontalRule" }];
+  if (element.tag === "hr") {
+    return [{ type: "horizontalRule" }];
+  }
 
   return htmlChildrenToBlockTiptap(element.children, pageUrl);
 }
@@ -224,7 +243,9 @@ export function htmlChildrenToBlockTiptap(
   const inlineRun: HtmlChild[] = [];
 
   const flushInlineRun = (): void => {
-    if (inlineRun.length === 0) return;
+    if (inlineRun.length === 0) {
+      return;
+    }
 
     const inlineNodes = htmlChildrenToInlineTiptap(inlineRun, [], pageUrl);
 

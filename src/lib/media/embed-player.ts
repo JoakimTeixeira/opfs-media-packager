@@ -3,13 +3,13 @@ import {
   type ExternalRecord,
   type ExternalValue,
 } from "../security/external-values.ts";
-import { safeMediaUrl } from "../security/security.ts";
+import { safeHttpsUrl, safeMediaUrl } from "../security/security.ts";
 import {
-  sortHlsQualityOptions,
   type RawSubtitleTrack,
   type VideoQualityOption,
 } from "./hls-master.ts";
 import { normalizeEmbedPlayerUrl } from "./embed-player-url.ts";
+import { extractProgressiveOptionsFromFiles } from "./embed-player-progressive.ts";
 
 export {
   extractNestedEmbedPlayerUrl,
@@ -43,15 +43,6 @@ interface ParsedEmbedPlayerConfig {
   readonly title: string;
 }
 
-function parseSafeHttpsUrl(value: ExternalValue): URL | null {
-  const safe = safeMediaUrl(value);
-
-  if (!safe) return null;
-  const parsed = new URL(safe);
-
-  return parsed.protocol === "https:" ? parsed : null;
-}
-
 /** Builds a scoped Referer/Origin rule for an embedded player request. */
 export function embedPlayerAuthorizationRule(
   embedUrl: ExternalValue,
@@ -60,7 +51,7 @@ export function embedPlayerAuthorizationRule(
   ruleId = 910002,
 ): EmbedAuthorizationRule | null {
   const normalizedEmbed = normalizeEmbedPlayerUrl(embedUrl);
-  const safeSource = parseSafeHttpsUrl(sourcePageUrl);
+  const safeSource = safeHttpsUrl(sourcePageUrl);
 
   if (
     !normalizedEmbed ||
@@ -122,15 +113,15 @@ function stepStringState(state: BraceScanState, character: string): void {
     return;
   }
 
-  if (character === '"') state.inString = false;
+  if (character === '"') {
+    state.inString = false;
+  }
 }
 
 function extractBalancedJsonObject(
   source: string,
   openBraceIndex: number,
 ): string | null {
-  if (source[openBraceIndex] !== "{") return null;
-
   const state: BraceScanState = {
     index: openBraceIndex,
     depth: 0,
@@ -147,9 +138,17 @@ function extractBalancedJsonObject(
       continue;
     }
 
-    if (character === '"') state.inString = true;
-    if (character === "{") state.depth += 1;
-    if (character === "}") state.depth -= 1;
+    if (character === '"') {
+      state.inString = true;
+    }
+
+    if (character === "{") {
+      state.depth += 1;
+    }
+
+    if (character === "}") {
+      state.depth -= 1;
+    }
 
     if (state.depth === 0 && character === "}") {
       return source.slice(openBraceIndex, state.index + 1);
@@ -178,31 +177,41 @@ function tryParseJsonRecord(snippet: string): ExternalRecord | null {
 function parseConfigRecordFromText(text: string): ExternalRecord | null {
   const trimmed = text.trim();
 
-  if (trimmed.startsWith("{")) return tryParseJsonRecord(trimmed);
+  if (trimmed.startsWith("{")) {
+    return tryParseJsonRecord(trimmed);
+  }
 
   for (const pattern of CONFIG_MARKER_PATTERNS) {
     const match = pattern.exec(text);
 
-    if (!match) continue;
+    if (!match) {
+      continue;
+    }
 
     const startIndex =
       pattern === CONFIG_MARKER_PATTERNS[2]
         ? text.lastIndexOf("{", match.index)
         : text.indexOf("{", match.index + match[0].length);
 
-    if (startIndex < 0) continue;
+    if (startIndex < 0) {
+      continue;
+    }
 
     const snippet = extractBalancedJsonObject(text, startIndex);
     const record = snippet ? tryParseJsonRecord(snippet) : null;
 
-    if (record) return record;
+    if (record) {
+      return record;
+    }
   }
 
   return null;
 }
 
 function resolveOptionalSafeUrl(raw: ExternalValue, baseUrl: string): string {
-  if (typeof raw !== "string" || !raw.trim()) return "";
+  if (typeof raw !== "string" || !raw.trim()) {
+    return "";
+  }
 
   try {
     return safeMediaUrl(new URL(raw.trim(), baseUrl).href) || "";
@@ -227,7 +236,9 @@ function extractHlsUrlFromFiles(
   const hls = externalRecord(filesRecord?.hls);
   const cdns = externalRecord(hls?.cdns);
 
-  if (!cdns) return "";
+  if (!cdns) {
+    return "";
+  }
 
   const defaultName =
     typeof hls?.default_cdn === "string" ? hls.default_cdn : "";
@@ -237,53 +248,19 @@ function extractHlsUrlFromFiles(
       ? cdnStreamUrl(cdns[defaultName], baseUrl)
       : "";
 
-  if (preferred) return preferred;
+  if (preferred) {
+    return preferred;
+  }
 
   for (const entry of Object.values(cdns)) {
     const candidate = cdnStreamUrl(entry, baseUrl);
 
-    if (candidate) return candidate;
+    if (candidate) {
+      return candidate;
+    }
   }
 
   return "";
-}
-
-function formatProgressiveLabel(record: ExternalRecord): string {
-  const height = typeof record.height === "number" ? record.height : 0;
-  const width = typeof record.width === "number" ? record.width : 0;
-
-  if (height > 0 && width > 0) return `${height}p (${width}×${height})`;
-  if (height > 0) return `${height}p`;
-
-  return typeof record.quality === "string" ? record.quality.trim() : "";
-}
-
-function extractProgressiveOptionsFromFiles(
-  filesRecord: ExternalRecord | null,
-  baseUrl: string,
-): readonly VideoQualityOption[] {
-  const rawList = filesRecord?.progressive;
-
-  if (!Array.isArray(rawList)) return Object.freeze([]);
-
-  const options: VideoQualityOption[] = [];
-  const seenLabels = new Set<string>();
-
-  for (const entry of rawList) {
-    const record = externalRecord(entry);
-
-    if (!record) continue;
-
-    const url = resolveOptionalSafeUrl(record.url, baseUrl);
-    const label = formatProgressiveLabel(record);
-
-    if (!url || !label || seenLabels.has(label.toLowerCase())) continue;
-
-    seenLabels.add(label.toLowerCase());
-    options.push(Object.freeze({ url, label }));
-  }
-
-  return Object.freeze(sortHlsQualityOptions(options));
 }
 
 function trimmedStringField(
@@ -293,7 +270,9 @@ function trimmedStringField(
   for (const key of keys) {
     const value = record[key];
 
-    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
   }
 
   return "";
@@ -306,7 +285,9 @@ function parseTextTrackEntry(
   const record = externalRecord(entry);
   const url = record ? resolveOptionalSafeUrl(record.url, baseUrl) : "";
 
-  if (!record || !url) return null;
+  if (!record || !url) {
+    return null;
+  }
 
   const language = trimmedStringField(record, ["lang", "language"]);
   const label = trimmedStringField(record, ["label"]) || language || "Subtitle";
@@ -320,7 +301,9 @@ function extractTextTracksFromRequest(
 ): readonly RawSubtitleTrack[] {
   const rawTracks = requestRecord?.text_tracks;
 
-  if (!Array.isArray(rawTracks)) return Object.freeze([]);
+  if (!Array.isArray(rawTracks)) {
+    return Object.freeze([]);
+  }
 
   const seenUrls = new Set<string>();
   const tracks: RawSubtitleTrack[] = [];
@@ -328,7 +311,9 @@ function extractTextTracksFromRequest(
   for (const entry of rawTracks) {
     const track = parseTextTrackEntry(entry, baseUrl);
 
-    if (!track || seenUrls.has(track.url)) continue;
+    if (!track || seenUrls.has(track.url)) {
+      continue;
+    }
 
     seenUrls.add(track.url);
     tracks.push(track);
@@ -342,22 +327,34 @@ export function parseEmbedPlayerConfig(
   payloadText: string,
   baseUrl: string,
 ): ParsedEmbedPlayerConfig | null {
-  if (!payloadText.trim()) return null;
+  if (!payloadText.trim()) {
+    return null;
+  }
 
   const root = parseConfigRecordFromText(payloadText);
 
-  if (!root) return null;
+  if (!root) {
+    return null;
+  }
 
   const request = externalRecord(root.request);
   const files = externalRecord(request?.files);
   const video = externalRecord(root.video);
 
   const hlsUrl = extractHlsUrlFromFiles(files, baseUrl);
-  const progressiveOptions = extractProgressiveOptionsFromFiles(files, baseUrl);
+
+  const progressiveOptions = extractProgressiveOptionsFromFiles(
+    files,
+    baseUrl,
+    resolveOptionalSafeUrl,
+  );
+
   const subtitles = extractTextTracksFromRequest(request, baseUrl);
   const title = typeof video?.title === "string" ? video.title.trim() : "";
 
-  if (!hlsUrl && !progressiveOptions.length && !subtitles.length) return null;
+  if (!hlsUrl && !progressiveOptions.length && !subtitles.length) {
+    return null;
+  }
 
   return Object.freeze({
     hlsUrl,

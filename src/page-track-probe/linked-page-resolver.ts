@@ -90,7 +90,9 @@ export function createLinkedPageResolver(
       encodeURIComponent(toTopicId),
     );
 
-    if (!fromSectionId || !toSectionId) return withTopic;
+    if (!fromSectionId || !toSectionId) {
+      return withTopic;
+    }
 
     return withTopic.replaceAll(fromSectionId, encodeURIComponent(toSectionId));
   }
@@ -141,8 +143,7 @@ export function createLinkedPageResolver(
       spaceOverviewPath.exec(location.pathname);
 
     if (
-      !currentRoute ||
-      linkedTopicRoute[1].toLowerCase() !== currentRoute[1].toLowerCase() ||
+      linkedTopicRoute[1].toLowerCase() !== currentRoute?.[1].toLowerCase() ||
       parsed.origin !== location.origin
     ) {
       return Object.freeze({ stream: null, rateLimited: false });
@@ -153,7 +154,9 @@ export function createLinkedPageResolver(
       linkedTopicRoute[2],
     );
 
-    if (!template) return Object.freeze({ stream: null, rateLimited: false });
+    if (!template) {
+      return Object.freeze({ stream: null, rateLimited: false });
+    }
 
     const fetched = await fetchGenericTopicPayload(
       template,
@@ -211,7 +214,9 @@ export function createLinkedPageResolver(
   }
 
   async function resolveLinkedPageHtml(parsed: URL): Promise<LinkedHtmlResult> {
-    if (parsed.origin !== location.origin) return emptyLinkedHtmlResult;
+    if (parsed.origin !== location.origin) {
+      return emptyLinkedHtmlResult;
+    }
 
     const outcome = await dependencies.fetchOriginResponseWithBackoff(
       parsed.href,
@@ -354,7 +359,9 @@ export function createLinkedPageResolver(
         });
       }
 
-      if (resolved.iframeUrl) preferredFallbacks.push(resolved.iframeUrl);
+      if (resolved.iframeUrl) {
+        preferredFallbacks.push(resolved.iframeUrl);
+      }
     }
 
     return Object.freeze({

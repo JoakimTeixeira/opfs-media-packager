@@ -39,7 +39,9 @@ export function createPageSubtitleService(
     for (const host of document.querySelectorAll(
       "hls-video, mux-video, video-js, media-controller, [data-player]",
     )) {
-      if (host.shadowRoot) roots.push(host.shadowRoot);
+      if (host.shadowRoot) {
+        roots.push(host.shadowRoot);
+      }
     }
 
     return roots.flatMap((root) => [
@@ -50,7 +52,9 @@ export function createPageSubtitleService(
   function collectPerformanceSubtitleTracks(
     seen: Set<string>,
   ): PageSubtitleTrack[] {
-    if (typeof performance?.getEntriesByType !== "function") return [];
+    if (typeof performance?.getEntriesByType !== "function") {
+      return [];
+    }
 
     const entries = performance
       .getEntriesByType("resource")
@@ -126,11 +130,17 @@ export function createPageSubtitleService(
 
   /** Reports newly declared subtitle tracks to the extension. */
   function reportTracks(force = false): void {
-    if (hiddenOutlineId()) return;
+    if (hiddenOutlineId()) {
+      return;
+    }
+
     const tracks: PageSubtitleTrack[] = [];
 
     for (const track of collectPageSubtitleTracks()) {
-      if (!force && sentTracks.has(track.url)) continue;
+      if (!force && sentTracks.has(track.url)) {
+        continue;
+      }
+
       sentTracks.add(track.url);
       tracks.push(track);
     }

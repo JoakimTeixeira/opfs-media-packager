@@ -90,11 +90,15 @@ export function createTrackVideoDownloader(
     savedFilename: string,
     signal: AbortSignal,
   ): Promise<boolean> {
-    if (!track?.url) return false;
+    if (!track?.url) {
+      return false;
+    }
 
     const subName = subtitleFilename(savedFilename, track.url);
 
-    if (isAlreadyDownloadedFile(subName)) return false;
+    if (isAlreadyDownloadedFile(subName)) {
+      return false;
+    }
 
     try {
       const text = await subtitleText(track, signal);
@@ -123,7 +127,9 @@ export function createTrackVideoDownloader(
   }> {
     const safeUrl = safeMediaUrl(item.url || "");
 
-    if (!safeUrl) throw new Error("Unsafe direct video URL.");
+    if (!safeUrl) {
+      throw new Error("Unsafe direct video URL.");
+    }
 
     const topicTitle = item.title || "video";
     const savedFilename = directVideoFilename(topicTitle, safeUrl);
@@ -238,7 +244,9 @@ export function createTrackVideoDownloader(
 
     const track = videoEntry.subtitles?.[0];
 
-    if (!track?.url) return { outcome: "completed", saved: false };
+    if (!track?.url) {
+      return { outcome: "completed", saved: false };
+    }
 
     const subName = subtitleFilename(savedFilename, track.url);
 

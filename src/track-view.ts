@@ -179,7 +179,9 @@ export function downloadButtonLabel(
       : "Download selected topics";
   }
 
-  if (selectedCount === 0) return "Select at least one topic";
+  if (selectedCount === 0) {
+    return "Select at least one topic";
+  }
 
   const prefix = mode === "documents" ? "Download documents for " : "Download ";
 
@@ -194,15 +196,25 @@ export function selectionUnitLabel(
   mode: TrackDownloadMode,
   allHaveVideo: boolean,
 ): "topic" | "video" {
-  if (mode === "documents") return "topic";
-  if (mode === "all" && !allHaveVideo) return "topic";
+  if (mode === "documents") {
+    return "topic";
+  }
+
+  if (mode === "all" && !allHaveVideo) {
+    return "topic";
+  }
 
   return "video";
 }
 
 export function emptySelectionLabel(mode: TrackDownloadMode): string {
-  if (mode === "documents") return "No companion documents detected yet";
-  if (mode === "videos") return "No videos detected yet";
+  if (mode === "documents") {
+    return "No companion documents detected yet";
+  }
+
+  if (mode === "videos") {
+    return "No videos detected yet";
+  }
 
   return "No downloadable topics detected yet";
 }

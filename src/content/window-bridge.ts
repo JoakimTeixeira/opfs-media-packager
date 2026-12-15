@@ -47,10 +47,16 @@ export function installWindowBridge(
       });
     },
     "probe-track-topics-ack"(data) {
-      if (typeof data.requestId !== "string") return;
+      if (typeof data.requestId !== "string") {
+        return;
+      }
+
       const pending = pendingTrackProbes.get(data.requestId);
 
-      if (!pending || pending.ackDone) return;
+      if (!pending || pending.ackDone) {
+        return;
+      }
+
       pending.ackDone = true;
       clearTimeout(pending.ackTimer);
       pending.sendResponse({ ok: true });
@@ -98,7 +104,9 @@ export function installWindowBridge(
       });
     },
     "track-stream"(data) {
-      if (!isCurrentPageMessage(data)) return;
+      if (!isCurrentPageMessage(data)) {
+        return;
+      }
 
       sendMessage({
         type: "page-track-stream",
@@ -122,7 +130,10 @@ export function installWindowBridge(
       });
     },
     "track-outline"(data) {
-      if (!isTrackOutlinePayload(data.outline)) return;
+      if (!isTrackOutlinePayload(data.outline)) {
+        return;
+      }
+
       publishTrackOutline(data.outline, true);
     },
     "page-topic-documents"(data) {
@@ -145,7 +156,7 @@ export function installWindowBridge(
       : null;
 
     if (
-      event.source !== window ||
+      event.source !== globalThis.self ||
       event.origin !== location.origin ||
       data?.source !== "opfs-media-packager"
     ) {
@@ -157,6 +168,8 @@ export function installWindowBridge(
         ? handlers[data.type]
         : null;
 
-    if (handler) handler(data);
+    if (handler) {
+      handler(data);
+    }
   });
 }

@@ -10,7 +10,9 @@ export function createTrackScanStore() {
     const stored = await chrome.storage.session.get(trackScanKey(scanId));
     const scan = stored[trackScanKey(scanId)] as TrackScan | undefined;
 
-    if (!scan) return null;
+    if (!scan) {
+      return null;
+    }
 
     return {
       ...scan,
@@ -48,10 +50,16 @@ export function createTrackScanStore() {
       .then(async (): Promise<TrackScan | null> => {
         const scan = await getTrackScan(scanId);
 
-        if (!scan) return null;
+        if (!scan) {
+          return null;
+        }
+
         const updated = transform(scan);
 
-        if (!updated) return scan;
+        if (!updated) {
+          return scan;
+        }
+
         await setTrackScan(updated);
 
         return updated;

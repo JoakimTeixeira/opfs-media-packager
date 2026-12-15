@@ -46,18 +46,25 @@ function objectRecord(value: ExternalValue): ExternalRecord | null {
 function availableQualityOptions(
   candidates: ExternalValue,
 ): readonly VideoQualityOption[] {
-  if (!Array.isArray(candidates)) return Object.freeze([]);
+  if (!Array.isArray(candidates)) {
+    return Object.freeze([]);
+  }
 
   return Object.freeze(
     candidates.slice(0, 10).flatMap((candidate): VideoQualityOption[] => {
       const record = objectRecord(candidate);
 
-      if (!record) return [];
+      if (!record) {
+        return [];
+      }
+
       const url = safeMediaUrl(record.url);
       const label = boundedText(record.label, 80).trim();
       const audioUri = safeMediaUrl(record.audioUri);
 
-      if (!url || !/^\d{3,4}p(?:\s|\(|$)/i.test(label)) return [];
+      if (!url || !/^\d{3,4}p(?:\s|\(|$)/i.test(label)) {
+        return [];
+      }
 
       return [
         Object.freeze({
@@ -77,7 +84,9 @@ export function isTrustedExtensionSender(
 ): boolean {
   const record = objectRecord(sender);
 
-  if (!record) return false;
+  if (!record) {
+    return false;
+  }
 
   return (
     record.id === extensionId &&
@@ -92,7 +101,9 @@ export function isTrustedApiTrackSender(
 ): boolean {
   const record = objectRecord(sender);
 
-  if (!record) return false;
+  if (!record) {
+    return false;
+  }
 
   return (
     record.id === extensionId &&
@@ -107,8 +118,13 @@ export function isTrustedTrackSender(
 ): boolean {
   const record = objectRecord(sender);
 
-  if (!record) return false;
-  if (record.id !== extensionId || record.frameId !== 0) return false;
+  if (!record) {
+    return false;
+  }
+
+  if (record.id !== extensionId || record.frameId !== 0) {
+    return false;
+  }
 
   return isTrackPage(record.url);
 }
@@ -123,7 +139,9 @@ export function isTrustedTrackFrameSender(
 ): boolean {
   const record = objectRecord(sender);
 
-  if (!record) return false;
+  if (!record) {
+    return false;
+  }
 
   if (record.id !== extensionId || !validTabId(record.frameId)) {
     return false;
@@ -135,11 +153,16 @@ export function isTrustedTrackFrameSender(
 function validatedRequestSubtitle(
   rawSubtitle: ExternalValue,
 ): ValidatedSubtitleTrack | null | undefined {
-  if (!rawSubtitle) return null;
+  if (!rawSubtitle) {
+    return null;
+  }
+
   const subtitle = objectRecord(rawSubtitle);
   const subtitleUrl = subtitle ? safeMediaUrl(subtitle.url) : null;
 
-  if (!subtitle || !subtitleUrl) return undefined;
+  if (!subtitle || !subtitleUrl) {
+    return undefined;
+  }
 
   return Object.freeze({
     url: subtitleUrl,
@@ -162,7 +185,10 @@ export function validatedDownloadRequest(
 ): ValidatedDownloadRequest | null {
   const record = objectRecord(candidate);
 
-  if (!record) return null;
+  if (!record) {
+    return null;
+  }
+
   const downloadMode = trackDownloadModeOrDefault(record.downloadMode);
   const url = safeMediaUrl(record.url) || "";
 
@@ -181,7 +207,9 @@ export function validatedDownloadRequest(
 
   const subtitle = validatedRequestSubtitle(record.subtitle);
 
-  if (subtitle === undefined) return null;
+  if (subtitle === undefined) {
+    return null;
+  }
 
   return Object.freeze({
     url,

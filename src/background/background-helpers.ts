@@ -25,7 +25,10 @@ export function isPresent<Value>(
 }
 
 export function errorMessage(error: ThrownValue, fallback = ""): string {
-  if (error instanceof Error && error.message) return error.message;
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+
   const record = externalRecord(error);
 
   return typeof record?.message === "string" && record.message
@@ -34,7 +37,9 @@ export function errorMessage(error: ThrownValue, fallback = ""): string {
 }
 
 export function originOfUrl(rawUrl: string): string {
-  if (!rawUrl) return "";
+  if (!rawUrl) {
+    return "";
+  }
 
   try {
     return new URL(rawUrl).origin;
@@ -84,7 +89,7 @@ export function topicsFromOutline(
   );
 
   return usableTrackTopics(
-    limit !== undefined ? validTopics.slice(0, limit) : validTopics,
+    limit === undefined ? validTopics : validTopics.slice(0, limit),
   );
 }
 
@@ -102,7 +107,9 @@ export function resolveHiddenFrameProbe(
   if (frameId > 0) {
     const direct = probes.get(keyForFrame(tabId, frameId));
 
-    if (direct) return direct;
+    if (direct) {
+      return direct;
+    }
   }
 
   if (parentFrameId > 0) {
@@ -115,7 +122,9 @@ export function resolveHiddenFrameProbe(
 export async function ensureMainWorldProbeInjected(
   tabId: number,
 ): Promise<boolean> {
-  if (!chrome.scripting?.executeScript) return false;
+  if (!chrome.scripting?.executeScript) {
+    return false;
+  }
 
   return chrome.scripting
     .executeScript({
@@ -144,9 +153,8 @@ export function resolveActiveHeadlessProbe(
 
   const active = activeProbes.get(requestId);
 
-  return active &&
-    active.tabId === sender.tab.id &&
-    active.frameId === (sender.frameId ?? 0)
+  return active?.tabId === sender.tab.id &&
+    active?.frameId === (sender.frameId ?? 0)
     ? active
     : null;
 }

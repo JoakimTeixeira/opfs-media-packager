@@ -200,7 +200,9 @@ export function createNonvideoTopicDownloadService({
 
     const track = item.subtitles?.[0];
 
-    if (!track?.url) return { outcome: "completed", saved: false };
+    if (!track?.url) {
+      return { outcome: "completed", saved: false };
+    }
 
     const topicTitle = item.title || "video";
     const targetName = subtitleFilename(videoFilename(topicTitle), track.url);
@@ -330,7 +332,9 @@ export function createNonvideoTopicDownloadService({
         100,
       );
 
-      if (subtitleResult.saved) activity.downloadedAny = true;
+      if (subtitleResult.saved) {
+        activity.downloadedAny = true;
+      }
     }
 
     if (mode !== "videos" && countTopicCompanionDocuments(item.documents) > 0) {
@@ -349,7 +353,9 @@ export function createNonvideoTopicDownloadService({
         return Object.freeze({ status: "cancelled" });
       }
 
-      if (documentsResult.savedCount > 0) activity.downloadedAny = true;
+      if (documentsResult.savedCount > 0) {
+        activity.downloadedAny = true;
+      }
     }
 
     await recordCompletedTrackTopic(item);

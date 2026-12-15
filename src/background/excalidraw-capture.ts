@@ -16,7 +16,10 @@ export async function runExcalidrawSvgExport(): Promise<
     while (Date.now() < deadline) {
       const found = probe();
 
-      if (found !== null && found !== undefined) return found;
+      if (found !== null && found !== undefined) {
+        return found;
+      }
+
       await sleep(100);
     }
 
@@ -32,7 +35,9 @@ export async function runExcalidrawSvgExport(): Promise<
       10000,
     );
 
-    if (!element) throw new Error(missingError);
+    if (!element) {
+      throw new Error(missingError);
+    }
 
     return element;
   };
@@ -54,9 +59,13 @@ export async function runExcalidrawSvgExport(): Promise<
         ? (chunk as { readonly data: ExternalValue }).data
         : chunk;
 
-    if (raw instanceof Blob) return raw.text();
+    if (raw instanceof Blob) {
+      return raw.text();
+    }
 
-    if (typeof raw === "string") return raw;
+    if (typeof raw === "string") {
+      return raw;
+    }
 
     return new TextDecoder().decode(raw as BufferSource);
   };
@@ -80,7 +89,9 @@ export async function runExcalidrawSvgExport(): Promise<
         return /\b1\s*[\u00d7x]\b/i.test(label.trim()) || radio.value === "1";
       }) || radios[0];
 
-    if (matchRadio && !matchRadio.checked) matchRadio.click();
+    if (matchRadio && !matchRadio.checked) {
+      matchRadio.click();
+    }
   };
 
   const ready = await waitUntil(
@@ -117,7 +128,7 @@ export async function runExcalidrawSvgExport(): Promise<
     }
   };
 
-  const pickerWindow = window as ExternalValue as {
+  const pickerWindow = globalThis as ExternalValue as {
     showSaveFilePicker?: (options?: ExternalValue) => Promise<ExternalValue>;
   };
 
@@ -213,8 +224,14 @@ export async function runExcalidrawSvgExport(): Promise<
           : "Could not export Excalidraw SVG.",
     };
   } finally {
-    if (hasPicker) pickerWindow.showSaveFilePicker = origPicker;
-    if (!hasPicker) delete pickerWindow.showSaveFilePicker;
+    if (hasPicker) {
+      pickerWindow.showSaveFilePicker = origPicker;
+    }
+
+    if (!hasPicker) {
+      delete pickerWindow.showSaveFilePicker;
+    }
+
     URL.createObjectURL = origCreateObjectUrl;
     HTMLAnchorElement.prototype.click = origAnchorClick;
   }

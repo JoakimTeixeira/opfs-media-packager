@@ -50,13 +50,18 @@ export function createExportFrameService(extensionOrigin: string) {
   ): Promise<number | null> {
     const ready = readyExportFrames.get(token);
 
-    if (ready && ready.tabId === tabId) return Promise.resolve(ready.frameId);
+    if (ready?.tabId === tabId) {
+      return Promise.resolve(ready.frameId);
+    }
 
     return new Promise((resolve) => {
       const state = { settled: false };
 
       const settle = (frameId: number | null): void => {
-        if (state.settled) return;
+        if (state.settled) {
+          return;
+        }
+
         state.settled = true;
         clearTimeout(timer);
         pendingExportFrames.delete(token);
@@ -77,13 +82,17 @@ export function createExportFrameService(extensionOrigin: string) {
     const cutoff = Date.now() - 120000;
 
     for (const [key, entry] of readyExportFrames.entries()) {
-      if (entry.recordedAt < cutoff) readyExportFrames.delete(key);
+      if (entry.recordedAt < cutoff) {
+        readyExportFrames.delete(key);
+      }
     }
 
     readyExportFrames.set(token, { tabId, frameId, recordedAt: Date.now() });
     const pending = pendingExportFrames.get(token);
 
-    if (pending && pending.tabId === tabId) pending.resolve(frameId);
+    if (pending?.tabId === tabId) {
+      pending.resolve(frameId);
+    }
   }
 
   function handleExportFrameReady(
@@ -238,7 +247,9 @@ export function createExportFrameService(extensionOrigin: string) {
   > {
     const safeUrl = safeMediaUrl(rawUrl);
 
-    if (!safeUrl) return { ok: false, error: "Invalid slides URL." };
+    if (!safeUrl) {
+      return { ok: false, error: "Invalid slides URL." };
+    }
 
     if (
       !validTabId(senderTabId) ||

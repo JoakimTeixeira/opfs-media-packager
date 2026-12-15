@@ -52,7 +52,9 @@ export function createSidebarNavigationService(
     matches: readonly Element[],
     normalizedSection: string,
   ): readonly Element[] {
-    if (matches.length <= 1 || !normalizedSection) return matches;
+    if (matches.length <= 1 || !normalizedSection) {
+      return matches;
+    }
 
     const inSection = matches.filter(
       (element) =>
@@ -68,7 +70,9 @@ export function createSidebarNavigationService(
     normalizedTarget: string,
     normalizedSection: string,
   ): boolean {
-    if (!activeRow) return false;
+    if (!activeRow) {
+      return false;
+    }
 
     const activeKey = normalizeTopicKey(topicTitle(activeRow));
     const exactActiveMatch = activeKey === normalizedTarget;
@@ -82,8 +86,13 @@ export function createSidebarNavigationService(
       exactButtons.length === 0 &&
       matchesTruncatedSidebarTitle(activeKey, normalizedTarget);
 
-    if (!exactActiveMatch && !truncatedActiveMatch) return false;
-    if (!normalizedSection) return true;
+    if (!exactActiveMatch && !truncatedActiveMatch) {
+      return false;
+    }
+
+    if (!normalizedSection) {
+      return true;
+    }
 
     const hasSidebarCandidate =
       exactButtons.length > 0 ||
@@ -95,7 +104,9 @@ export function createSidebarNavigationService(
           ),
         ));
 
-    if (!hasSidebarCandidate) return true;
+    if (!hasSidebarCandidate) {
+      return true;
+    }
 
     return (
       normalizeTopicKey(sidebarSectionTitle(activeRow)) === normalizedSection
@@ -161,7 +172,9 @@ export function createSidebarNavigationService(
       const expanded = expandSidebarSections();
       const buttons = sidebarTopicButtons();
 
-      if (!buttons.length) return null;
+      if (!buttons.length) {
+        return null;
+      }
 
       if (normalizedTarget) {
         const sidebar = buttons[0].closest("aside, [role=complementary]");
@@ -187,8 +200,13 @@ export function createSidebarNavigationService(
           normalizedSection,
         );
 
-        if (byTitle instanceof HTMLElement) return clickButton(byTitle);
-        if (expanded || !allowIndexFallback) return null;
+        if (byTitle instanceof HTMLElement) {
+          return clickButton(byTitle);
+        }
+
+        if (expanded || !allowIndexFallback) {
+          return null;
+        }
       }
 
       const button =
@@ -201,7 +219,9 @@ export function createSidebarNavigationService(
 
     const immediate = tryClick(false);
 
-    if (immediate) return Promise.resolve(immediate);
+    if (immediate) {
+      return Promise.resolve(immediate);
+    }
 
     return new Promise<SidebarClickResult>((resolve) => {
       const finish = (result: SidebarClickResult | null): void => {
@@ -213,7 +233,9 @@ export function createSidebarNavigationService(
       const observer = new MutationObserver(() => {
         const result = tryClick(false);
 
-        if (result) finish(result);
+        if (result) {
+          finish(result);
+        }
       });
 
       const timeout = setTimeout(() => finish(tryClick(true)), 5000);
@@ -247,8 +269,13 @@ export function createSidebarNavigationService(
         TOPIC_BADGE_PATTERN.test(line),
       ).length;
 
-      if (badgeCount > 1) break;
-      if (isSidebarTopicElement(current)) validAncestors.push(current);
+      if (badgeCount > 1) {
+        break;
+      }
+
+      if (isSidebarTopicElement(current)) {
+        validAncestors.push(current);
+      }
     }
 
     return validAncestors.at(-1) || null;
@@ -275,7 +302,9 @@ export function createSidebarNavigationService(
         .map((candidate) => activeRowFromBadge(candidate, sidebar, buttonSet))
         .find((row): row is Element => row !== null) || null;
 
-    if (byBadge) return byBadge;
+    if (byBadge) {
+      return byBadge;
+    }
 
     // Fallback for custom track nouns (e.g., "Mentoria", "Desafio") when the
     // active row is a non-button thumbnail card rendered beside topic buttons.
@@ -293,7 +322,9 @@ export function createSidebarNavigationService(
           isSidebarTopicElement(child),
       );
 
-      if (siblingRow) return siblingRow;
+      if (siblingRow) {
+        return siblingRow;
+      }
     }
 
     return null;

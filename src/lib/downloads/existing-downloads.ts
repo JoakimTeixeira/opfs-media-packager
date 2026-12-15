@@ -1,3 +1,5 @@
+import { trimTrailingCharacters } from "../shared/text-normalization.ts";
+
 interface ExistingDownloadCandidate {
   readonly id?: number;
   readonly filename?: string;
@@ -26,13 +28,13 @@ export const COMMON_IMAGE_EXTENSIONS: readonly string[] = Object.freeze([
  * forward-slash matching across Windows and POSIX filesystems.
  */
 export function normalizeDownloadPath(path: string): string {
-  return path
+  const normalizedPath = path
     .trim()
     .replaceAll("\\", "/")
     .replace(/\/+/g, "/")
-    .replace(/^(?:\.?\/)+/, "")
-    .replace(/\/+$/, "")
-    .toLowerCase();
+    .replace(/^(?:\.?\/)+/, "");
+
+  return trimTrailingCharacters(normalizedPath, "/").toLowerCase();
 }
 
 function longestSafeQueryToken(segment: string): string {
@@ -61,7 +63,9 @@ export function existingDownloadQueryTerms(
   for (const segment of candidates) {
     const token = longestSafeQueryToken(segment);
 
-    if (!token) continue;
+    if (!token) {
+      continue;
+    }
 
     if (
       terms.some((existing) => existing.toLowerCase() === token.toLowerCase())
@@ -76,8 +80,13 @@ export function existingDownloadQueryTerms(
 }
 
 function isUsableExistingDownload(item: ExistingDownloadCandidate): boolean {
-  if (!item.filename || item.exists !== true) return false;
-  if (item.state !== undefined && item.state !== "complete") return false;
+  if (!item.filename || item.exists !== true) {
+    return false;
+  }
+
+  if (item.state !== undefined && item.state !== "complete") {
+    return false;
+  }
 
   return item.fileSize !== 0;
 }
@@ -93,13 +102,21 @@ export function buildExistingDownloadMap(
   const pathsById = new Map<number, string>();
 
   for (const item of items) {
-    if (!isUsableExistingDownload(item)) continue;
+    if (!isUsableExistingDownload(item)) {
+      continue;
+    }
+
     const normalized = normalizeDownloadPath(item.filename || "");
 
-    if (!normalized) continue;
+    if (!normalized) {
+      continue;
+    }
+
     paths.add(normalized);
 
-    if (typeof item.id === "number") pathsById.set(item.id, normalized);
+    if (typeof item.id === "number") {
+      pathsById.set(item.id, normalized);
+    }
   }
 
   return { paths, pathsById };
@@ -125,7 +142,9 @@ export function hasExistingDownload(
 ): boolean {
   const normalizedTarget = normalizeDownloadPath(relativePath);
 
-  if (!normalizedTarget || !existingPaths.size) return false;
+  if (!normalizedTarget || !existingPaths.size) {
+    return false;
+  }
 
   for (const entry of existingPaths) {
     if (entry === normalizedTarget || entry.endsWith(`/${normalizedTarget}`)) {
@@ -202,7 +221,9 @@ export async function settleExistingDownloadMap(
   const snapshot = buildExistingDownloadMap(await options.search());
   const folder = normalizeDownloadPath(options.relevantFolder ?? "");
 
-  if (options.quick || !snapshot.paths.size) return snapshot;
+  if (options.quick || !snapshot.paths.size) {
+    return snapshot;
+  }
 
   if (folder && !hasMatchingFolderEntry(snapshot.paths, folder)) {
     return snapshot;
@@ -233,5 +254,7 @@ export async function settleExistingDownloadMap(
 export async function settleExistingDownloadIndex(
   options: SettleExistingDownloadOptions,
 ): Promise<Set<string>> {
-  return (await settleExistingDownloadMap(options)).paths;
+  const settledDownloads = await settleExistingDownloadMap(options);
+
+  return settledDownloads.paths;
 }

@@ -82,7 +82,10 @@ function nextUri(
     return Boolean(trimmed) && !trimmed.startsWith("#");
   });
 
-  if (offset < 0) throw new Error("A manifest tag is missing its URI.");
+  if (offset < 0) {
+    throw new Error("A manifest tag is missing its URI.");
+  }
+
   const index = startingAt + offset;
 
   return { value: lines[index].trim(), index };
@@ -98,7 +101,10 @@ function parseMasterQualityOptions(
   for (const [index, rawLine] of lines.entries()) {
     const line = rawLine.trim();
 
-    if (!line.startsWith("#EXT-X-STREAM-INF:")) continue;
+    if (!line.startsWith("#EXT-X-STREAM-INF:")) {
+      continue;
+    }
+
     const attrs = parseAttributes(line.slice("#EXT-X-STREAM-INF:".length));
     const next = nextUri(lines, index + 1);
     const [width, height] = (attrs.RESOLUTION || "0x0").split("x").map(Number);
@@ -190,7 +196,10 @@ function applyMediaLine(
     return;
   }
 
-  if (line.startsWith("#")) return;
+  if (line.startsWith("#")) {
+    return;
+  }
+
   mediaState.sequence += 1;
 
   segments.push({
@@ -238,7 +247,9 @@ export function parseHlsManifest(
   for (const raw of lines) {
     const line = raw.trim();
 
-    if (line) applyMediaLine(line, baseUrl, mediaState, segments);
+    if (line) {
+      applyMediaLine(line, baseUrl, mediaState, segments);
+    }
   }
 
   if (!segments.length) {

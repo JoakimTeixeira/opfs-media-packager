@@ -141,13 +141,22 @@ export function createPagePayloadObserver({
     headers: Readonly<Record<string, string>>,
     withCredentials = true,
   ): void {
-    if (!text || text.length > 4_000_000) return;
+    if (!text || text.length > 4_000_000) {
+      return;
+    }
+
     const trimmed = text.trimStart();
 
-    if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return;
+    if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+      return;
+    }
+
     const parsed = tryParseJson(trimmed);
 
-    if (!parsed) return;
+    if (!parsed) {
+      return;
+    }
+
     extractTopicsFromJson(parsed);
     const resolved = tryParseUrl(requestUrl);
     const route = sidebarRoutePath.exec(location.pathname);
@@ -172,20 +181,20 @@ export function createPagePayloadObserver({
       emitObservedMediaTracks(extractMediaFromJson(parsed));
     }
 
-    if (resolved) observeCurrentSpacePostDetail(resolved, parsed);
+    if (resolved) {
+      observeCurrentSpacePostDetail(resolved, parsed);
+    }
 
-    if (
-      !currentTopicId ||
-      !resolved ||
-      !resolved.href.includes(currentTopicId)
-    ) {
+    if (!currentTopicId || !resolved?.href.includes(currentTopicId)) {
       return;
     }
 
     if (isObjectRecord(parsed) && typeof parsed.content === "string") {
       decodeApiTrackEnvelope(text, currentTopicId)
         .then(({ validEnvelope, stream }) => {
-          if (!validEnvelope) return;
+          if (!validEnvelope) {
+            return;
+          }
 
           observedState.apiTrackTemplate = Object.freeze({
             url: resolved.href,
@@ -194,7 +203,9 @@ export function createPagePayloadObserver({
             topicIdToken: currentTopicId,
           });
 
-          if (stream) emitCurrentTrackStream(stream);
+          if (stream) {
+            emitCurrentTrackStream(stream);
+          }
         })
         .catch(() => {});
 

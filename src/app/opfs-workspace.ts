@@ -42,7 +42,8 @@ async function readResumeUpdatedAt(
   try {
     const directory = await root.getDirectoryHandle(dirName);
     const handle = await directory.getFileHandle(CHECKPOINT_FILE);
-    const text = await (await handle.getFile()).text();
+    const file = await handle.getFile();
+    const text = await file.text();
     const parsed = JSON.parse(text) as { updatedAt?: ExternalValue };
 
     return typeof parsed.updatedAt === "number" &&
@@ -57,15 +58,22 @@ async function readResumeUpdatedAt(
 export async function sweepStaleOpfsJobs(
   activeJobDir: string | null,
 ): Promise<void> {
-  if (!navigator.storage?.getDirectory) return;
+  if (!navigator.storage?.getDirectory) {
+    return;
+  }
 
   try {
     const root = await navigator.storage.getDirectory();
 
-    if (typeof root.keys !== "function") return;
+    if (typeof root.keys !== "function") {
+      return;
+    }
+
     const names: string[] = [];
 
-    for await (const name of root.keys()) names.push(name);
+    for await (const name of root.keys()) {
+      names.push(name);
+    }
 
     for (const staleName of staleOpfsJobNames(names, activeJobDir)) {
       await cleanupOpfsDirectory(root, staleName);
@@ -99,7 +107,9 @@ export async function sweepStaleOpfsJobs(
 export async function tryOpenOpfsWorkspace(
   jobDirOverride?: string,
 ): Promise<OpfsWorkspace | null> {
-  if (!navigator.storage?.getDirectory) return null;
+  if (!navigator.storage?.getDirectory) {
+    return null;
+  }
 
   try {
     const root = await navigator.storage.getDirectory();

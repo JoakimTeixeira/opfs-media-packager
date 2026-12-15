@@ -60,7 +60,10 @@ export function createTopicDocumentDomService(
   ): EmbeddedVideoLink | null {
     const src = resolveDomElementUrl(iframe.getAttribute("src") || "");
 
-    if (!src || seenSrc.has(src)) return null;
+    if (!src || seenSrc.has(src)) {
+      return null;
+    }
+
     seenSrc.add(src);
     const title = cleanText(iframe.getAttribute("title") || "");
 
@@ -104,7 +107,10 @@ export function createTopicDocumentDomService(
 
     for (const scope of roots) {
       for (const iframe of scope.querySelectorAll("iframe[src]")) {
-        if (isOutsideTopicBody(iframe, commentsBoundary)) continue;
+        if (isOutsideTopicBody(iframe, commentsBoundary)) {
+          continue;
+        }
+
         const candidate = classifyDomIframe(iframe, links, seenSrc);
 
         if (candidate && !holder.embeddedVideo) {
@@ -127,8 +133,13 @@ export function createTopicDocumentDomService(
       '[data-testid="tip-tap-editor-content"] [data-circle="rich-text-content"], [data-testid="tip-tap-editor-content"], [data-circle="event-body"], [data-testid="post-body"], article .ProseMirror, main .ProseMirror, dialog .ProseMirror, [role="dialog"] .ProseMirror, .trix-content',
     );
 
-    if (matched) return matched;
-    if (!dialogRoot) return null;
+    if (matched) {
+      return matched;
+    }
+
+    if (!dialogRoot) {
+      return null;
+    }
 
     return (
       [...dialogRoot.querySelectorAll('[role="textbox"]')].find(
@@ -142,7 +153,9 @@ export function createTopicDocumentDomService(
   function quizGroupStatement(group: Element): string {
     const ariaLabel = cleanText(group.getAttribute("aria-label") || "");
 
-    if (ariaLabel) return ariaLabel;
+    if (ariaLabel) {
+      return ariaLabel;
+    }
 
     const labelledById = cleanText(group.getAttribute("aria-labelledby") || "");
 
@@ -150,14 +163,18 @@ export function createTopicDocumentDomService(
       const labelElement = document.getElementById(labelledById);
       const labelText = cleanText(labelElement?.textContent || "");
 
-      if (labelText) return labelText;
+      if (labelText) {
+        return labelText;
+      }
     }
 
     const innerPrompt = cleanText(
       group.querySelector("legend, h3, h4, p")?.textContent || "",
     );
 
-    if (innerPrompt) return innerPrompt;
+    if (innerPrompt) {
+      return innerPrompt;
+    }
 
     return cleanText(group.previousElementSibling?.textContent || "");
   }
@@ -166,7 +183,9 @@ export function createTopicDocumentDomService(
     baseMarkdown: string,
     quizMarkdown: string,
   ): string {
-    if (!quizMarkdown) return baseMarkdown;
+    if (!quizMarkdown) {
+      return baseMarkdown;
+    }
 
     return baseMarkdown.trim()
       ? `${baseMarkdown.trimEnd()}\n\n${quizMarkdown}`
@@ -181,11 +200,15 @@ export function createTopicDocumentDomService(
     const questions: QuizQuestionInput[] = [];
 
     for (const group of root.querySelectorAll('[role="radiogroup"]')) {
-      if (isOutsideTopicBody(group, commentsBoundary)) continue;
+      if (isOutsideTopicBody(group, commentsBoundary)) {
+        continue;
+      }
 
       const statement = quizGroupStatement(group);
 
-      if (!statement) continue;
+      if (!statement) {
+        continue;
+      }
 
       const options: string[] = [];
       const seenOptions = new Set<string>();
@@ -233,7 +256,9 @@ export function createTopicDocumentDomService(
 
     const primaryRoot = editorRoot || containerRoot;
 
-    if (!primaryRoot || isOutsideTopicBody(primaryRoot, null)) return null;
+    if (!primaryRoot || isOutsideTopicBody(primaryRoot, null)) {
+      return null;
+    }
 
     const resolvedBoundary =
       commentsBoundary || findTopicCommentsBoundary(primaryRoot);
@@ -300,9 +325,9 @@ export function createTopicDocumentDomService(
     );
 
     const enrichedDocuments =
-      combinedMarkdown !== documents.markdown
-        ? Object.freeze({ ...documents, markdown: combinedMarkdown })
-        : documents;
+      combinedMarkdown === documents.markdown
+        ? documents
+        : Object.freeze({ ...documents, markdown: combinedMarkdown });
 
     return countTopicCompanionDocuments(enrichedDocuments)
       ? enrichedDocuments
@@ -312,7 +337,10 @@ export function createTopicDocumentDomService(
   function collectDomDirectVideoUrl(): string {
     const root = activeTopicRoot();
 
-    if (!root) return "";
+    if (!root) {
+      return "";
+    }
+
     const commentsBoundary = findTopicCommentsBoundary(root);
 
     const elements = root.querySelectorAll(
@@ -320,7 +348,9 @@ export function createTopicDocumentDomService(
     );
 
     for (const element of elements) {
-      if (isOutsideTopicBody(element, commentsBoundary)) continue;
+      if (isOutsideTopicBody(element, commentsBoundary)) {
+        continue;
+      }
 
       const rawAttr = element.matches("media-theme")
         ? element.getAttribute("downloadurl") || ""
@@ -328,7 +358,9 @@ export function createTopicDocumentDomService(
 
       const url = resolveDomElementUrl(rawAttr);
 
-      if (url && isDirectVideoUrl(url)) return url;
+      if (url && isDirectVideoUrl(url)) {
+        return url;
+      }
     }
 
     return "";

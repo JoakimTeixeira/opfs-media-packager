@@ -26,11 +26,15 @@ export function recoverPdfSlideLinks(
   const slides = documents.slides.filter((slide) => {
     const url = safeMediaUrl(slide.url);
 
-    if (!url || !/\.pdf$/i.test(new URL(url).pathname)) return true;
+    if (!url || !/\.pdf$/i.test(new URL(url).pathname)) {
+      return true;
+    }
 
     const key = canonicalDocumentUrlKey(url, pdfKind);
 
-    if (knownPdfs.has(key)) return false;
+    if (knownPdfs.has(key)) {
+      return false;
+    }
 
     const fallbackUrl = activeStorageBlobUrl(url);
 

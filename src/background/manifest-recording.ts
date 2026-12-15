@@ -10,6 +10,7 @@ import {
   uniqueQualityOptions,
 } from "./track-topic-stream-merge.ts";
 import { isExtensionOwnedPageUrl } from "../lib/media/stream-collection.ts";
+import { trimTrailingCharacters } from "../lib/shared/text-normalization.ts";
 import {
   isDirectVideoUrl,
   streamIdentity,
@@ -100,20 +101,22 @@ export function createManifestRecordingService({
     const cleanedTab = tabTitle ? cleanLinkedTitle(tabTitle) : "";
 
     return Boolean(
-      (tabTitle && trimmed === tabTitle.trim()) ||
-      (cleanedTab && trimmed === cleanedTab),
+      (Boolean(tabTitle?.trim()) && trimmed === tabTitle.trim()) ||
+      trimmed === cleanedTab,
     );
   }
 
   function normalizedOutlineUrl(rawUrl: string): string {
     const safe = safeMediaUrl(rawUrl);
 
-    if (!safe) return "";
+    if (!safe) {
+      return "";
+    }
 
     try {
       const parsed = new URL(safe);
 
-      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`.toLowerCase();
+      return `${parsed.origin}${trimTrailingCharacters(parsed.pathname, "/")}`.toLowerCase();
     } catch {
       return "";
     }
@@ -130,7 +133,9 @@ export function createManifestRecordingService({
       ? outlineRecord.topics
       : [];
 
-    if (!rawTopics.length) return null;
+    if (!rawTopics.length) {
+      return null;
+    }
 
     const topicRecords = rawTopics
       .map((candidate) => externalRecord(candidate))
@@ -140,7 +145,9 @@ export function createManifestRecordingService({
       (topic) => topic.navigationIndex === -1,
     );
 
-    if (activeMatch) return activeMatch;
+    if (activeMatch) {
+      return activeMatch;
+    }
 
     const targetNormalizedUrl = normalizedOutlineUrl(pageUrl);
 
@@ -152,7 +159,9 @@ export function createManifestRecordingService({
         )
       : [];
 
-    if (urlMatches.length === 1) return urlMatches[0];
+    if (urlMatches.length === 1) {
+      return urlMatches[0];
+    }
 
     const headingKey = heading ? normalizeTopicTitleKey(heading) : "";
 
@@ -214,19 +223,27 @@ export function createManifestRecordingService({
       return;
     }
 
-    if (await capturedInHiddenFrame(details)) return;
+    if (await capturedInHiddenFrame(details)) {
+      return;
+    }
 
-    if (!isHls) return;
+    if (!isHls) {
+      return;
+    }
 
     const tabId = details.tabId;
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     const pageUrl = tab?.url || "";
 
-    if (!pageUrl) return;
+    if (!pageUrl) {
+      return;
+    }
 
     if (isExtensionOwnedPageUrl(pageUrl, chrome.runtime.getURL(""))) {
       await enqueueDetection(async () => {
-        if ((await chrome.tabs.get(tabId).catch(() => null))?.url === pageUrl) {
+        const currentTab = await chrome.tabs.get(tabId).catch(() => null);
+
+        if (currentTab?.url === pageUrl) {
           await clearExtensionPageState(tabId, pageUrl);
         }
       });
@@ -274,12 +291,16 @@ export function createManifestRecordingService({
         : "";
 
     const saved = await enqueueDetection(async () => {
-      if ((await chrome.tabs.get(tabId)).url !== pageUrl) return null;
+      const currentTab = await chrome.tabs.get(tabId);
+
+      if (currentTab.url !== pageUrl) {
+        return null;
+      }
 
       const current = await synchronizePageState(tabId, pageUrl);
 
       const previous = current.streams.find(
-        (stream) => detectedStreamKey(stream) === key,
+        (candidateStream) => detectedStreamKey(candidateStream) === key,
       );
 
       const detected: ProbedStream = {
@@ -315,7 +336,9 @@ export function createManifestRecordingService({
       return stream;
     });
 
-    if (saved) await storeProbedStream(tabId, saved);
+    if (saved) {
+      await storeProbedStream(tabId, saved);
+    }
   }
 
   function detectedStreamKey(stream: ProbedStream): string {

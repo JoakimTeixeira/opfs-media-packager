@@ -95,7 +95,9 @@ export function hasSpokenSubtitleCues(text: string): boolean {
       CUE_TIMING_PATTERN.test(line),
     );
 
-    if (timingIndex < 0) return false;
+    if (timingIndex < 0) {
+      return false;
+    }
 
     const payloadLines = lines.slice(timingIndex + 1);
 
@@ -120,10 +122,15 @@ export function uniqueKnownSubtitleTracks(
       const language = item.language?.trim();
       const url = item.url?.trim();
 
-      if (!language || !url) continue;
+      if (!language || !url) {
+        continue;
+      }
+
       const key = language.toLocaleLowerCase();
 
-      if (!tracks.has(key)) tracks.set(key, { ...item, language, url });
+      if (!tracks.has(key)) {
+        tracks.set(key, { ...item, language, url });
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 import { activeStorageBlobUrl } from "../lib/materials/topic-assets.ts";
+import { dataAttributeValue } from "../lib/shared/dom.ts";
 import {
   cleanText,
   elementTextLines,
@@ -59,10 +60,18 @@ export function createTopicFileDomService(
   function filenameFromUrlPath(rawUrl: string): string {
     const parsed = tryParseUrl(rawUrl);
 
-    if (!parsed) return "";
-    const segment = parsed.pathname.split("/").filter(Boolean).pop() || "";
+    if (!parsed) {
+      return "";
+    }
 
-    if (!segment) return "";
+    const segment =
+      parsed.pathname
+        .split("/")
+        .findLast((pathSegment) => pathSegment.length > 0) ?? "";
+
+    if (!segment) {
+      return "";
+    }
 
     try {
       return decodeURIComponent(segment).trim();
@@ -78,7 +87,9 @@ export function createTopicFileDomService(
       (line) => /\.pdf$/i.test(line) || /^[^/\\]+\.[a-z0-9]{2,5}$/i.test(line),
     );
 
-    if (fileLine) return fileLine;
+    if (fileLine) {
+      return fileLine;
+    }
 
     return (
       filenameFromUrlPath(resolvedUrl) || cleanText(card.textContent || "")
@@ -94,13 +105,15 @@ export function createTopicFileDomService(
 
     const rawSrc = resolveDomElementUrl(
       imageElement.getAttribute("src") ||
-        imageElement.getAttribute("data-src") ||
+        dataAttributeValue(imageElement, "src") ||
         "",
     );
 
     const blobUrl = rawSrc ? activeStorageBlobUrl(rawSrc) || rawSrc : "";
 
-    if (blobUrl && /\.pdf(?:$|[?#])/i.test(blobUrl)) return true;
+    if (blobUrl && /\.pdf(?:$|[?#])/i.test(blobUrl)) {
+      return true;
+    }
 
     const parent = imageElement.parentElement;
     const container = parent?.parentElement || parent;
@@ -132,17 +145,19 @@ export function createTopicFileDomService(
 
       const url = resolveDomElementUrl(
         imageElement.getAttribute("src") ||
-          imageElement.getAttribute("data-src") ||
+          dataAttributeValue(imageElement, "src") ||
           "",
       );
 
-      if (!url) continue;
+      if (!url) {
+        continue;
+      }
 
       const alt = (imageElement.getAttribute("alt") || "").trim();
 
       const filename =
         (
-          imageElement.getAttribute("data-filename") ||
+          dataAttributeValue(imageElement, "filename") ||
           imageElement.getAttribute("title") ||
           imageElement
             .closest("action-text-attachment")
@@ -166,10 +181,15 @@ export function createTopicFileDomService(
     links: DomTopicLinkInput[],
   ): void {
     for (const attachment of root.querySelectorAll("action-text-attachment")) {
-      if (isOutsideTopicBody(attachment, commentsBoundary)) continue;
+      if (isOutsideTopicBody(attachment, commentsBoundary)) {
+        continue;
+      }
+
       const url = resolveDomElementUrl(attachment.getAttribute("url") || "");
 
-      if (!url) continue;
+      if (!url) {
+        continue;
+      }
 
       const contentType = (
         attachment.getAttribute("content-type") || ""
@@ -199,11 +219,16 @@ export function createTopicFileDomService(
   ): void {
     const imgSrc = resolveDomElementUrl(preview?.getAttribute("src") || "");
 
-    if (!imgSrc) return;
+    if (!imgSrc) {
+      return;
+    }
 
     const resolvedUrl = activeStorageBlobUrl(imgSrc) || imgSrc;
 
-    if (seenUrls.has(resolvedUrl)) return;
+    if (seenUrls.has(resolvedUrl)) {
+      return;
+    }
+
     seenUrls.add(resolvedUrl);
 
     const cardFilename = fileCardName(card, resolvedUrl);
@@ -247,7 +272,9 @@ export function createTopicFileDomService(
     for (const card of root.querySelectorAll(
       '[data-testid="editor-content-blocks-file-card"]',
     )) {
-      if (isOutsideTopicBody(card, commentsBoundary)) continue;
+      if (isOutsideTopicBody(card, commentsBoundary)) {
+        continue;
+      }
 
       recordDomFileCardPreview(
         card,
@@ -283,11 +310,15 @@ export function createTopicFileDomService(
     links: DomTopicLinkInput[],
   ): void {
     for (const anchor of root.querySelectorAll("a[href]")) {
-      if (isOutsideTopicBody(anchor, commentsBoundary)) continue;
+      if (isOutsideTopicBody(anchor, commentsBoundary)) {
+        continue;
+      }
 
       const url = resolveDomElementUrl(anchor.getAttribute("href") || "");
 
-      if (!url) continue;
+      if (!url) {
+        continue;
+      }
 
       links.push({ url, text: cleanText(anchor.textContent || "") });
     }
@@ -301,11 +332,15 @@ export function createTopicFileDomService(
     const files: DomTopicFileInput[] = [];
 
     for (const anchor of root.querySelectorAll("a[href][download]")) {
-      if (isOutsideTopicBody(anchor, commentsBoundary)) continue;
+      if (isOutsideTopicBody(anchor, commentsBoundary)) {
+        continue;
+      }
 
       const url = resolveDomElementUrl(anchor.getAttribute("href") || "");
 
-      if (!url || seen.has(url)) continue;
+      if (!url || seen.has(url)) {
+        continue;
+      }
 
       seen.add(url);
 

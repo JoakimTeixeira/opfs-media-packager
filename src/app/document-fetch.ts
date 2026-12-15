@@ -4,6 +4,8 @@ import { safeMediaUrl } from "../lib/security/security.ts";
 import type { ThrownValue } from "../lib/security/external-values.ts";
 import { isValidDocumentPayload } from "./document-format.ts";
 
+const MAX_DOCUMENT_PROGRESS_PERCENT = 95;
+
 async function fetchWithCredentialFallback(
   safeUrl: string,
   signal: AbortSignal,
@@ -16,7 +18,9 @@ async function fetchWithCredentialFallback(
       signal,
     });
   } catch (error) {
-    if (isAbortError(error)) throw error;
+    if (isAbortError(error)) {
+      throw error;
+    }
 
     return fetch(safeUrl, {
       cache: "no-store",
@@ -34,11 +38,11 @@ async function readDocumentResponse(
   const reader = response.body?.getReader();
 
   if (!reader) {
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const completeResponseBytes = new Uint8Array(await response.arrayBuffer());
 
     onProgress?.(95);
 
-    return bytes;
+    return completeResponseBytes;
   }
 
   const chunks: Uint8Array[] = [];
@@ -48,8 +52,13 @@ async function readDocumentResponse(
   while (true) {
     const { done, value } = await reader.read();
 
-    if (done) break;
-    if (!value) continue;
+    if (done) {
+      break;
+    }
+
+    if (!value) {
+      continue;
+    }
 
     chunks.push(value);
     state.receivedBytes += value.byteLength;
@@ -82,9 +91,14 @@ function documentResponsePercentage(
   receivedBytes: number,
   totalBytes: number,
 ): number {
-  if (totalBytes > 0) return (receivedBytes / totalBytes) * 95;
+  if (totalBytes > 0) {
+    return (receivedBytes / totalBytes) * MAX_DOCUMENT_PROGRESS_PERCENT;
+  }
 
-  return (receivedBytes / (receivedBytes + 1_000_000)) * 95;
+  return (
+    (receivedBytes / (receivedBytes + 1_000_000)) *
+    MAX_DOCUMENT_PROGRESS_PERCENT
+  );
 }
 
 async function fetchSingleDocumentCandidate(
@@ -96,7 +110,9 @@ async function fetchSingleDocumentCandidate(
 ): Promise<{ readonly bytes: Uint8Array; readonly contentType: string }> {
   const safeUrl = safeMediaUrl(candidateUrl);
 
-  if (!safeUrl) throw new Error("Unsafe document URL.");
+  if (!safeUrl) {
+    throw new Error("Unsafe document URL.");
+  }
 
   const response = await fetchWithCredentialFallback(safeUrl, signal);
 
@@ -146,7 +162,10 @@ export async function fetchDocumentFile(
         onProgress,
       );
     } catch (error) {
-      if (isAbortError(error)) throw error;
+      if (isAbortError(error)) {
+        throw error;
+      }
+
       errorState.lastError = error;
     }
   }

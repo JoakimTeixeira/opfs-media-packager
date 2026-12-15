@@ -149,6 +149,8 @@ test("should normalize raw and filename-sanitized topic and section titles ident
 
 test("should strip single and duplicate or layered trailing site suffixes while keeping internal pipes", () => {
   assert.equal(stripTrailingSiteSuffixes("   "), "");
+  assert.equal(stripTrailingSiteSuffixes("| Academy"), "| Academy");
+  assert.equal(stripTrailingSiteSuffixes("| LearnPro | Learn"), "| LearnPro");
 
   assert.equal(
     stripTrailingSiteSuffixes("Standalone Topic"),

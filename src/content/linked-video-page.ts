@@ -1,4 +1,5 @@
 import type { LinkedVideoCandidate, LinkedVideoResult } from "./types.ts";
+import { dataAttributeValue } from "../lib/shared/dom.ts";
 
 interface LinkedVideoPageDependencies {
   readonly actionButtonPattern: RegExp;
@@ -17,10 +18,15 @@ export function findLinkedVideoInRoot(
   pageUrl: string,
   dependencies: LinkedVideoPageDependencies,
 ): LinkedVideoResult {
-  if (!root) return { ok: false };
+  if (!root) {
+    return { ok: false };
+  }
 
   for (const iframe of root.querySelectorAll("iframe[src]")) {
-    if (dependencies.isOutsideTopicBody(iframe, commentsBoundary)) continue;
+    if (dependencies.isOutsideTopicBody(iframe, commentsBoundary)) {
+      continue;
+    }
+
     const source = iframe.getAttribute("src") || "";
 
     if (dependencies.scorePageLinkedVideoUrl(source) >= 30) {
@@ -34,11 +40,13 @@ export function findLinkedVideoInRoot(
     )
     .map((anchor): LinkedVideoCandidate | null => {
       const raw =
-        anchor.getAttribute("href") || anchor.getAttribute("data-href") || "";
+        anchor.getAttribute("href") || dataAttributeValue(anchor, "href") || "";
 
       const baseScore = dependencies.scorePageLinkedVideoUrl(raw);
 
-      if (baseScore <= 0) return null;
+      if (baseScore <= 0) {
+        return null;
+      }
 
       const text = dependencies.cleanText(
         dependencies.elementTextLines(anchor).join(" "),

@@ -31,13 +31,30 @@ export function safeMediaUrl(value: ExternalValue): string | null {
   try {
     const url = new URL(value);
 
-    if (url.username || url.password) return null;
-    if (isLocalOrPrivateHost(url.hostname.toLowerCase())) return null;
+    if (url.username || url.password) {
+      return null;
+    }
+
+    if (isLocalOrPrivateHost(url.hostname.toLowerCase())) {
+      return null;
+    }
 
     return url.href;
   } catch {
     return null;
   }
+}
+
+export function safeHttpsUrl(value: ExternalValue): URL | null {
+  const safe = safeMediaUrl(value);
+
+  if (!safe) {
+    return null;
+  }
+
+  const parsed = new URL(safe);
+
+  return parsed.protocol === "https:" ? parsed : null;
 }
 
 export function boundedText(value: ExternalValue, maximum: number): string {

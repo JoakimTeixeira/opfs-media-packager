@@ -109,10 +109,16 @@ export function mergeDetectedStreams<T extends MergeableStream>(
   const merged = new Map<string, T>();
 
   for (const stream of streams) {
-    if (!stream || typeof stream !== "object") continue;
+    if (!stream || typeof stream !== "object") {
+      continue;
+    }
+
     const key = streamIdentity(stream.url || "") || stream.key || stream.url;
 
-    if (!key) continue;
+    if (!key) {
+      continue;
+    }
+
     const current = merged.get(key);
 
     merged.set(

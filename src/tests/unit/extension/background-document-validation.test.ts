@@ -26,6 +26,6 @@ describe("page document validation", () => {
   test("should reject payloads without recognized companion documents", () => {
     expect(
       validatedDocumentsRecord({ files: [{ url: "javascript:alert(1)" }] }),
-    ).toBe(undefined);
+    ).toBeUndefined();
   });
 });

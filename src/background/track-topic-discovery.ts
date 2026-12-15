@@ -45,7 +45,9 @@ export function createTrackTopicDiscoveryService({
     documents: TopicCompanionDocuments | undefined,
     linkedPostMode: boolean | undefined,
   ): boolean {
-    if (!documents) return false;
+    if (!documents) {
+      return false;
+    }
 
     if (
       isDuplicateDocumentsForOtherTopic(scan.discovered, topicIndex, documents)
@@ -78,7 +80,9 @@ export function createTrackTopicDiscoveryService({
     await updateTrackScan(scanId, (scan) => {
       const item = scan.topics?.[topicIndex];
 
-      if (!item || scan.status !== "scanning") return null;
+      if (!item || scan.status !== "scanning") {
+        return null;
+      }
 
       const enforceUniqueAcrossTopics = Boolean(
         options?.rejectDuplicateFromOtherTopic,
@@ -89,7 +93,9 @@ export function createTrackTopicDiscoveryService({
         !options?.appendDistinctVideo &&
         isDuplicateStreamForOtherTopic(scan.discovered, topicIndex, stream);
 
-      if (duplicateStream) return scanWithCheckedAdvance(scan, countChecked);
+      if (duplicateStream) {
+        return scanWithCheckedAdvance(scan, countChecked);
+      }
 
       const invalidDocuments =
         enforceUniqueAcrossTopics &&

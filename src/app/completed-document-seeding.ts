@@ -75,7 +75,9 @@ export function createCompletedDocumentSeeding(
 
     const primaryKey = canonicalDocumentUrlKey(url, kind);
 
-    if (!primaryKey || downloadedDocumentsByKey.has(primaryKey)) return;
+    if (!primaryKey || downloadedDocumentsByKey.has(primaryKey)) {
+      return;
+    }
 
     const record: DownloadedDocumentRecord = {
       url,
@@ -122,7 +124,9 @@ export function createCompletedDocumentSeeding(
         ordinalBySource,
       );
 
-      if (!existingName) continue;
+      if (!existingName) {
+        continue;
+      }
 
       seedTopicAssetRecord(
         asset,
@@ -162,7 +166,9 @@ export function createCompletedDocumentSeeding(
         usedFilenames,
       );
 
-      if (!isAlreadyDownloadedFile(candidate, folder)) continue;
+      if (!isAlreadyDownloadedFile(candidate, folder)) {
+        continue;
+      }
 
       seedTopicAssetRecord(
         link,

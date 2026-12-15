@@ -34,7 +34,10 @@ export function createManifestAnalysisService({
   ): Promise<MasterManifestAnalysis> {
     const manifest = parseHlsManifest(await fetchText(url, signal), url);
 
-    if (manifest.type === "master") return manifest;
+    if (manifest.type === "master") {
+      return manifest;
+    }
+
     const pathSegment = new URL(url).pathname.split("/").at(-2) || "";
     const qualityHeight = /^(\d{3,4})p$/i.exec(pathSegment);
 
@@ -55,7 +58,9 @@ export function createManifestAnalysisService({
   async function analyze(): Promise<void> {
     const url = manifestUrl.value.trim();
 
-    if (!url) throw new Error("Paste an M3U8 URL first.");
+    if (!url) {
+      throw new Error("Paste an M3U8 URL first.");
+    }
 
     if (!safeMediaUrl(url)) {
       throw new Error(
@@ -81,20 +86,23 @@ export function createManifestAnalysisService({
     appState.manifestAnalysis = analysis;
     qualitySelect.replaceChildren();
 
-    appState.manifestAnalysis.qualityOptions.forEach((qualityOption, index) => {
+    for (const [
+      index,
+      qualityOption,
+    ] of appState.manifestAnalysis.qualityOptions.entries()) {
       const option = document.createElement("option");
 
       option.value = String(index);
       option.textContent = qualityOption.label;
       qualitySelect.append(option);
-    });
+    }
 
     const selectedIndex = appState.manifestAnalysis.qualityOptions.findIndex(
       (qualityOption) =>
         qualityOption.uri === appState.selectedQualityManifestUrl,
     );
 
-    qualitySelect.value = String(selectedIndex < 0 ? 0 : selectedIndex);
+    qualitySelect.value = String(Math.max(0, selectedIndex));
     qualitySelect.disabled = false;
 
     setStatus(

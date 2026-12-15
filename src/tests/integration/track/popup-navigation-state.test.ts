@@ -47,7 +47,9 @@ test("should keep the current track and video when a previous topic's popup refr
   });
 
   harness.setTabMessageHandler(async (_tabId, message) => {
-    if (message.type !== "get-page-heading") return {};
+    if (message.type !== "get-page-heading") {
+      return {};
+    }
 
     return pendingHeading;
   });
@@ -171,8 +173,13 @@ test("should keep both videos when the first detection waits for the Topic headi
   );
 
   harness.setTabMessageHandler(async (_tabId, message) => {
-    if (message.type !== "get-page-heading") return {};
-    if (delayedHeading.requested) return { title: "Sample Topic" };
+    if (message.type !== "get-page-heading") {
+      return {};
+    }
+
+    if (delayedHeading.requested) {
+      return { title: "Sample Topic" };
+    }
 
     delayedHeading.requested = true;
 

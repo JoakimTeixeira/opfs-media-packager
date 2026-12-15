@@ -139,7 +139,9 @@ export function createTrackDownloadRunner(
     try {
       await withDownloadTabKeepAlive(async () => {
         for (const [index, item] of topics.entries()) {
-          if (appState.trackDownloadCancelled) break;
+          if (appState.trackDownloadCancelled) {
+            break;
+          }
 
           const shouldContinue = await processTrackQueueTopic({
             index,
@@ -152,7 +154,9 @@ export function createTrackDownloadRunner(
             settledRoots,
           });
 
-          if (!shouldContinue) break;
+          if (!shouldContinue) {
+            break;
+          }
         }
       });
     } finally {
@@ -168,7 +172,10 @@ export function createTrackDownloadRunner(
         !failures.length &&
         !hasResumableTrackPlan();
 
-      if (allCompleted) appState.activeTrackDownload = null;
+      if (allCompleted) {
+        appState.activeTrackDownload = null;
+      }
+
       setBusy(false);
     }
 
