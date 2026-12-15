@@ -9,7 +9,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/lib/**/*.ts"],
-      reporter: ["text", "json-summary"],
+      reporter: ["text", "json-summary", "lcov"],
       thresholds: { lines: 100, branches: 96, functions: 97 },
     },
   },

@@ -16,6 +16,7 @@ Choose a guide for the task you are doing, then follow its links for related gui
 | Diagnose a failed workflow                                   | [Maintenance and troubleshooting](maintenance.md)                                                                             |
 | Choose checks for a behaviour that could break               | [Regression checks](regression-checks.md)                                                                                     |
 | Understand the code style rules                              | [Object Calisthenics profile](object-calisthenics.md)                                                                         |
+| Run a local SonarQube code-quality analysis                  | [SonarQube analysis](sonarqube.md)                                                                                            |
 | Apply general clean-code guidance to code and examples       | [Clean-code best-practices index](clean-code-best-practices.md) and [clean-code skill](../.github/skills/clean-code/SKILL.md) |
 | Review past releases                                         | [Changelog](CHANGELOG.md)                                                                                                     |
 
