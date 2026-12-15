@@ -197,11 +197,11 @@ export default [
   },
   // Disables ESLint rules that conflict with Prettier formatting
   prettierConfig,
-  // Re-enable multi-line braces after prettierConfig for unambiguous wrapped blocks
+  // Require braces for every control structure, including single-line bodies
   {
     files: ["**/*.ts"],
     rules: {
-      curly: ["error", "multi-line"],
+      curly: ["error", "all"],
     },
   },
 ];

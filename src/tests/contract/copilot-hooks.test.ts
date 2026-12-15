@@ -13,7 +13,9 @@ function runHook(event: ExternalValue): Record<string, ExternalValue> {
     input: JSON.stringify(event),
   });
 
-  if (result.status !== 0) throw new Error(result.stderr);
+  if (result.status !== 0) {
+    throw new Error(result.stderr);
+  }
 
   return JSON.parse(result.stdout) as Record<string, ExternalValue>;
 }

@@ -86,7 +86,10 @@ export function createTopicProbeBatch(
         while (queue.length > 0 && !batchState.rateLimited) {
           const item = queue.shift();
 
-          if (!item) break;
+          if (!item) {
+            break;
+          }
+
           const result = await probeSingleTopicHeadless(item);
 
           if (result.rateLimited) {
@@ -123,7 +126,9 @@ export function createTopicProbeBatch(
     );
 
     if (batchState.rateLimited) {
-      for (const skipped of queue) unresolvedIndices.push(skipped.topicIndex);
+      for (const skipped of queue) {
+        unresolvedIndices.push(skipped.topicIndex);
+      }
     }
 
     window.postMessage(

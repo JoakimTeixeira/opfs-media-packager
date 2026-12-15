@@ -87,7 +87,7 @@ export function createFrameDocumentMessageHandlers({
 
       chrome.tabs
         .get(tabId)
-        .then((tab) => {
+        .then(async (tab) => {
           const currentFrameProbe = hiddenFrameProbes.get(
             hiddenFrameKey(tabId, frameId),
           );
@@ -97,12 +97,18 @@ export function createFrameDocumentMessageHandlers({
           ) {
             sendResponse({ ok: false });
 
-            return;
+            return false;
           }
 
-          return recordPageSubtitles(tabId, message.tracks, frameId);
+          await recordPageSubtitles(tabId, message.tracks, frameId);
+
+          return true;
         })
-        .then(() => sendResponse({ ok: true }))
+        .then((recorded) => {
+          if (recorded) {
+            sendResponse({ ok: true });
+          }
+        })
         .catch(() => sendResponse({ ok: false }));
 
       return true;
@@ -115,14 +121,14 @@ export function createFrameDocumentMessageHandlers({
         sender.tab?.id === undefined ||
         typeof probeId !== "string"
       ) {
-        return false;
+        return;
       }
 
       const pending = pendingHiddenFrameReady.get(probeId);
       const senderOrigin = originOfUrl(sender.url || "");
 
       if (
-        pending &&
+        pending?.tabId !== undefined &&
         pending.tabId === sender.tab.id &&
         pending.origin &&
         senderOrigin === pending.origin &&
@@ -133,12 +139,10 @@ export function createFrameDocumentMessageHandlers({
         pending.resolve(sender.frameId);
         sendResponse({ ok: true });
 
-        return false;
+        return;
       }
 
       sendResponse({ ok: false });
-
-      return false;
     },
     "diagram-frame-ready"(message, sender, sendResponse) {
       return handleExportFrameReady(
@@ -194,10 +198,17 @@ export function createFrameDocumentMessageHandlers({
       chrome.tabs
         .get(tabId)
         .then(async (tab) => {
-          if (tab.url !== pageUrl) return false;
+          if (tab.url !== pageUrl) {
+            return false;
+          }
 
           await enqueueDetection(async () => {
-            if ((await chrome.tabs.get(tabId)).url !== pageUrl) return;
+            const currentTab = await chrome.tabs.get(tabId);
+
+            if (currentTab.url !== pageUrl) {
+              return;
+            }
+
             const state = await synchronizePageState(tabId, pageUrl);
 
             const mergedDocuments = mergeTopicCompanionDocuments(

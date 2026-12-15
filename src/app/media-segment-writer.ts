@@ -167,7 +167,7 @@ export function createMediaSegmentWriter({
     trackProgress: boolean,
   ): Promise<string[]> => {
     if (!media.map) {
-      const partPaths: string[] = [];
+      const segmentPartPaths: string[] = [];
 
       await fetchOrderedSegmentGroups(
         media,
@@ -178,7 +178,7 @@ export function createMediaSegmentWriter({
             const partName = `${prefix}-${String(start + offset + 1).padStart(6, "0")}.ts`;
 
             await ffmpeg.writeFile(partName, chunk, { signal });
-            partPaths.push(partName);
+            segmentPartPaths.push(partName);
 
             if (trackProgress) {
               progress.value = start + offset + 1;
@@ -188,7 +188,7 @@ export function createMediaSegmentWriter({
         },
       );
 
-      return partPaths;
+      return segmentPartPaths;
     }
 
     const initBytes = await fetchSegment(

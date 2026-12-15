@@ -20,7 +20,10 @@ interface TrackOutlineDependencies {
 export function createTrackOutline(
   dependencies: TrackOutlineDependencies,
 ): TrackOutline | null {
-  if (!/\/courses\//i.test(location.pathname)) return null;
+  if (!/\/courses\//i.test(location.pathname)) {
+    return null;
+  }
+
   const currentUrl = new URL(location.href);
 
   const rootName = dependencies.cleanText(

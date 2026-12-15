@@ -9,8 +9,13 @@ const dependencies = {
   isOutsideTopicBody: (element: Element) =>
     Boolean(element.closest("[data-comments]")),
   scorePageLinkedVideoUrl: (url: string) => {
-    if (url.includes("/lessons/")) return 40;
-    if (url.includes("player.example.test")) return 50;
+    if (url.includes("/lessons/")) {
+      return 40;
+    }
+
+    if (url.includes("player.example.test")) {
+      return 50;
+    }
 
     return 0;
   },

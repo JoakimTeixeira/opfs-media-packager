@@ -1,4 +1,5 @@
 import { normalizeTopicTitleKey } from "./track-plan.ts";
+import { parseMarkdownHeadingLine } from "../shared/text-normalization.ts";
 
 export interface TopicVideoIdentity {
   readonly key: string;
@@ -29,7 +30,9 @@ export function collectOtherTopicStreamKeys(
 ): ReadonlySet<string> {
   return new Set(
     discovered.flatMap((entry) => {
-      if (entry.topicIndex === topicIndex) return [];
+      if (entry.topicIndex === topicIndex) {
+        return [];
+      }
 
       const primary = entry.url && entry.key ? [entry.key] : [];
 
@@ -51,7 +54,9 @@ export function isDuplicateStreamForOtherTopic(
   topicIndex: number,
   stream: TopicVideoIdentity,
 ): boolean {
-  if (!stream.url) return false;
+  if (!stream.url) {
+    return false;
+  }
 
   return collectOtherTopicStreamKeys(discovered, topicIndex).has(stream.key);
 }
@@ -67,7 +72,9 @@ export function isDuplicateDocumentsForOtherTopic(
 ): boolean {
   const normalized = (documents?.markdown || "").trim();
 
-  if (normalized.length < DUPLICATE_MARKDOWN_MIN_LENGTH) return false;
+  if (normalized.length < DUPLICATE_MARKDOWN_MIN_LENGTH) {
+    return false;
+  }
 
   return discovered.some(
     (entry) =>
@@ -91,11 +98,13 @@ function leadingMarkdownTitle(markdown: string): string {
     .map((line) => line.trim())
     .find(Boolean);
 
-  if (!firstLine) return "";
+  if (!firstLine) {
+    return "";
+  }
 
-  const match = /^#\s+(.+?)\s*#*$/.exec(firstLine);
+  const heading = parseMarkdownHeadingLine(firstLine);
 
-  return match ? match[1].trim() : "";
+  return heading?.level === 1 ? heading.title : "";
 }
 
 function significantTitleTokens(normalizedKey: string): readonly string[] {
@@ -112,7 +121,9 @@ export function isMismatchedTopicMarkdownTitle(
 ): boolean {
   const markdownTitle = leadingMarkdownTitle(documents?.markdown || "");
 
-  if (!markdownTitle) return false;
+  if (!markdownTitle) {
+    return false;
+  }
 
   const expectedKey = normalizeTopicTitleKey(expectedTitle);
   const markdownKey = normalizeTopicTitleKey(markdownTitle);
@@ -132,7 +143,9 @@ export function isMismatchedTopicMarkdownTitle(
   const expectedTokens = significantTitleTokens(expectedKey);
   const markdownTokens = significantTitleTokens(markdownKey);
 
-  if (!expectedTokens.length || !markdownTokens.length) return false;
+  if (!expectedTokens.length || !markdownTokens.length) {
+    return false;
+  }
 
   const [shorter, longer] =
     expectedTokens.length <= markdownTokens.length

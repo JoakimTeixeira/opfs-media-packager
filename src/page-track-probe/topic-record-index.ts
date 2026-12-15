@@ -19,6 +19,9 @@ import type {
   ProbedStream,
   TopicStackEntry,
 } from "./types.ts";
+import { dataAttributeValue } from "../lib/shared/dom.ts";
+
+const MAX_TOPIC_RECORD_ATTRIBUTE_LENGTH = 4_000_000;
 
 interface TopicRecordIndexDependencies {
   readonly observedState: { scannedDomProps: boolean };
@@ -48,7 +51,9 @@ const itemMarkerKeys = Object.freeze([
 ]);
 
 function validIdentifierString(rawValue: ExternalValue): string {
-  if (typeof rawValue === "number") return String(rawValue);
+  if (typeof rawValue === "number") {
+    return String(rawValue);
+  }
 
   if (typeof rawValue === "string" && /^[a-z0-9-]{1,64}$/i.test(rawValue)) {
     return rawValue;
@@ -75,7 +80,9 @@ export function createTopicRecordIndex(
   ): string[] {
     const richText = extractRichTextField(payload);
 
-    if (!richText) return [];
+    if (!richText) {
+      return [];
+    }
 
     return extractRichTextLinkedPostUrls(richText, fallbackPageUrl)
       .filter((url) => isSupplementaryLinkedPostUrl(url, fallbackPageUrl))
@@ -267,7 +274,9 @@ export function createTopicRecordIndex(
       cursor.visited += 1;
       const item = stack.pop();
 
-      if (!item?.node || typeof item.node !== "object") continue;
+      if (!item?.node || typeof item.node !== "object") {
+        continue;
+      }
 
       if (Array.isArray(item.node)) {
         for (const element of [...item.node].reverse()) {
@@ -291,16 +300,24 @@ export function createTopicRecordIndex(
   }
 
   function scanDomPropsOnce(): void {
-    if (observedState.scannedDomProps) return;
+    if (observedState.scannedDomProps) {
+      return;
+    }
+
     observedState.scannedDomProps = true;
 
     for (const element of document.querySelectorAll("[data-props]")) {
-      const raw = element.getAttribute("data-props");
+      const raw = dataAttributeValue(element, "props");
 
-      if (!raw || raw.length > 4_000_000) continue;
+      if (!raw || raw.length > MAX_TOPIC_RECORD_ATTRIBUTE_LENGTH) {
+        continue;
+      }
+
       const parsed = tryParseJson(raw);
 
-      if (parsed) extractTopicsFromJson(parsed);
+      if (parsed) {
+        extractTopicsFromJson(parsed);
+      }
     }
   }
 

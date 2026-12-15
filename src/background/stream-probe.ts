@@ -123,10 +123,12 @@ export function createStreamProbeService({
   ): Promise<ProbedStream | null> {
     const safeBase = safeMediaUrl(rawUrl);
 
-    if (!safeBase) return null;
+    if (!safeBase) {
+      return null;
+    }
 
     if (isDirectVideoUrl(safeBase)) {
-      const extraSubtitles = await resolveExtraSubtitleList(
+      const directVideoSubtitles = await resolveExtraSubtitleList(
         extraSubtitleUrls,
         sourceUrl,
         fallbackText,
@@ -143,7 +145,7 @@ export function createStreamProbeService({
         qualityOptions: Object.freeze([
           Object.freeze({ url: safeBase, label: "Original MP4" }),
         ]),
-        subtitles: uniqueSubtitles(extraSubtitles),
+        subtitles: uniqueSubtitles(directVideoSubtitles),
         detectedAt: Date.now(),
       });
     }

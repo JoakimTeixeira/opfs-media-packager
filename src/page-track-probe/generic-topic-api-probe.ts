@@ -101,7 +101,9 @@ export function createGenericTopicApiProbe({
       ? normalizeEmbedPlayerUrl(embeddedVideo.url)
       : null;
 
-    if (!embedUrl) return null;
+    if (!embedUrl) {
+      return null;
+    }
 
     const stream: ProbedStream = Object.freeze({
       url: "",
@@ -132,11 +134,15 @@ export function createGenericTopicApiProbe({
       });
     }
 
-    if (linkedUrls.length !== 1) return null;
+    if (linkedUrls.length !== 1) {
+      return null;
+    }
 
     const linked = await resolveLinkedVideoHeadless(linkedUrls);
 
-    if (linked.rateLimited) return RATE_LIMITED_PROBE_RESULT;
+    if (linked.rateLimited) {
+      return RATE_LIMITED_PROBE_RESULT;
+    }
 
     if (linked.stream) {
       const stream = mergeLinkedStreamDocuments(documents, linked.stream);
@@ -166,7 +172,9 @@ export function createGenericTopicApiProbe({
   ): Promise<HeadlessProbeResult | null> {
     const template = effectiveGenericTopicTemplate(topicId, sectionId);
 
-    if (!template || !topicId) return null;
+    if (!template || !topicId) {
+      return null;
+    }
 
     const fetched = await fetchGenericTopicPayload(
       template,
@@ -174,8 +182,14 @@ export function createGenericTopicApiProbe({
       sectionId,
     );
 
-    if (fetched.rateLimited) return RATE_LIMITED_PROBE_RESULT;
-    if (!fetched.payload) return null;
+    if (fetched.rateLimited) {
+      return RATE_LIMITED_PROBE_RESULT;
+    }
+
+    if (!fetched.payload) {
+      return null;
+    }
+
     const media = extractMediaFromJson(fetched.payload);
 
     const filesOutcome = await fetchTopicFileAttachments(
@@ -184,7 +198,9 @@ export function createGenericTopicApiProbe({
       template,
     );
 
-    if (filesOutcome.rateLimited) return RATE_LIMITED_PROBE_RESULT;
+    if (filesOutcome.rateLimited) {
+      return RATE_LIMITED_PROBE_RESULT;
+    }
 
     const documents =
       mergeTopicCompanionDocuments(
@@ -229,7 +245,9 @@ export function createGenericTopicApiProbe({
       fallbackPageUrl,
     );
 
-    if (embedResult) return embedResult;
+    if (embedResult) {
+      return embedResult;
+    }
 
     const linkedResult = await resolveLinkedUrlsProbeResult(
       topicId,
@@ -238,7 +256,9 @@ export function createGenericTopicApiProbe({
       fallbackPageUrl,
     );
 
-    if (linkedResult) return linkedResult;
+    if (linkedResult) {
+      return linkedResult;
+    }
 
     if (documents) {
       const stream = documentsOnlyStream(fallbackPageUrl, documents);

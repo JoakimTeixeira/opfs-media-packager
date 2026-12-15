@@ -1,41 +1,35 @@
-const MARKDOWN_SPACE_CODES = new Set([
-  0x000b, 0x000c, 0x00a0, 0x1680, 0x202f, 0x205f, 0x3000,
-]);
+const MARKDOWN_SPACE_PATTERN =
+  /[\v\f\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/u;
 
-const STRIP_CODE_RANGES: readonly (readonly [number, number])[] = [
-  [0x0000, 0x0008],
-  [0x000e, 0x001f],
-  [0x007f, 0x009f],
-  [0x00ad, 0x00ad],
-  [0x034f, 0x034f],
-  [0x061c, 0x061c],
-  [0x180e, 0x180e],
-  [0x200b, 0x200f],
-  [0x202a, 0x202e],
-  [0x2060, 0x206f],
-  [0xd800, 0xdfff],
-  [0xe000, 0xf8ff],
-  [0xfdd0, 0xfdef],
-  [0xfe00, 0xfe0f],
-  [0xfeff, 0xfeff],
-  [0xfffc, 0xffff],
-  [0xe0100, 0xe01ef],
-  [0xf0000, 0x10ffff],
-];
+const LINE_SEPARATOR_PATTERN = /[\u2028\u2029]/u;
+
+const COMBINING_GRAPHEME_JOINER = "\u034f";
+
+const STRIP_MARKDOWN_CHARACTER_PATTERN =
+  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ud800-\udfff\ue000-\uf8ff\ufdd0-\ufdef\ufe00-\ufe0f\ufeff\ufffc-\uffff\u{e0100}-\u{e01ef}\u{f0000}-\u{10ffff}]/u;
+
+const UNICODE_PLANE_MASK = 0xffff;
+const NONCHARACTER_CODE_POINT_START = 0xfffe;
 
 function mapMarkdownCodePoint(char: string, preserveTabs: boolean): string {
   const code = char.codePointAt(0) as number;
 
-  if (code === 0x09) return preserveTabs ? "\t" : " ";
-  if (code === 0x2028 || code === 0x2029) return "\n";
+  if (code === 0x09) {
+    return preserveTabs ? "\t" : " ";
+  }
 
-  if (MARKDOWN_SPACE_CODES.has(code) || (code >= 0x2000 && code <= 0x200a)) {
+  if (LINE_SEPARATOR_PATTERN.test(char)) {
+    return "\n";
+  }
+
+  if (MARKDOWN_SPACE_PATTERN.test(char)) {
     return " ";
   }
 
   if (
-    (code & 0xffff) >= 0xfffe ||
-    STRIP_CODE_RANGES.some(([min, max]) => code >= min && code <= max)
+    (code & UNICODE_PLANE_MASK) >= NONCHARACTER_CODE_POINT_START ||
+    char === COMBINING_GRAPHEME_JOINER ||
+    STRIP_MARKDOWN_CHARACTER_PATTERN.test(char)
   ) {
     return "";
   }

@@ -151,7 +151,9 @@ function addNamedResources(
   ordinalOffset = 0,
 ): void {
   for (const [index, entry] of entries.entries()) {
-    if (kind === "markdown" && !entry.markdown?.trim()) continue;
+    if (kind === "markdown" && !entry.markdown?.trim()) {
+      continue;
+    }
 
     const ordinal = index + ordinalOffset;
 
@@ -176,7 +178,9 @@ function addTopicDocuments(
 ): void {
   const documents = topic.documents;
 
-  if (!documents) return;
+  if (!documents) {
+    return;
+  }
 
   if (documents.markdown?.trim()) {
     addResource(resources, topicOrder, topicTitle, "markdown", 0, topicTitle);
@@ -307,8 +311,13 @@ function resourcePercentageForState(
   status: TrackResourceStatus,
   boundedPercentage: number,
 ): number {
-  if (status === "completed" || status === "skipped") return 100;
-  if (status === "pending") return 0;
+  if (status === "completed" || status === "skipped") {
+    return 100;
+  }
+
+  if (status === "pending") {
+    return 0;
+  }
 
   return boundedPercentage;
 }
@@ -316,7 +325,9 @@ function resourcePercentageForState(
 export function overallTrackProgress(
   resources: readonly TrackResourceProgress[],
 ): number {
-  if (!resources.length) return 0;
+  if (!resources.length) {
+    return 0;
+  }
 
   return Math.round(
     resources.reduce((total, resource) => total + resource.percentage, 0) /

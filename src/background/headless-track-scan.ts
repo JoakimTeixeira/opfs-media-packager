@@ -54,7 +54,10 @@ export function createHeadlessTrackScan(
   ): Promise<void> {
     const scan = await getTrackScan(scanId);
 
-    if (!scan || scan.status !== "scanning") return;
+    if (scan?.status !== "scanning") {
+      return;
+    }
+
     const resolved = await seedCurrentTopicFromTab(scanId, scan, sourceTabId);
 
     const initialRemaining = scan.topics

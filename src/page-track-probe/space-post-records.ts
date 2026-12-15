@@ -31,7 +31,9 @@ export function createSpacePostRecords({
   const spaceOverviewPath = /^\/c\/([^/]+)\/?$/i;
 
   function resetSpacePostsStateIfNeeded(spaceKey: string): void {
-    if (state.spaceKey === spaceKey) return;
+    if (state.spaceKey === spaceKey) {
+      return;
+    }
 
     state.spaceKey = spaceKey;
     state.spaceId = "";
@@ -52,11 +54,15 @@ export function createSpacePostRecords({
     spaceSlug: string,
   ): void {
     for (const rawRecord of records) {
-      if (!isObjectRecord(rawRecord)) continue;
+      if (!isObjectRecord(rawRecord)) {
+        continue;
+      }
 
       const postSlug = firstStringField(rawRecord, ["slug"]);
 
-      if (!postSlug) continue;
+      if (!postSlug) {
+        continue;
+      }
 
       const postId = validIdentifierString(rawRecord.id);
 
@@ -104,7 +110,9 @@ export function createSpacePostRecords({
     resolved: URL,
     records: readonly ExternalValue[],
   ): boolean {
-    if (state.eligible) return true;
+    if (state.eligible) {
+      return true;
+    }
 
     const currentQuery = new URLSearchParams(location.search);
 
@@ -118,13 +126,17 @@ export function createSpacePostRecords({
           firstStringField(entry, ["type"]).toLowerCase() === "posts::event",
       );
 
-    if (isEventSpace) return true;
+    if (isEventSpace) {
+      return true;
+    }
 
     const isCardSpace =
       getSpaceMetadata()?.displayView === "cards" ||
       resolved.searchParams.get("used_on")?.toLowerCase() === "cards";
 
-    if (isCardSpace) return true;
+    if (isCardSpace) {
+      return true;
+    }
 
     return records.some(
       (entry) =>
@@ -163,15 +175,16 @@ export function createSpacePostRecords({
 
     const overviewRoute = spaceOverviewPath.exec(location.pathname);
 
-    if (!overviewRoute) return;
+    if (!overviewRoute) {
+      return;
+    }
 
     const listSpaceId = postsListMatch[1];
 
     const metadata = getSpaceMetadata();
 
     if (
-      metadata &&
-      metadata.slug.toLowerCase() === overviewRoute[1].toLowerCase() &&
+      metadata?.slug.toLowerCase() === overviewRoute[1].toLowerCase() &&
       metadata.id !== listSpaceId
     ) {
       return;
@@ -180,7 +193,9 @@ export function createSpacePostRecords({
     observedState.spaceId = listSpaceId;
     resetSpacePostsStateIfNeeded(`${location.pathname}${location.search}`);
 
-    if (!isEligibleSpacePostsPayload(resolved, parsed.records)) return;
+    if (!isEligibleSpacePostsPayload(resolved, parsed.records)) {
+      return;
+    }
 
     state.eligible = true;
     state.spaceId = listSpaceId;

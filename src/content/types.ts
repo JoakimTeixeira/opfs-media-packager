@@ -85,4 +85,4 @@ export interface WindowBridgeMessage {
 export type RuntimeMessageHandler = (
   message: RuntimeMessage,
   sendResponse: (response: ExternalValue) => void,
-) => boolean;
+) => boolean | void;

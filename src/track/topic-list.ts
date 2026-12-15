@@ -197,7 +197,9 @@ export function buildTopicRow(
     listItem.classList.toggle("deselected", !checkbox.checked);
     const latestScan = context.latestScan();
 
-    if (latestScan) updateSelectionControls(latestScan, context);
+    if (latestScan) {
+      updateSelectionControls(latestScan, context);
+    }
   });
 
   const copy = document.createElement("div");

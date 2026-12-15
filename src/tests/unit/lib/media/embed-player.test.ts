@@ -104,6 +104,15 @@ test("should build a scoped authorization rule for an embedded video player", ()
   assert.equal(
     embedPlayerAuthorizationRule(
       "https://player.vimeo.com/video/42",
+      "javascript:alert(1)",
+      EXTENSION_ID,
+    ),
+    null,
+  );
+
+  assert.equal(
+    embedPlayerAuthorizationRule(
+      "https://player.vimeo.com/video/42",
       "https://training.example/page",
       "bad-id",
     ),
@@ -269,9 +278,25 @@ test("should parse raw JSON configs, fallback CDNs, and handle malformed inputs 
 
   assert.equal(
     parseEmbedPlayerConfig(
+      "window.playerConfig = malformed",
+      "https://player.vimeo.com/video/1",
+    ),
+    null,
+  );
+
+  assert.equal(
+    parseEmbedPlayerConfig(
       JSON.stringify({
         request: { files: { hls: { cdns: { a: { url: "ftp://bad" } } } } },
       }),
+      "https://player.vimeo.com/video/1",
+    ),
+    null,
+  );
+
+  assert.equal(
+    parseEmbedPlayerConfig(
+      JSON.stringify({ request: { files: { hls: {} } } }),
       "https://player.vimeo.com/video/1",
     ),
     null,

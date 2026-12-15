@@ -35,7 +35,9 @@ function firstTextField(
 }
 
 function extractOptionText(rawOption: ExternalValue): string {
-  if (typeof rawOption === "string") return rawOption.trim();
+  if (typeof rawOption === "string") {
+    return rawOption.trim();
+  }
 
   const optionRecord = externalRecord(rawOption);
 
@@ -45,11 +47,15 @@ function extractOptionText(rawOption: ExternalValue): string {
 function extractQuestion(rawQuestion: ExternalValue): QuizQuestionInput | null {
   const questionRecord = externalRecord(rawQuestion);
 
-  if (!questionRecord) return null;
+  if (!questionRecord) {
+    return null;
+  }
 
   const statement = firstTextField(questionRecord, QUESTION_STATEMENT_KEYS);
 
-  if (!statement) return null;
+  if (!statement) {
+    return null;
+  }
 
   const rawOptions =
     questionRecord.options ?? questionRecord.choices ?? questionRecord.answers;
@@ -66,7 +72,9 @@ function sanitizedQuestionEntry(
 ): QuizQuestionInput | null {
   const statement = sanitizeMarkdownText(entry.statement);
 
-  if (!statement) return null;
+  if (!statement) {
+    return null;
+  }
 
   const options = entry.options
     .map((option) => sanitizeMarkdownText(option))
@@ -88,13 +96,17 @@ export function formatQuizMarkdown(options: {
     .map(sanitizedQuestionEntry)
     .filter((entry): entry is QuizQuestionInput => entry !== null);
 
-  if (!cleanQuestions.length) return "";
+  if (!cleanQuestions.length) {
+    return "";
+  }
 
   const heading = sanitizeMarkdownText(options.title || "") || "Quiz";
   const description = sanitizeMarkdownText(options.description || "");
   const sections: string[] = [`# ${heading}`];
 
-  if (description) sections.push(description);
+  if (description) {
+    sections.push(description);
+  }
 
   if (
     typeof options.passingGrade === "number" &&
@@ -139,7 +151,9 @@ export function extractQuizMarkdown(
   const root = externalRecord(payload);
   const quizRecord = root ? findQuizRecord(root) : null;
 
-  if (!root || !quizRecord || !Array.isArray(quizRecord.questions)) return "";
+  if (!root || !quizRecord || !Array.isArray(quizRecord.questions)) {
+    return "";
+  }
 
   const questions = quizRecord.questions
     .map(extractQuestion)

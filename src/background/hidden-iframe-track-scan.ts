@@ -157,7 +157,7 @@ export function createHiddenIframeTrackScan(
       ? latestScan.discovered[0]?.key || ""
       : "";
 
-    const initialSeededKey = !firstLinkedUrl ? seededTrackKey : "";
+    const initialSeededKey = firstLinkedUrl ? "" : seededTrackKey;
 
     const firstRun = await openAndObserveHiddenIframe({
       scanId,
@@ -173,7 +173,9 @@ export function createHiddenIframeTrackScan(
       linkedPostMode: Boolean(firstLinkedUrl),
     });
 
-    if (!firstRun) return Object.freeze({ remaining, unresolvedLinks });
+    if (!firstRun) {
+      return Object.freeze({ remaining, unresolvedLinks });
+    }
 
     const firstLinked = await resolveFirstHiddenFrameLinkedVideo({
       scanId,

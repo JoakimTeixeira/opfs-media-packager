@@ -177,9 +177,9 @@ export function renderPopup(
     quality.className = "quality";
     quality.setAttribute("aria-label", "Video quality");
 
-    qualityOptions.forEach((qualityOption, index) => {
+    for (const [index, qualityOption] of qualityOptions.entries()) {
       quality.append(new Option(qualityOption.label, String(index)));
-    });
+    }
 
     quality.value = String(
       preferredQualityIndex(qualityOptions, state.preferredQualityLabel),
@@ -195,9 +195,9 @@ export function renderPopup(
     subtitle.className = "subtitle";
     subtitle.setAttribute("aria-label", "Subtitle language");
 
-    subtitles.forEach((track) => {
+    for (const track of subtitles) {
       subtitle.append(new Option(track.language, track.url));
-    });
+    }
 
     subtitle.append(new Option("No subtitle", ""));
     subtitle.value = subtitles[0]?.url || "";
@@ -213,9 +213,9 @@ export function renderPopup(
     concurrency.className = "concurrency";
     concurrency.setAttribute("aria-label", "Parallel segments");
 
-    SEGMENT_CONCURRENCY_OPTIONS.forEach((option) => {
+    for (const option of SEGMENT_CONCURRENCY_OPTIONS) {
       concurrency.append(new Option(`Parallel: ${option.label}`, option.value));
-    });
+    }
 
     concurrency.value = String(
       segmentConcurrencyOrDefault(state.preferredSegmentConcurrency),
@@ -277,7 +277,10 @@ export function renderPopup(
 
       const qualityOption = qualityOptions[Number(quality.value)] || null;
 
-      if (selectedMode !== "documents" && !qualityOption) return;
+      if (selectedMode !== "documents" && !qualityOption) {
+        return;
+      }
+
       button.disabled = true;
 
       const track =
@@ -333,7 +336,10 @@ export function renderPopup(
 
     controls.className = "controls";
 
-    if (downloadMode) controls.append(downloadMode);
+    if (downloadMode) {
+      controls.append(downloadMode);
+    }
+
     controls.append(quality, subtitle, output, concurrency, button);
     row.append(header);
     row.append(controls);

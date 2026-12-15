@@ -10,6 +10,8 @@ test("should identify cancellation and format download sizes", () => {
   expect(isAbortError(new DOMException("Cancelled", "AbortError"))).toBe(true);
   expect(isAbortError(new Error("Network"))).toBe(false);
   expect(errorMessageOf(new Error("Network"))).toBe("Network");
+  expect(errorMessageOf(42)).toBe("42");
+  expect(errorMessageOf({ message: "Network" })).toBe("");
   expect(formatBytes(1536)).toBe("1.5 KB");
 });
 

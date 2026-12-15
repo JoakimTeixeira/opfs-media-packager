@@ -34,7 +34,7 @@ describe("track download rules", () => {
 
     expect(
       preferredTopicQuality({ ...topic, qualityOptions: [] }, "best"),
-    ).toBe(null);
+    ).toBeNull();
   });
 
   test("should distinguish completed topics from topics without a completed index", () => {

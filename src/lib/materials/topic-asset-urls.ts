@@ -1,6 +1,7 @@
 import type { ExternalValue } from "../security/external-values.ts";
 import { safeMediaUrl } from "../security/security.ts";
 import type { TopicFileAsset, TopicLinkAsset } from "./topic-assets.ts";
+import { trimTrailingCharacters } from "../shared/text-normalization.ts";
 
 const ACTIVE_STORAGE_REPR_PATTERN =
   /^(.*)\/rails\/active_storage\/representations\/(redirect|proxy)\/([^/]+)\/[^/]+\/([^/]+)$/;
@@ -28,7 +29,9 @@ const SLIDES_ANCHOR_TITLE_PATTERN = /\b(?:slides?|apresenta[cç][aã]o|deck)\b/i
 export function activeStorageBlobUrl(rawUrl: string): string | null {
   const safe = safeMediaUrl(rawUrl);
 
-  if (!safe) return null;
+  if (!safe) {
+    return null;
+  }
 
   const parsed = new URL(safe);
   const direct = ACTIVE_STORAGE_REPR_PATTERN.exec(parsed.pathname);
@@ -52,7 +55,9 @@ export function activeStorageBlobUrl(rawUrl: string): string | null {
 export function isExcalidrawUrl(rawUrl: string): boolean {
   const safe = safeMediaUrl(rawUrl);
 
-  if (!safe) return false;
+  if (!safe) {
+    return false;
+  }
 
   return EXCALIDRAW_HOST_PATTERN.test(new URL(safe).hostname);
 }
@@ -91,17 +96,25 @@ function isNamedReadonlyExcalidrawDeck(
 export function isSlidesDeckUrl(rawUrl: string, anchorTitle?: string): boolean {
   const safe = safeMediaUrl(rawUrl);
 
-  if (!safe) return false;
+  if (!safe) {
+    return false;
+  }
 
   const parsed = new URL(safe);
 
-  if (isNamedReadonlyExcalidrawDeck(parsed, anchorTitle)) return true;
+  if (isNamedReadonlyExcalidrawDeck(parsed, anchorTitle)) {
+    return true;
+  }
 
-  if (isExcludedSlidesTarget(parsed)) return false;
+  if (isExcludedSlidesTarget(parsed)) {
+    return false;
+  }
 
   const slideParam = parsed.searchParams.get("slide");
 
-  if (slideParam !== null && /^\d+$/.test(slideParam)) return true;
+  if (slideParam !== null && /^\d+$/.test(slideParam)) {
+    return true;
+  }
 
   return Boolean(
     anchorTitle &&
@@ -111,7 +124,7 @@ export function isSlidesDeckUrl(rawUrl: string, anchorTitle?: string): boolean {
 }
 
 function stripTrailingPathSlash(pathname: string): string {
-  return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return pathname.length > 1 ? trimTrailingCharacters(pathname, "/") : pathname;
 }
 
 const VOLATILE_ASSET_QUERY_PARAM_EXACT = new Set([
@@ -138,10 +151,16 @@ function stripQueryParams(
   searchParams: URLSearchParams,
   shouldRemove: (paramName: string) => boolean,
 ): void {
-  for (const key of [...searchParams.keys()]) {
+  const keysToRemove = new Set<string>();
+
+  for (const [key] of searchParams) {
     if (shouldRemove(key.toLowerCase())) {
-      searchParams.delete(key);
+      keysToRemove.add(key);
     }
+  }
+
+  for (const key of keysToRemove) {
+    searchParams.delete(key);
   }
 }
 
@@ -195,7 +214,9 @@ export function canonicalDocumentUrlKey(
 ): string {
   const safe = safeMediaUrl(rawUrl);
 
-  if (!safe) return rawUrl.trim();
+  if (!safe) {
+    return rawUrl.trim();
+  }
 
   const isStaticAsset = !NON_STATIC_DOCUMENT_KINDS.has(kind);
   const normalized = isStaticAsset ? activeStorageBlobUrl(safe) || safe : safe;
@@ -217,7 +238,10 @@ export function canonicalDocumentUrlKey(
 
   if (kind === "diagram") {
     stripQueryParams(parsed.searchParams, isTrackingQueryParam);
-    if (parsed.hash.length <= 1) parsed.hash = "";
+
+    if (parsed.hash.length <= 1) {
+      parsed.hash = "";
+    }
 
     return parsed.href;
   }
@@ -237,7 +261,9 @@ export function resolveSafeUrl(
 ): string | null {
   const trimmed = stringField(raw);
 
-  if (!trimmed) return null;
+  if (!trimmed) {
+    return null;
+  }
 
   if (/^https?:\/\//i.test(trimmed)) {
     return safeMediaUrl(
@@ -251,7 +277,9 @@ export function resolveSafeUrl(
 
   const safePage = safeMediaUrl(pageUrl);
 
-  if (!safePage) return null;
+  if (!safePage) {
+    return null;
+  }
 
   return safeMediaUrl(new URL(trimmed, safePage).href);
 }
@@ -259,7 +287,9 @@ export function resolveSafeUrl(
 export const PDF_EXTENSION_PATTERN = /\.pdf(?:$|[?#])/i;
 
 export function basenameFromString(raw: string): string {
-  if (!raw) return "";
+  if (!raw) {
+    return "";
+  }
 
   const last = raw.split(/[\\/]/).pop();
 
@@ -267,9 +297,14 @@ export function basenameFromString(raw: string): string {
 }
 
 export function filenameFromUrl(url: string, fallback: string): string {
-  const segment = new URL(url).pathname.split("/").filter(Boolean).pop() ?? "";
+  const segment =
+    new URL(url).pathname
+      .split("/")
+      .findLast((pathSegment) => pathSegment.length > 0) ?? "";
 
-  if (!segment) return fallback;
+  if (!segment) {
+    return fallback;
+  }
 
   try {
     return basenameFromString(decodeURIComponent(segment)) || fallback;

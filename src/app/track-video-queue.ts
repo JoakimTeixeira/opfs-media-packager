@@ -173,7 +173,9 @@ export function createTrackVideoQueue(
         return false;
       }
 
-      if (!skipped) activity.downloadedAny = true;
+      if (!skipped) {
+        activity.downloadedAny = true;
+      }
 
       if (videoEntry.sourceUrl) {
         savedVideos.push({

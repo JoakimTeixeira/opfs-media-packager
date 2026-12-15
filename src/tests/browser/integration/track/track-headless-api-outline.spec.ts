@@ -79,7 +79,11 @@ test("should extract all 35 multi-chapter API-route lessons updating both pathna
     const outline = outlineMsg?.outline;
 
     expect(outline).toBeTruthy();
-    if (!outline) throw new Error("Expected course-outline message");
+
+    if (!outline) {
+      throw new Error("Expected course-outline message");
+    }
+
     const lastLesson = outline.topics[34];
 
     expect(lastLesson.url).toContain("/177/168/140/conteudos");

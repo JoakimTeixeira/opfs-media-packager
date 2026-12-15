@@ -40,7 +40,10 @@ function hlsAssetDirectory(pathname: string): string | null {
   const parts = pathname.split("/").filter(Boolean);
   const filename = parts.at(-1);
 
-  if (!filename) return null;
+  if (!filename) {
+    return null;
+  }
+
   const qualityDirectory = parts.at(-2);
 
   const namedMaster =
@@ -51,7 +54,9 @@ function hlsAssetDirectory(pathname: string): string | null {
     Boolean(qualityDirectory) &&
     isQualityDirectory(qualityDirectory as string);
 
-  if (!namedMaster && !hasQualityDirectory) return null;
+  if (!namedMaster && !hasQualityDirectory) {
+    return null;
+  }
 
   const assetSegments = hasQualityDirectory
     ? parts.slice(0, -2)
@@ -80,10 +85,15 @@ export function manifestMediaAuthorizationRule(
   const media = new URL(safeMedia);
   const source = new URL(safeSource);
 
-  if (!isTrackPage(source.href)) return null;
+  if (!isTrackPage(source.href)) {
+    return null;
+  }
+
   const assetDirectory = hlsAssetDirectory(media.pathname);
 
-  if (!assetDirectory) return null;
+  if (!assetDirectory) {
+    return null;
+  }
 
   return Object.freeze({
     id: 910001,

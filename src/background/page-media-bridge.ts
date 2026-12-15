@@ -12,6 +12,35 @@ import type {
   PendingPageMediaRequest,
 } from "./types.ts";
 
+const MAX_PAGE_MEDIA_STATUS = 599;
+const MAX_PAGE_MEDIA_BODY_BYTES = 24 * 1024 * 1024;
+
+function isValidPageMediaResponse(
+  response: ExternalRecord | null,
+): response is ExternalRecord & PageMediaResponse {
+  if (!response) {
+    return false;
+  }
+
+  if (typeof response.status !== "number") {
+    return false;
+  }
+
+  if (!Number.isInteger(response.status)) {
+    return false;
+  }
+
+  if (response.status < 0 || response.status > MAX_PAGE_MEDIA_STATUS) {
+    return false;
+  }
+
+  if (typeof response.body !== "string") {
+    return false;
+  }
+
+  return response.body.length <= MAX_PAGE_MEDIA_BODY_BYTES;
+}
+
 export function createPageMediaBridge() {
   const pageMediaRequests = new Map<string, PendingPageMediaRequest>();
 
@@ -57,30 +86,16 @@ export function createPageMediaBridge() {
     });
   }
 
-  function isValidPageMediaResponse(
-    response: ExternalRecord | null,
-  ): response is ExternalRecord & PageMediaResponse {
-    return (
-      response !== null &&
-      typeof response.status === "number" &&
-      Number.isInteger(response.status) &&
-      response.status >= 0 &&
-      response.status <= 599 &&
-      typeof response.body === "string" &&
-      response.body.length <= 24 * 1024 * 1024
-    );
-  }
-
   function handlePageMediaResult(
     message: ExternalRecord,
     sender: chrome.runtime.MessageSender,
     sendResponse: RuntimeMessageResponse,
-  ): boolean {
+  ): void {
     if (
       sender.tab?.id === undefined ||
       !isTrustedTrackSender(sender, chrome.runtime.id)
     ) {
-      return false;
+      return;
     }
 
     const requestId =
@@ -90,21 +105,19 @@ export function createPageMediaBridge() {
     const response = externalRecord(message.response);
 
     if (
-      !pending ||
+      pending?.tabId === undefined ||
       pending.tabId !== sender.tab.id ||
       !isValidPageMediaResponse(response)
     ) {
       sendResponse({ ok: false });
 
-      return false;
+      return;
     }
 
     clearTimeout(pending.timeout);
     pageMediaRequests.delete(requestId);
     pending.resolve({ status: response.status, body: response.body });
     sendResponse({ ok: true });
-
-    return false;
   }
 
   return Object.freeze({ fetchFromTrackPage, handlePageMediaResult });

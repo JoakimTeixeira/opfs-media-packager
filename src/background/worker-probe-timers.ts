@@ -7,7 +7,9 @@ export function createWorkerProbeTimers(
   function scheduleWorkerEarlyAdvance(tabId: number, delayMs: number): void {
     const existing = timers.get(tabId);
 
-    if (existing !== undefined) clearTimeout(existing);
+    if (existing !== undefined) {
+      clearTimeout(existing);
+    }
 
     const timer = setTimeout(() => {
       timers.delete(tabId);

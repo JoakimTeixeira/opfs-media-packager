@@ -164,12 +164,14 @@ export function createTrackStreamRecorder({
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     const pageUrl = safeMediaUrl(stream?.sourceUrl) || tab?.url || "";
 
-    if (!pageUrl || tab?.url !== pageUrl) return;
+    if (!pageUrl || tab?.url !== pageUrl) {
+      return;
+    }
 
     if (embedUrl && !baseUrl) {
       const pageHeading = await fetchActiveTabHeading(tabId);
 
-      const built = await resolveEmbedPlayerStream(
+      const embedStream = await resolveEmbedPlayerStream(
         embedUrl,
         pageUrl,
         extraSubtitles,
@@ -178,18 +180,17 @@ export function createTrackStreamRecorder({
         tabId,
       );
 
-      if (
-        built &&
-        (await chrome.tabs.get(tabId).catch(() => null))?.url === pageUrl
-      ) {
-        const preferredTitle = pageHeading || built.title;
+      const currentEmbedTab = await chrome.tabs.get(tabId).catch(() => null);
+
+      if (embedStream && currentEmbedTab?.url === pageUrl) {
+        const preferredTitle = pageHeading || embedStream.title;
 
         await storeActiveTabProbedStream(
           tabId,
           pageUrl,
-          preferredTitle !== built.title
-            ? Object.freeze({ ...built, title: preferredTitle })
-            : built,
+          preferredTitle !== embedStream.title
+            ? Object.freeze({ ...embedStream, title: preferredTitle })
+            : embedStream,
           documents,
         );
       }
@@ -199,7 +200,9 @@ export function createTrackStreamRecorder({
 
     const probe = await getTabProbe(tabId);
 
-    if (!probe || !baseUrl) return;
+    if (!probe || !baseUrl) {
+      return;
+    }
 
     const built = await buildProbedStream(
       baseUrl,
@@ -210,10 +213,9 @@ export function createTrackStreamRecorder({
       tabId,
     );
 
-    if (
-      built &&
-      (await chrome.tabs.get(tabId).catch(() => null))?.url === pageUrl
-    ) {
+    const currentTab = await chrome.tabs.get(tabId).catch(() => null);
+
+    if (built && currentTab?.url === pageUrl) {
       await storeProbedStream(
         tabId,
         documents ? { ...built, documents } : built,
@@ -230,7 +232,9 @@ export function createTrackStreamRecorder({
     const baseUrl = safeMediaUrl(stream?.mediaUrl) || safeMediaUrl(stream?.url);
     const embedUrl = normalizeEmbedPlayerUrl(stream?.embedUrl);
 
-    if (!baseUrl && !embedUrl) return;
+    if (!baseUrl && !embedUrl) {
+      return;
+    }
 
     const documents = validatedDocumentsRecord(stream?.documents);
 

@@ -296,7 +296,9 @@ export function createRemuxJobService({
 
     const workspace = await tryOpenOpfsWorkspace(resumeJobDirectory);
 
-    if (workspace) return remuxWithOpfsWorkspace(workspace, options);
+    if (workspace) {
+      return remuxWithOpfsWorkspace(workspace, options);
+    }
 
     return remuxWithMemfsFallback(options);
   };

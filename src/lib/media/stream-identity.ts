@@ -19,7 +19,9 @@ export function streamIdentity(url: string): string | null {
     const rawFilename = parts.pop() || "";
     const filename = rawFilename.replace(/([_-]\d+)?\.m3u8?$/i, "");
 
-    if (/^\d{3,4}p$/i.test(parts.at(-1) || "")) parts.pop();
+    if (/^\d{3,4}p$/i.test(parts.at(-1) || "")) {
+      parts.pop();
+    }
 
     const identity = /^(?:master|playlist|video)\.m3u8?$/i.test(rawFilename)
       ? ""

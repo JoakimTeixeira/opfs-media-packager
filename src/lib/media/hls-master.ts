@@ -24,11 +24,70 @@ interface AudioGroupCandidate {
 export function parseHlsAttributes(source: string): Record<string, string> {
   const attributes: Record<string, string> = {};
 
-  for (const match of source.matchAll(/([A-Z0-9-]+)=((?:"[^"]*")|[^,]*)/g)) {
-    attributes[match[1]] = match[2].replace(/^"|"$/g, "");
+  for (const field of splitHlsFields(source)) {
+    const equalsIndex = field.indexOf("=");
+
+    if (equalsIndex < 1) {
+      continue;
+    }
+
+    const key = field.slice(0, equalsIndex).trim();
+
+    if (key.split("").every(isAttributeKeyCharacter)) {
+      attributes[key] = removeBoundaryQuotes(
+        field.slice(equalsIndex + 1).trim(),
+      );
+    }
   }
 
   return attributes;
+}
+
+function splitHlsFields(source: string): readonly string[] {
+  const state = { insideQuotes: false, fieldCharacters: [] as string[] };
+  const fields: string[] = [];
+
+  for (const character of source) {
+    if (character === '"') {
+      state.insideQuotes = !state.insideQuotes;
+    }
+
+    if (character === "," && !state.insideQuotes) {
+      fields.push(state.fieldCharacters.join(""));
+      state.fieldCharacters = [];
+      continue;
+    }
+
+    state.fieldCharacters.push(character);
+  }
+
+  fields.push(state.fieldCharacters.join(""));
+
+  return fields;
+}
+
+function isAttributeKeyCharacter(character: string): boolean {
+  return (
+    isUppercaseAsciiLetter(character) ||
+    isAsciiDigit(character) ||
+    character === "-"
+  );
+}
+
+function isUppercaseAsciiLetter(character: string): boolean {
+  return character >= "A" && character <= "Z";
+}
+
+function isAsciiDigit(character: string): boolean {
+  return character >= "0" && character <= "9";
+}
+
+function removeBoundaryQuotes(value: string): string {
+  const withoutLeadingQuote = value.startsWith('"') ? value.slice(1) : value;
+
+  return withoutLeadingQuote.endsWith('"')
+    ? withoutLeadingQuote.slice(0, -1)
+    : withoutLeadingQuote;
 }
 
 export function qualityOptionKey(option: {
@@ -64,11 +123,15 @@ export function parseHlsAudioGroups(
   for (const rawLine of lines) {
     const line = rawLine.trim();
 
-    if (!line.startsWith("#EXT-X-MEDIA:")) continue;
+    if (!line.startsWith("#EXT-X-MEDIA:")) {
+      continue;
+    }
 
     const attrs = parseHlsAttributes(line.slice(13));
 
-    if (attrs.TYPE !== "AUDIO" || !attrs.URI || !attrs["GROUP-ID"]) continue;
+    if (attrs.TYPE !== "AUDIO" || !attrs.URI || !attrs["GROUP-ID"]) {
+      continue;
+    }
 
     const groupId = attrs["GROUP-ID"];
     const uri = new URL(attrs.URI, baseUrl).href;
@@ -102,7 +165,10 @@ function parseStreamInfEntry(
     .slice(index + 1)
     .find((line) => line && !line.startsWith("#"));
 
-  if (!uri) return null;
+  if (!uri) {
+    return null;
+  }
+
   const [width, height] = (attrs.RESOLUTION || "0x0").split("x").map(Number);
   const audioUri = attrs.AUDIO ? audioGroups.get(attrs.AUDIO) : undefined;
 
@@ -121,7 +187,9 @@ function parseSubtitleMediaEntry(
 ): RawSubtitleTrack | null {
   const attrs = parseHlsAttributes(line.slice(13));
 
-  if (attrs.TYPE !== "SUBTITLES" || !attrs.URI) return null;
+  if (attrs.TYPE !== "SUBTITLES" || !attrs.URI) {
+    return null;
+  }
 
   return {
     url: new URL(attrs.URI, baseUrl).href,
@@ -166,7 +234,9 @@ export function parseHlsMaster(
     if (line.startsWith("#EXT-X-MEDIA:")) {
       const subtitle = parseSubtitleMediaEntry(line, baseUrl);
 
-      if (subtitle) subtitles.push(subtitle);
+      if (subtitle) {
+        subtitles.push(subtitle);
+      }
     }
   }
 

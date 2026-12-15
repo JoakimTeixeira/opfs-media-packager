@@ -103,7 +103,10 @@ export function createTopicFileProbe(dependencies: TopicFileProbeDependencies) {
 
     const parsed = tryParseJson(await outcome.response.text().catch(() => ""));
 
-    if (!parsed) return { documents: null, hasMore: false, rateLimited: false };
+    if (!parsed) {
+      return { documents: null, hasMore: false, rateLimited: false };
+    }
+
     const extracted = extractTopicFileAttachments(parsed, fallbackPageUrl);
 
     return {
@@ -123,7 +126,9 @@ export function createTopicFileProbe(dependencies: TopicFileProbeDependencies) {
   }> {
     const cached = dependencies.cachedFileAttachmentsByTopicId.get(topicId);
 
-    if (cached) return { documents: cached, rateLimited: false };
+    if (cached) {
+      return { documents: cached, rateLimited: false };
+    }
 
     const templateSpaceMatch = /\/internal_api\/courses\/(\d+)\//i.exec(
       template.url,
@@ -150,7 +155,9 @@ export function createTopicFileProbe(dependencies: TopicFileProbeDependencies) {
         template,
       );
 
-      if (pageResult.rateLimited) return { documents: null, rateLimited: true };
+      if (pageResult.rateLimited) {
+        return { documents: null, rateLimited: true };
+      }
 
       if (pageResult.documents) {
         pageState.merged = mergeTopicCompanionDocuments(

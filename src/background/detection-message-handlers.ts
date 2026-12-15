@@ -118,7 +118,9 @@ export function createDetectionMessageHandlers({
               fetchActiveTabHeading(tabId),
             ]);
 
-          if (state.pageUrl !== pageUrl) return null;
+          if (state.pageUrl !== pageUrl) {
+            return null;
+          }
 
           const trackOutline = stored[outlineKey(tabId)] || null;
 
@@ -200,7 +202,11 @@ export function createDetectionMessageHandlers({
               ? undefined
               : mergedDocuments;
 
-          if ((await chrome.tabs.get(tabId)).url !== tab.url) return null;
+          const currentTab = await chrome.tabs.get(tabId);
+
+          if (currentTab.url !== tab.url) {
+            return null;
+          }
 
           return {
             pageUrl,
@@ -236,7 +242,12 @@ export function createDetectionMessageHandlers({
       }
 
       enqueueDetection(async () => {
-        if ((await chrome.tabs.get(tabId)).url !== safeUrl) return false;
+        const currentTab = await chrome.tabs.get(tabId);
+
+        if (currentTab.url !== safeUrl) {
+          return false;
+        }
+
         await synchronizePageState(tabId, safeUrl);
 
         return true;
@@ -271,7 +282,8 @@ export function createDetectionMessageHandlers({
             subtitles: [],
           }),
         )
-        .then(() => sendResponse({ ok: true }));
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }));
 
       return true;
     },

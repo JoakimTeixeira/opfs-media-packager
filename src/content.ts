@@ -69,28 +69,28 @@ const hiddenDiagramPrefix = "opfs-media-packager-diagram-frame:";
 const hiddenSlidesPrefix = "opfs-media-packager-slides-frame:";
 
 const currentHiddenProbeId =
-  window.top !== window &&
+  globalThis.top !== globalThis.self &&
   typeof window.name === "string" &&
   window.name.startsWith(hiddenProbePrefix)
     ? window.name.slice(hiddenProbePrefix.length)
     : "";
 
 const currentHiddenOutlineId =
-  window.top !== window &&
+  globalThis.top !== globalThis.self &&
   typeof window.name === "string" &&
   window.name.startsWith(hiddenOutlinePrefix)
     ? window.name.slice(hiddenOutlinePrefix.length)
     : "";
 
 const currentHiddenDiagramToken =
-  window.top !== window &&
+  globalThis.top !== globalThis.self &&
   typeof window.name === "string" &&
   window.name.startsWith(hiddenDiagramPrefix)
     ? window.name
     : "";
 
 const currentHiddenSlidesToken =
-  window.top !== window &&
+  globalThis.top !== globalThis.self &&
   typeof window.name === "string" &&
   window.name.startsWith(hiddenSlidesPrefix)
     ? window.name
@@ -144,9 +144,10 @@ installWindowBridge({
   isObjectRecord,
   isTrackOutlinePayload: (value) =>
     trackOutlinePublisher.isTrackOutlinePayload(value),
-  publishTrackOutline: (outline, force) => {
-    trackOutlinePublisher.publishTrackOutline(outline, force, contentState);
-  },
+  publishTrackOutline: (outline, force) =>
+    trackOutlinePublisher
+      .publishTrackOutline(outline, force, contentState)
+      ?.catch(() => {}),
   sendMessage: (message) => {
     chrome.runtime.sendMessage(message).catch(() => {});
   },
@@ -380,12 +381,12 @@ if (
     reportPageLocation();
     reportTracks();
     embeddedPlayerReporter.report();
-    reportTrackOutline();
+    reportTrackOutline()?.catch(() => {});
   };
 
   syncPageDetections();
-  window.addEventListener("popstate", syncPageDetections);
-  window.addEventListener("hashchange", syncPageDetections);
+  globalThis.addEventListener("popstate", syncPageDetections);
+  globalThis.addEventListener("hashchange", syncPageDetections);
 
   new MutationObserver(syncPageDetections).observe(
     document.documentElement || document,

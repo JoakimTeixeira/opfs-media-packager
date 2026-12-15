@@ -1,7 +1,20 @@
 import { sanitizeMarkdownText } from "./markdown-text.ts";
 import { stripRelatedContentSections } from "./topic-markdown-artifacts.ts";
 
-const PASTED_BULLET_LINE_PATTERN = /^[•▪▫◦‣⁃●○]\s+(.*)$/;
+const PASTED_BULLET_MARKERS = new Set(["•", "▪", "▫", "◦", "‣", "⁃", "●", "○"]);
+
+function pastedBulletText(line: string): string | null {
+  const marker = line[0];
+
+  if (!marker || !PASTED_BULLET_MARKERS.has(marker)) {
+    return null;
+  }
+
+  const remainder = line.slice(1);
+  const text = remainder.trimStart();
+
+  return remainder.length > text.length ? text : null;
+}
 
 export function normalizePastedBulletLines(text: string): {
   readonly text: string;
@@ -11,15 +24,17 @@ export function normalizePastedBulletLines(text: string): {
   const tracker = { converted: false, allBullets: lines.length > 0 };
 
   const normalized = lines.map((line) => {
-    const match = PASTED_BULLET_LINE_PATTERN.exec(line.trimStart());
+    const bulletText = pastedBulletText(line.trimStart());
 
-    if (match) {
+    if (bulletText !== null) {
       tracker.converted = true;
 
-      return `- ${match[1]}`;
+      return `- ${bulletText}`;
     }
 
-    if (line.trim()) tracker.allBullets = false;
+    if (line.trim()) {
+      tracker.allBullets = false;
+    }
 
     return line;
   });
@@ -36,7 +51,9 @@ export function normalizePastedBulletLines(text: string): {
  * bullet lines into standard `- ` Markdown items while preserving code fences.
  */
 export function cleanTopicMarkdown(markdown: string): string {
-  if (!markdown) return "";
+  if (!markdown) {
+    return "";
+  }
 
   const fence = { active: false };
 

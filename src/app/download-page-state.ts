@@ -63,7 +63,10 @@ export function createDownloadPageStateService({
   function syncTrackPreferencesFromControls(): void {
     const active = appState.activeTrackDownload;
 
-    if (!active) return;
+    if (!active) {
+      return;
+    }
+
     const outputFormat = outputFormatOrDefault(elements.container.value);
 
     const segmentConcurrency = clampConcurrency(
@@ -95,7 +98,9 @@ export function createDownloadPageStateService({
 
     const trackDownloadId = getTrackDownloadId();
 
-    if (!trackDownloadId) return;
+    if (!trackDownloadId) {
+      return;
+    }
 
     chrome.runtime
       .sendMessage({
@@ -115,7 +120,9 @@ export function createDownloadPageStateService({
   }
 
   function persistRun(update: Partial<ActiveDownloadJob>): void {
-    if (!appState.activeDownloadJob) return;
+    if (!appState.activeDownloadJob) {
+      return;
+    }
 
     appState.activeDownloadJob = Object.freeze({
       ...appState.activeDownloadJob,

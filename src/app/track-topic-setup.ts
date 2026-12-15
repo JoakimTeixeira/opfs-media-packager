@@ -14,6 +14,7 @@ import { mediaFilename } from "../lib/shared/filename.ts";
 import type { MasterManifestAnalysis } from "../hls-parser.ts";
 import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
 import { preferredTopicQuality } from "./track-download-rules.ts";
+import { externalString } from "../lib/security/external-values.ts";
 
 interface TrackTopicSetupState {
   selectedQualityManifestUrl: string | null;
@@ -91,12 +92,9 @@ export function createTrackTopicSetupService({
       const qualityOption = preferredTopicQuality(
         item,
         trackDownload.preferredQualityLabel ||
-          String(
-            preferredQualityLabel ||
-              legacyRenditionPreference ||
-              legacyQualityPreference ||
-              "",
-          ),
+          externalString(preferredQualityLabel) ||
+            externalString(legacyRenditionPreference) ||
+            externalString(legacyQualityPreference),
         trackDownload.trackQualityPreference,
       );
 
@@ -158,7 +156,9 @@ export function createTrackTopicSetupService({
   async function recordCompletedTrackTopic(
     item: TrackTopicDownload,
   ): Promise<void> {
-    if (typeof item.topicIndex !== "number") return;
+    if (typeof item.topicIndex !== "number") {
+      return;
+    }
 
     appState.trackCompletedIndices.add(item.topicIndex);
 
@@ -171,7 +171,9 @@ export function createTrackTopicSetupService({
 
     const trackDownloadId = getTrackDownloadId();
 
-    if (!trackDownloadId) return;
+    if (!trackDownloadId) {
+      return;
+    }
 
     await chrome.runtime
       .sendMessage({

@@ -57,7 +57,9 @@ export function createTrackOutlinePublisher(
   } = dependencies;
 
   function collectOffscreenDesktopOutline(): Promise<TrackOutline | null> {
-    if (hiddenFrame || window.top !== window) return Promise.resolve(null);
+    if (hiddenFrame || globalThis.top !== globalThis.self) {
+      return Promise.resolve(null);
+    }
 
     if (offscreenOutlineState.cachedUrl === location.href) {
       return Promise.resolve(offscreenOutlineState.cachedOutline);
@@ -88,8 +90,8 @@ export function createTrackOutlinePublisher(
 
       const cleanup = (outline: TrackOutline | null): void => {
         clearTimeout(timeout);
-        window.removeEventListener("DOMContentLoaded", mountFrame);
-        window.removeEventListener("message", onMessage);
+        globalThis.removeEventListener("DOMContentLoaded", mountFrame);
+        globalThis.removeEventListener("message", onMessage);
         frame.remove();
         offscreenOutlineState.inFlight = null;
 
@@ -122,11 +124,16 @@ export function createTrackOutlinePublisher(
       pendingFrame.cancel = () => cleanup(null);
       const timeout = setTimeout(pendingFrame.cancel, 4500);
 
-      window.addEventListener("message", onMessage);
-      if (document.body) mountFrame();
+      globalThis.addEventListener("message", onMessage);
+
+      if (document.body) {
+        mountFrame();
+      }
 
       if (!document.body) {
-        window.addEventListener("DOMContentLoaded", mountFrame, { once: true });
+        globalThis.addEventListener("DOMContentLoaded", mountFrame, {
+          once: true,
+        });
       }
     });
 
@@ -145,7 +152,10 @@ export function createTrackOutlinePublisher(
   ): Promise<ExternalValue> | undefined {
     const fingerprint = JSON.stringify(outline);
 
-    if (!force && fingerprint === state.lastOutlineFingerprint) return;
+    if (!force && fingerprint === state.lastOutlineFingerprint) {
+      return;
+    }
+
     state.lastOutlineFingerprint = fingerprint;
 
     return sendTrackOutline(outline).catch(() => undefined);
@@ -187,7 +197,9 @@ export function createTrackOutlinePublisher(
     const pageUrl = location.href;
 
     return collectOffscreenDesktopOutline().then((desktopOutline) => {
-      if (location.href !== pageUrl) return;
+      if (location.href !== pageUrl) {
+        return;
+      }
 
       const chosen =
         desktopOutline &&
@@ -195,7 +207,9 @@ export function createTrackOutlinePublisher(
           ? desktopOutline
           : visibleOutline;
 
-      if (!chosen) return;
+      if (!chosen) {
+        return;
+      }
 
       return publishTrackOutline(chosen, force, state);
     });
@@ -214,7 +228,9 @@ export function createTrackOutlinePublisher(
     force: boolean,
     state: { lastOutlineFingerprint: string },
   ): Promise<ExternalValue> | undefined {
-    if (hiddenFrame) return;
+    if (hiddenFrame) {
+      return;
+    }
 
     if (
       /^\/c\/[^/]+\/sections\/[^/]+\/lessons\/[^/]+/i.test(location.pathname)

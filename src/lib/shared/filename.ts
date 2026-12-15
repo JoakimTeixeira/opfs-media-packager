@@ -2,29 +2,36 @@ import {
   DEFAULT_OUTPUT_FORMAT,
   type OutputFormat,
 } from "../downloads/download-preferences.ts";
+import { trimCharactersAtEdges } from "./text-normalization.ts";
+
+const MAX_SAFE_FILENAME_STEM_LENGTH = 116;
 
 /**
  * Converts a detected media title to a Windows-safe filename stem.
  * Emoji/icons are removed; `:` and `|` become readable separators.
  */
 export function sanitizeFilenameStem(value: string): string {
+  const normalized = value
+    // Unicode NFKC makes equivalent characters use one consistent form.
+    .normalize("NFKC")
+    .replace(
+      /[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D]/gu,
+      "",
+    )
+    .replace(/[:|–—]/g, " - ")
+    .replace(/[,;]/g, " ")
+    .replace(/[<>"/\\?*\p{Cc}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .split("-")
+    .map((part) => part.trim())
+    .join(" - ")
+    .replace(/(?: - ){2,}/g, " - ");
+
   return (
-    value
-      // Unicode NFKC makes equivalent characters use one consistent form.
-      .normalize("NFKC")
-      .replace(
-        /[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D]/gu,
-        "",
-      )
-      .replace(/[:|–—]/g, " - ")
-      .replace(/[,;]/g, " ")
-      .replace(/[<>"/\\?*\p{Cc}]/gu, " ")
-      .replace(/\s+/g, " ")
-      .replace(/\s*-\s*/g, " - ")
-      .replace(/(?: - ){2,}/g, " - ")
-      // A title made only of removed icons/separators must not become `- -`.
-      .replace(/^[.\s-]+|[.\s-]+$/g, "")
-      .slice(0, 116) || "video"
+    trimCharactersAtEdges(normalized, ".-", true).slice(
+      0,
+      MAX_SAFE_FILENAME_STEM_LENGTH,
+    ) || "video"
   );
 }
 

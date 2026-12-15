@@ -43,7 +43,9 @@ export function createTrackProbeStreamStore({
     presetTitle: string,
     followedLinkedVideo: boolean,
   ): Promise<string> {
-    if (presetTitle || !followedLinkedVideo) return presetTitle;
+    if (presetTitle || !followedLinkedVideo) {
+      return presetTitle;
+    }
 
     const heading = externalRecord(
       await chrome.tabs
@@ -66,7 +68,9 @@ export function createTrackProbeStreamStore({
   ): Promise<void> {
     const probe = await getTabProbe(tabId);
 
-    if (!probe || probe.navigated === false) return;
+    if (!probe || probe.navigated === false) {
+      return;
+    }
 
     if (probe.previousStreamKey && stream.key === probe.previousStreamKey) {
       return;
@@ -127,7 +131,10 @@ export function createTrackProbeStreamStore({
   ): Promise<void> {
     const probe = await getTabProbe(tabId);
 
-    if (!probe || probe.navigated === false || !subtitles.length) return;
+    if (!probe || probe.navigated === false || !subtitles.length) {
+      return;
+    }
+
     const result = { attached: false };
 
     await updateTrackScan(probe.scanId, (scan) => {
@@ -135,7 +142,10 @@ export function createTrackProbeStreamStore({
         (item) => item.topicIndex === probe.topicIndex,
       );
 
-      if (!exists) return null;
+      if (!exists) {
+        return null;
+      }
+
       result.attached = true;
 
       return Object.freeze({

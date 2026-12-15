@@ -2,56 +2,25 @@ import { errorMessageOf, isAbortError } from "../download-display.ts";
 import { parseHlsManifest, type MediaSegment } from "../hls-parser.ts";
 import { segmentRetryDelayMs } from "../lib/downloads/large-file-remux.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
-import type { ThrownValue } from "../lib/security/external-values.ts";
 import {
   decodeSubtitleBytes,
   repairDoubleEncodedUtf8,
 } from "../lib/subtitles/subtitle-encoding.ts";
+import {
+  isFatalSegmentHttpStatus,
+  isSuccessfulHttpStatus,
+  isUnauthorizedSegmentHttpStatus,
+  MAX_TOTAL_SEGMENT_ATTEMPTS,
+  MAX_TRANSIENT_SEGMENT_ATTEMPTS,
+  nextSegmentRetryDelay,
+  SEGMENT_REQUEST_TIMEOUT_MS,
+} from "./segment-download-policy.ts";
 import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
-
-interface SourcePageFetchResponse {
-  readonly handled: boolean;
-  readonly status: number;
-  readonly body: string;
-  readonly error?: string;
-}
-
-type SegmentFetchOutcome =
-  | { readonly bytes: Uint8Array; readonly fatal: false }
-  | {
-      readonly bytes?: undefined;
-      readonly error: Error;
-      readonly fatal: boolean;
-      readonly status?: number;
-      readonly retryAfter?: string | null;
-    };
-
-interface SegmentRetryState {
-  transientAttempts: number;
-  rateLimitRetries: number;
-  totalAttempts: number;
-  lastError: ThrownValue;
-}
-
-interface SegmentDownloaderDependencies {
-  readonly fetchFromSourcePage: (
-    url: string,
-    responseType: "text" | "bytes",
-    allowSameOrigin?: boolean,
-  ) => Promise<SourcePageFetchResponse | null>;
-  readonly fetchDirectMedia: (
-    safeUrl: string,
-    signal: AbortSignal,
-    headers?: HeadersInit,
-  ) => Promise<Response>;
-  readonly getSourcePage: () => {
-    readonly tabId: number | null;
-    readonly url: string;
-  };
-  readonly throwIfAborted: (signal: AbortSignal) => void;
-  readonly bytesFromBase64: (value: string) => Uint8Array;
-  readonly isSameOriginUrl: (targetUrl: string, sourceUrl: string) => boolean;
-}
+import type {
+  SegmentDownloaderDependencies,
+  SegmentFetchOutcome,
+  SegmentRetryState,
+} from "./segment-download-types.ts";
 
 function withAttemptTimeout(
   parentSignal: AbortSignal,
@@ -68,7 +37,9 @@ function withAttemptTimeout(
     timeoutController.abort();
   };
 
-  if (parentSignal.aborted) timeoutController.abort();
+  if (parentSignal.aborted) {
+    timeoutController.abort();
+  }
 
   if (!parentSignal.aborted) {
     parentSignal.addEventListener("abort", onParentAbort, { once: true });
@@ -109,38 +80,6 @@ function waitWithAbort(delayMs: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function isRateLimited(status: number | undefined): status is 429 | 503 {
-  return status === 429 || status === 503;
-}
-
-export function nextSegmentRetryDelay(
-  outcome: Exclude<SegmentFetchOutcome, { readonly bytes: Uint8Array }>,
-  retryState: SegmentRetryState,
-  onBackoff?: (status: number) => void,
-): number | null {
-  retryState.lastError = outcome.error;
-
-  if (outcome.fatal && isRateLimited(outcome.status)) {
-    if (retryState.rateLimitRetries >= 2) return null;
-
-    retryState.rateLimitRetries += 1;
-    onBackoff?.(outcome.status);
-
-    return segmentRetryDelayMs(
-      retryState.rateLimitRetries,
-      outcome.status,
-      outcome.retryAfter,
-    );
-  }
-
-  if (outcome.fatal) return null;
-
-  retryState.transientAttempts += 1;
-  if (retryState.transientAttempts >= 6) return null;
-
-  return segmentRetryDelayMs(retryState.transientAttempts);
-}
-
 export function createSegmentDownloader(
   dependencies: SegmentDownloaderDependencies,
 ): {
@@ -176,18 +115,21 @@ export function createSegmentDownloader(
     const sourceResponse = await fetchFromSourcePage(safeUrl, "bytes");
 
     if (sourceResponse) {
-      if (sourceResponse.status >= 200 && sourceResponse.status < 300) {
+      if (isSuccessfulHttpStatus(sourceResponse.status)) {
         return { bytes: bytesFromBase64(sourceResponse.body), fatal: false };
       }
 
       return {
         error: new Error(`HTTP ${sourceResponse.status}`),
-        fatal: [401, 403, 404, 429, 503].includes(sourceResponse.status),
+        fatal: isFatalSegmentHttpStatus(sourceResponse.status),
         status: sourceResponse.status,
       };
     }
 
-    const attemptTimeout = withAttemptTimeout(signal, 25000);
+    const attemptTimeout = withAttemptTimeout(
+      signal,
+      SEGMENT_REQUEST_TIMEOUT_MS,
+    );
 
     try {
       const response = await fetchDirectMedia(
@@ -205,7 +147,7 @@ export function createSegmentDownloader(
 
       return {
         error: new Error(`HTTP ${response.status}`),
-        fatal: [401, 403, 404, 429, 503].includes(response.status),
+        fatal: isFatalSegmentHttpStatus(response.status),
         status: response.status,
         retryAfter: response.headers.get("retry-after"),
       };
@@ -230,7 +172,10 @@ export function createSegmentDownloader(
   ): Promise<Uint8Array> => {
     const safeUrl = safeMediaUrl(segment.uri);
 
-    if (!safeUrl) throw new Error("Unsafe segment URL.");
+    if (!safeUrl) {
+      throw new Error("Unsafe segment URL.");
+    }
+
     const headers = segment.range ? { Range: segment.range.header } : undefined;
 
     const retryState: SegmentRetryState = {
@@ -240,24 +185,35 @@ export function createSegmentDownloader(
       lastError: undefined,
     };
 
-    while (retryState.totalAttempts < 8) {
+    while (retryState.totalAttempts < MAX_TOTAL_SEGMENT_ATTEMPTS) {
       throwIfAborted(signal);
       retryState.totalAttempts += 1;
 
       try {
         const outcome = await attemptSegmentFetch(safeUrl, headers, signal);
 
-        if (outcome.bytes) return outcome.bytes;
+        if (outcome.bytes) {
+          return outcome.bytes;
+        }
 
         const delayMs = nextSegmentRetryDelay(outcome, retryState, onBackoff);
 
-        if (delayMs === null) break;
+        if (delayMs === null) {
+          break;
+        }
+
         await waitWithAbort(delayMs, signal);
       } catch (error) {
-        if (signal.aborted || isAbortError(error)) throw error;
+        if (signal.aborted || isAbortError(error)) {
+          throw error;
+        }
+
         retryState.lastError = error;
         retryState.transientAttempts += 1;
-        if (retryState.transientAttempts >= 6) break;
+
+        if (retryState.transientAttempts >= MAX_TRANSIENT_SEGMENT_ATTEMPTS) {
+          break;
+        }
 
         await waitWithAbort(
           segmentRetryDelayMs(retryState.transientAttempts),
@@ -288,7 +244,7 @@ export function createSegmentDownloader(
     const sourcePage = getSourcePage();
 
     if (
-      (status !== 401 && status !== 403) ||
+      !isUnauthorizedSegmentHttpStatus(status) ||
       !Number.isSafeInteger(sourcePage.tabId) ||
       !isSameOriginUrl(safeUrl, sourcePage.url)
     ) {
@@ -299,7 +255,7 @@ export function createSegmentDownloader(
       () => null,
     );
 
-    if (pageRetry && pageRetry.status >= 200 && pageRetry.status < 300) {
+    if (pageRetry && isSuccessfulHttpStatus(pageRetry.status)) {
       return decodeSubtitleBytes(bytesFromBase64(pageRetry.body));
     }
 
@@ -317,7 +273,7 @@ export function createSegmentDownloader(
     const sourceResponse = await fetchFromSourcePage(safeUrl, "bytes");
 
     if (sourceResponse) {
-      if (sourceResponse.status < 200 || sourceResponse.status >= 300) {
+      if (!isSuccessfulHttpStatus(sourceResponse.status)) {
         throw new Error(`${label} failed: HTTP ${sourceResponse.status}.`);
       }
 
@@ -343,7 +299,9 @@ export function createSegmentDownloader(
   ): Promise<string> => {
     const safeTrackUrl = safeMediaUrl(track.url);
 
-    if (!safeTrackUrl) throw new Error("Unsafe subtitle URL.");
+    if (!safeTrackUrl) {
+      throw new Error("Unsafe subtitle URL.");
+    }
 
     const first = await fetchDecodedSubtitleText(
       safeTrackUrl,
@@ -365,7 +323,9 @@ export function createSegmentDownloader(
       subtitleManifest.segments.map(async (segment) => {
         const safeSegmentUrl = safeMediaUrl(segment.uri);
 
-        if (!safeSegmentUrl) throw new Error("Unsafe subtitle segment URL.");
+        if (!safeSegmentUrl) {
+          throw new Error("Unsafe subtitle segment URL.");
+        }
 
         return fetchDecodedSubtitleText(
           safeSegmentUrl,

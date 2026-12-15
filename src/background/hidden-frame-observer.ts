@@ -1,5 +1,6 @@
 import { isApiTrackPage } from "../lib/track/track-adapters.ts";
 import { mergeCapturedStream } from "./track-topic-stream-merge.ts";
+import { STREAM_RECHECK_DELAY_MILLISECONDS } from "./track-scan-timing.ts";
 import type {
   FinalizeHiddenFrameContext,
   HiddenFrameObservationOptions,
@@ -52,7 +53,9 @@ export function createHiddenFrameObserverService({
       topicTitle: options.item.fileTitle,
       ruleId: slotRuleId,
       onStream(stream) {
-        if (state.done) return;
+        if (state.done) {
+          return;
+        }
 
         if (
           (options.previousStreamKey &&
@@ -74,9 +77,15 @@ export function createHiddenFrameObserverService({
         schedule(hasSubtitles || isApi ? 400 : 1200);
       },
       onSubtitles(tracks) {
-        if (state.done || !tracks.length) return;
+        if (state.done || !tracks.length) {
+          return;
+        }
+
         state.subtitles.push(...tracks);
-        if (state.capturedStream) schedule(250);
+
+        if (state.capturedStream) {
+          schedule(STREAM_RECHECK_DELAY_MILLISECONDS);
+        }
       },
     };
   }
@@ -95,9 +104,16 @@ export function createHiddenFrameObserverService({
     };
 
     const stopObserver = (): boolean => {
-      if (state.done) return false;
+      if (state.done) {
+        return false;
+      }
+
       state.done = true;
-      if (state.timer !== null) clearTimeout(state.timer);
+
+      if (state.timer !== null) {
+        clearTimeout(state.timer);
+      }
+
       hiddenFrameProbes.delete(key);
 
       return true;
@@ -107,7 +123,9 @@ export function createHiddenFrameObserverService({
 
     const promise = new Promise<HiddenFrameTopicOutcome>((resolve) => {
       holder.abort = () => {
-        if (!stopObserver()) return;
+        if (!stopObserver()) {
+          return;
+        }
 
         chrome.declarativeNetRequest
           .updateSessionRules({ removeRuleIds: [slotRuleId] })
@@ -122,7 +140,9 @@ export function createHiddenFrameObserverService({
       };
 
       const finish = async (): Promise<void> => {
-        if (!stopObserver()) return;
+        if (!stopObserver()) {
+          return;
+        }
 
         const outcome = await finalizeHiddenFrameTopic({
           ...options,
@@ -135,7 +155,9 @@ export function createHiddenFrameObserverService({
       };
 
       const schedule = (delayMs: number): void => {
-        if (state.timer !== null) clearTimeout(state.timer);
+        if (state.timer !== null) {
+          clearTimeout(state.timer);
+        }
 
         state.timer = setTimeout(() => {
           finish().catch(() => {});

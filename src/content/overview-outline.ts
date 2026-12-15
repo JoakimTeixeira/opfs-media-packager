@@ -34,6 +34,8 @@ export function createOverviewOutlineService(
   const { assembleTrackOutline, firstNonEmptyHeading, sidebarTrackTitle } =
     dependencies;
 
+  const topicIdentifierCaptureIndex = 3;
+
   function overviewSectionTitle(
     anchor: Element,
     overviewRoot: Element | null,
@@ -45,7 +47,9 @@ export function createOverviewOutlineService(
 
       const candidate = header || ancestor.previousElementSibling;
 
-      if (!candidate) continue;
+      if (!candidate) {
+        continue;
+      }
 
       const headingLine = elementTextLines(candidate).find(
         (line) =>
@@ -55,7 +59,9 @@ export function createOverviewOutlineService(
           !TOPIC_BADGE_SUFFIX_PATTERN.test(line),
       );
 
-      if (headingLine) return headingLine;
+      if (headingLine) {
+        return headingLine;
+      }
     }
 
     return sidebarSectionTitle(anchor);
@@ -67,7 +73,9 @@ export function createOverviewOutlineService(
       "h1",
     ]);
 
-    if (cleaned && isSectionHeadingText(cleaned)) return cleaned;
+    if (cleaned && isSectionHeadingText(cleaned)) {
+      return cleaned;
+    }
 
     return sidebarTrackTitle();
   }
@@ -79,7 +87,9 @@ export function createOverviewOutlineService(
   function buildOverviewTrackOutline(): TrackOutline | null {
     const currentSlug = spaceSlugFromPath(location.pathname);
 
-    if (!currentSlug) return null;
+    if (!currentSlug) {
+      return null;
+    }
 
     const current = new URL(location.href);
 
@@ -94,14 +104,15 @@ export function createOverviewOutlineService(
     for (const anchor of overviewRoot.querySelectorAll("a[href]")) {
       const url = tryParseUrl(anchor.getAttribute("href") || "", current);
 
-      if (!url) continue;
+      if (!url) {
+        continue;
+      }
 
       const match = topicLinkPattern.exec(url.pathname);
 
       if (
-        !match ||
-        match[1].toLowerCase() !== currentSlug ||
-        byTopic.has(match[3])
+        match?.[1].toLowerCase() !== currentSlug ||
+        byTopic.has(match[topicIdentifierCaptureIndex])
       ) {
         continue;
       }
@@ -114,9 +125,9 @@ export function createOverviewOutlineService(
       );
 
       byTopic.set(
-        match[3],
+        match[topicIdentifierCaptureIndex],
         Object.freeze({
-          id: match[3],
+          id: match[topicIdentifierCaptureIndex],
           url: url.href,
           title,
           sectionKey: match[2],
@@ -125,7 +136,9 @@ export function createOverviewOutlineService(
       );
     }
 
-    if (byTopic.size < 1) return null;
+    if (byTopic.size < 1) {
+      return null;
+    }
 
     return assembleTrackOutline(overviewTrackTitle(), [...byTopic.values()]);
   }
@@ -146,12 +159,16 @@ export function createOverviewOutlineService(
   function buildSpacePostsDomOutline(): TrackOutline | null {
     const currentSlug = spaceSlugFromPath(location.pathname);
 
-    if (!currentSlug) return null;
+    if (!currentSlug) {
+      return null;
+    }
 
     const current = new URL(location.href);
     const root = document.querySelector("main, [role=main]") || document.body;
 
-    if (!root) return null;
+    if (!root) {
+      return null;
+    }
 
     const postLinkPattern = /^\/c\/([^/]+)\/(?!sections\/?$)([^/?#]+)\/?$/i;
 
@@ -173,23 +190,27 @@ export function createOverviewOutlineService(
 
       const url = tryParseUrl(anchor.getAttribute("href") || "", current);
 
-      if (!url || url.origin !== current.origin) continue;
+      if (url?.origin !== current.origin) {
+        continue;
+      }
 
       const match = postLinkPattern.exec(url.pathname);
 
-      if (!match || match[1].toLowerCase() !== currentSlug) continue;
+      if (match?.[1].toLowerCase() !== currentSlug) {
+        continue;
+      }
 
       const slugKey = decodeURIComponent(match[2]).toLowerCase();
 
       slugCounts.set(slugKey, (slugCounts.get(slugKey) || 0) + 1);
-      const title = spacePostItemTitle(anchor);
+      const outlineTopicTitle = spacePostItemTitle(anchor);
       const existing = bestAnchors.get(slugKey);
 
-      if (!existing || title.length > existing.title.length) {
+      if (!existing || outlineTopicTitle.length > existing.title.length) {
         bestAnchors.set(slugKey, {
           id: match[2],
           url: new URL(url.pathname, current.origin).href,
-          title,
+          title: outlineTopicTitle,
         });
       }
     }

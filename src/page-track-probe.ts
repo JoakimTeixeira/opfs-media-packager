@@ -43,16 +43,21 @@ import { normalizeTopicTitleKey } from "./lib/track/track-plan.ts";
 import type { TopicCompanionDocuments } from "./lib/materials/topic-assets.ts";
 
 (() => {
-  const probeWindow = window as ProbeWindow;
+  const probeWindow = globalThis.self as ProbeWindow;
 
-  if (probeWindow.__opfsMediaPackagerProbeLoaded) return;
+  if (probeWindow.__opfsMediaPackagerProbeLoaded) {
+    return;
+  }
+
   probeWindow.__opfsMediaPackagerProbeLoaded = true;
   const apiContentPath = /(?:^|\/)cursos\/conteudo\/(\d+)\.json(?:[?#]|$)/;
 
   const API_TRACK_CONCURRENCY = 1;
 
   const nativeFetch: typeof fetch | null =
-    typeof window.fetch === "function" ? window.fetch.bind(window) : null;
+    typeof globalThis.fetch === "function"
+      ? globalThis.fetch.bind(globalThis)
+      : null;
 
   const { fetchMediaFromPage } = createPageMediaFetcher({
     nativeFetch,
@@ -153,14 +158,18 @@ import type { TopicCompanionDocuments } from "./lib/materials/topic-assets.ts";
   ): KnownTopicEntry | undefined {
     const key = normalizeTopicTitleKey(title);
 
-    if (!key) return undefined;
+    if (!key) {
+      return undefined;
+    }
 
     const sectionKey = sectionTitle ? normalizeTopicTitleKey(sectionTitle) : "";
 
     if (sectionKey) {
       const scoped = knownTopicsBySectionAndTitle.get(`${sectionKey}::${key}`);
 
-      if (scoped) return scoped;
+      if (scoped) {
+        return scoped;
+      }
     }
 
     return knownTopicsByTitle.get(key);

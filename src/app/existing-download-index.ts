@@ -26,12 +26,22 @@ function waitForDownloadExistenceUpdate(
   }
 
   return new Promise((resolve) => {
-    const state = { settled: false, timeout: 0 };
+    const state: {
+      settled: boolean;
+      timeout: ReturnType<typeof setTimeout> | null;
+    } = { settled: false, timeout: null };
 
     const finish = (): void => {
-      if (state.settled) return;
+      if (state.settled) {
+        return;
+      }
+
       state.settled = true;
-      clearTimeout(state.timeout);
+
+      if (state.timeout !== null) {
+        clearTimeout(state.timeout);
+      }
+
       events.removeListener(listener);
       resolve();
     };
@@ -42,7 +52,7 @@ function waitForDownloadExistenceUpdate(
       }
     };
 
-    state.timeout = window.setTimeout(finish, fallbackDelayMs);
+    state.timeout = globalThis.setTimeout(finish, fallbackDelayMs);
     events.addListener(listener);
   });
 }
@@ -104,7 +114,10 @@ export function createExistingDownloadIndexService({
       if (!options) {
         const initial = await searchScopedCompletedDownloads(queryTerms);
 
-        if (!initial.length) return new Set<string>();
+        if (!initial.length) {
+          return new Set<string>();
+        }
+
         await new Promise<void>((resolve) => setTimeout(resolve, 150));
 
         return buildExistingDownloadIndex(
@@ -147,7 +160,9 @@ export function createExistingDownloadIndexService({
   function subscribeExistingDownloadEvictions(): () => void {
     const events = chrome.downloads?.onChanged;
 
-    if (!events?.addListener || !events?.removeListener) return () => {};
+    if (!events?.addListener || !events?.removeListener) {
+      return () => {};
+    }
 
     const listener = (delta: chrome.downloads.DownloadDelta): void => {
       const disappeared = delta.exists?.current === false;
@@ -155,10 +170,15 @@ export function createExistingDownloadIndexService({
       const invalidated =
         Boolean(delta.state?.current) && delta.state?.current !== "complete";
 
-      if (!disappeared && !invalidated) return;
+      if (!disappeared && !invalidated) {
+        return;
+      }
+
       const stalePath = appState.trackExistingDownloadPathsById.get(delta.id);
 
-      if (!stalePath) return;
+      if (!stalePath) {
+        return;
+      }
 
       appState.trackExistingDownloads?.delete(stalePath);
       appState.trackExistingDownloadPathsById.delete(delta.id);
@@ -173,7 +193,9 @@ export function createExistingDownloadIndexService({
     outputName: string,
     folder = currentDownloadSubfolder(),
   ): boolean {
-    if (!appState.trackExistingDownloads?.size) return false;
+    if (!appState.trackExistingDownloads?.size) {
+      return false;
+    }
 
     const relativeTarget = downloadRelativePath(folder, outputName);
 
@@ -183,7 +205,10 @@ export function createExistingDownloadIndexService({
   function recordDownloadedRelativePath(relativePath: string): void {
     const normalized = normalizeDownloadPath(relativePath);
 
-    if (!normalized) return;
+    if (!normalized) {
+      return;
+    }
+
     appState.trackExistingDownloads?.add(normalized);
   }
 

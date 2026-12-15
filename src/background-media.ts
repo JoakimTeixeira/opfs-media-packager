@@ -31,7 +31,10 @@ function isGenericSubtitleLabel(value: string): boolean {
 }
 
 export function languageLabel(code: string): string {
-  if (!code || isGenericSubtitleLabel(code)) return "";
+  if (!code || isGenericSubtitleLabel(code)) {
+    return "";
+  }
+
   const languageTag = code.toLowerCase().replace("_", "-").trim();
 
   const names: Readonly<Record<string, string>> = {
@@ -98,7 +101,7 @@ export function languageInName(name: string): string {
 export function bytesFromBase64(value: string): Uint8Array {
   const binary = atob(value);
 
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  return Uint8Array.from(binary, (character) => character.codePointAt(0) ?? 0);
 }
 
 export function base64FromBytes(bytes: Uint8Array): string {
@@ -111,7 +114,7 @@ export function base64FromBytes(bytes: Uint8Array): string {
     cursor.offset += chunkSize
   ) {
     parts.push(
-      String.fromCharCode(
+      String.fromCodePoint(
         ...bytes.subarray(cursor.offset, cursor.offset + chunkSize),
       ),
     );
@@ -127,7 +130,9 @@ export function transcriptMetadataFields(content: string): {
   try {
     const record = externalRecord(JSON.parse(content));
 
-    if (!record) return null;
+    if (!record) {
+      return null;
+    }
 
     const candidateUrl =
       record.webvtt_file_url ??

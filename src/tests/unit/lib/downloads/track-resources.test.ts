@@ -26,7 +26,10 @@ test("should list every selected topic resource in Track order", () => {
         ],
         documents: {
           markdown: "# Sample lesson",
-          extraNotes: [{ title: "Reading notes", markdown: "# Notes" }],
+          extraNotes: [
+            { title: "Reading notes", markdown: "# Notes" },
+            { title: "Empty notes", markdown: " " },
+          ],
           pdfs: [{ filename: "guide.pdf" }],
           images: [{ filename: "diagram.png" }],
           files: [{ filename: "data.csv" }],
@@ -143,6 +146,12 @@ test("should calculate individual and overall Track progress from file percentag
 
   assert.equal(downloadingVideo.percentage, 42);
   assert.equal(skippedMarkdown.percentage, 100);
+
+  assert.equal(
+    updateTrackResourceProgress(resources[0]!, "pending", 42).percentage,
+    0,
+  );
+
   assert.equal(overallTrackProgress([downloadingVideo, skippedMarkdown]), 71);
   assert.equal(overallTrackProgress([]), 0);
 

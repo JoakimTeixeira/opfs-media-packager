@@ -20,7 +20,9 @@ export function createApiResponseObserver({
   ): Promise<void> {
     const { stream } = await decodeApiTrackEnvelope(text, topicId);
 
-    if (stream) emitCurrentTrackStream(stream);
+    if (stream) {
+      emitCurrentTrackStream(stream);
+    }
   }
 
   function copyHeaders(
@@ -28,12 +30,14 @@ export function createApiResponseObserver({
   ): Readonly<Record<string, string>> {
     const copiedHeaders: Record<string, string> = {};
 
-    if (!source) return Object.freeze(copiedHeaders);
+    if (!source) {
+      return Object.freeze(copiedHeaders);
+    }
 
     try {
-      new Headers(source).forEach((value, key) => {
+      for (const [key, value] of new Headers(source)) {
         copiedHeaders[key] = value;
-      });
+      }
     } catch {
       // Ignore non-standard header shapes.
     }

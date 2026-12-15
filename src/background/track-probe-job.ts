@@ -37,7 +37,9 @@ function resolveProbeJobStream({
     );
   }
 
-  if (!job.embedUrl) return Promise.resolve(null);
+  if (!job.embedUrl) {
+    return Promise.resolve(null);
+  }
 
   return resolveEmbedPlayerStream(
     job.embedUrl,
@@ -81,7 +83,9 @@ export async function inspectProbeJob({
   });
 
   if (!built && !job.documents) {
-    if (!job.partial) await incrementCheckedTopicCount(scanId);
+    if (!job.partial) {
+      await incrementCheckedTopicCount(scanId);
+    }
 
     return;
   }

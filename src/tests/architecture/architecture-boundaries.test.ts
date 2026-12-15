@@ -22,7 +22,9 @@ function globalMemberName(
   node:
     tsCompiler.PropertyAccessExpression | tsCompiler.ElementAccessExpression,
 ): string {
-  if (tsCompiler.isPropertyAccessExpression(node)) return node.name.text;
+  if (tsCompiler.isPropertyAccessExpression(node)) {
+    return node.name.text;
+  }
 
   if (
     node.argumentExpression &&

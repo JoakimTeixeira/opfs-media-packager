@@ -50,11 +50,15 @@ export function createSpacePostPagination({
 
       const sortParam = currentQuery.get("sort");
 
-      if (sortParam) target.searchParams.set("sort", sortParam);
+      if (sortParam) {
+        target.searchParams.set("sort", sortParam);
+      }
 
       const topicsParam = currentQuery.get("topics");
 
-      if (topicsParam) target.searchParams.set("topics", topicsParam);
+      if (topicsParam) {
+        target.searchParams.set("topics", topicsParam);
+      }
 
       target.searchParams.set("used_on", "posts");
       target.searchParams.set("include_top_pinned_post", "true");
@@ -71,7 +75,9 @@ export function createSpacePostPagination({
 
       const topicsParam = currentQuery.get("topics");
 
-      if (topicsParam) target.searchParams.set("topics", topicsParam);
+      if (topicsParam) {
+        target.searchParams.set("topics", topicsParam);
+      }
 
       target.searchParams.set("include_top_pinned_post", "true");
       target.searchParams.set("used_on", "cards");
@@ -85,11 +91,15 @@ export function createSpacePostPagination({
   }
 
   async function loadRemainingSpacePostsPages(): Promise<void> {
-    if (state.loadingRemaining) return;
+    if (state.loadingRemaining) {
+      return;
+    }
 
     const overviewRoute = spaceOverviewPath.exec(location.pathname);
 
-    if (!overviewRoute) return;
+    if (!overviewRoute) {
+      return;
+    }
 
     resetSpacePostsStateIfNeeded(`${location.pathname}${location.search}`);
 
@@ -97,8 +107,7 @@ export function createSpacePostPagination({
 
     if (
       !state.listUrlTemplate &&
-      metadata &&
-      metadata.slug.toLowerCase() === overviewRoute[1].toLowerCase()
+      metadata?.slug.toLowerCase() === overviewRoute[1].toLowerCase()
     ) {
       const synthesizedUrl = synthesizedSpacePostsPageUrl(metadata);
 
@@ -138,7 +147,9 @@ export function createSpacePostPagination({
           headers: state.headers,
         });
 
-        if (outcome.rateLimited || !outcome.response) break;
+        if (outcome.rateLimited || !outcome.response) {
+          break;
+        }
 
         const parsed = tryParseJson(
           await outcome.response.text().catch(() => ""),

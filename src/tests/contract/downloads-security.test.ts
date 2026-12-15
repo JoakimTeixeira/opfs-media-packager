@@ -18,7 +18,9 @@ async function listTextFiles(
     const full = join(directory, entry.name);
     const relativeFilePath = relativePath(rootPath, full);
 
-    if (skipDirs.has(entry.name) || skipDirs.has(relativeFilePath)) continue;
+    if (skipDirs.has(entry.name) || skipDirs.has(relativeFilePath)) {
+      continue;
+    }
 
     if (entry.isDirectory()) {
       results.push(...(await listTextFiles(full, skipDirs)));
@@ -130,6 +132,11 @@ test("should keep page-originated data behind a validated message and URL bounda
     "utf8",
   );
 
+  const segmentDownloadPolicy = await readFile(
+    new URL("src/app/segment-download-policy.ts", root),
+    "utf8",
+  );
+
   const sourceMedia = await readFile(
     new URL("src/app/source-media.ts", root),
     "utf8",
@@ -224,9 +231,11 @@ test("should keep page-originated data behind a validated message and URL bounda
   assert.match(downloadDisplay, /function userError/);
   assert.notMatch(app, /setStatus\("Download failed", error\.message\)/);
 
+  assert.match(segmentDownload, /isFatalSegmentHttpStatus\(response\.status\)/);
+
   assert.match(
-    segmentDownload,
-    /\[401, 403, 404, 429, 503\]\.includes\(response\.status\)/,
+    segmentDownloadPolicy,
+    /const FATAL_SEGMENT_HTTP_STATUSES = new Set\(/,
   );
 
   assert.match(trackDownloadRules, /export function classifyTrackTopicFailure/);
@@ -246,21 +255,21 @@ test("should keep page-originated data behind a validated message and URL bounda
   assert.notMatch(popupDownload + popupRender, /if \(result\?\.error\)/);
   assert.match(popupDownload, /if \(!result\?\.ok\)/);
   assert.match(popupRender, /if \(!result\?\.ok\)/);
-  assert.match(popup, /window\.addEventListener\("error"/);
-  assert.match(popup, /window\.addEventListener\("unhandledrejection"/);
+  assert.match(popup, /globalThis\.addEventListener\("error"/);
+  assert.match(popup, /globalThis\.addEventListener\("unhandledrejection"/);
   assert.notMatch(trackPage, /if \(result\?\.error\)/);
   assert.match(trackPage, /if \(!result\?\.ok\)/);
-  assert.match(trackPage, /window\.addEventListener\("error"/);
-  assert.match(trackPage, /window\.addEventListener\("unhandledrejection"/);
+  assert.match(trackPage, /globalThis\.addEventListener\("error"/);
+  assert.match(trackPage, /globalThis\.addEventListener\("unhandledrejection"/);
 
   assert.match(
     pageProbeNetworkCode,
-    /if \(fetched\.rateLimited\) return RATE_LIMITED_PROBE_RESULT/,
+    /if\s*\(fetched\.rateLimited\)\s*\{?\s*return RATE_LIMITED_PROBE_RESULT;?\s*\}?/,
   );
 
   assert.match(
     pageProbeNetworkCode,
-    /if \(linked\.rateLimited\) return RATE_LIMITED_PROBE_RESULT/,
+    /if\s*\(linked\.rateLimited\)\s*\{?\s*return RATE_LIMITED_PROBE_RESULT;?\s*\}?/,
   );
 
   assert.strictEqual(
@@ -316,7 +325,9 @@ test("should prevent else-branch and nested-ternary cognitive complexity regress
     const lines = text.split(/\r?\n/);
 
     for (const [index, line] of lines.entries()) {
-      if (/^\s*\/\//.test(line) || /^\s*\*/.test(line)) continue;
+      if (/^\s*\/\//.test(line) || /^\s*\*/.test(line)) {
+        continue;
+      }
 
       assert.notMatch(
         line,

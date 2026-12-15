@@ -42,13 +42,17 @@ export function createSourceMediaService(
   ): Promise<SourcePageFetchResponse | null> {
     const sourcePage = getSourcePage();
 
-    if (!Number.isSafeInteger(sourcePage.tabId)) return null;
+    if (!Number.isSafeInteger(sourcePage.tabId)) {
+      return null;
+    }
 
     const canUseSourceTab =
       isApiTrackSource(sourcePage.url) ||
       (allowSameOrigin && isSameOriginUrl(url, sourcePage.url));
 
-    if (!canUseSourceTab) return null;
+    if (!canUseSourceTab) {
+      return null;
+    }
 
     const response = (await chrome.runtime.sendMessage({
       type: "fetch-source-media",
@@ -57,8 +61,13 @@ export function createSourceMediaService(
       responseType,
     })) as SourcePageFetchResponse | undefined;
 
-    if (!response?.handled) return null;
-    if (response.error) throw new Error(response.error);
+    if (!response?.handled) {
+      return null;
+    }
+
+    if (response.error) {
+      throw new Error(response.error);
+    }
 
     return response;
   }
@@ -79,7 +88,10 @@ export function createSourceMediaService(
   async function fetchText(url: string, signal: AbortSignal): Promise<string> {
     const safeUrl = safeMediaUrl(url);
 
-    if (!safeUrl) throw new Error("Unsafe manifest URL.");
+    if (!safeUrl) {
+      throw new Error("Unsafe manifest URL.");
+    }
+
     const sourceResponse = await fetchFromSourcePage(safeUrl, "text");
 
     if (sourceResponse) {
@@ -104,7 +116,7 @@ export function createSourceMediaService(
   function bytesFromBase64(value: string): Uint8Array {
     const binary = atob(value);
 
-    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  return Uint8Array.from(binary, (character) => character.codePointAt(0) ?? 0);
   }
 
   return Object.freeze({

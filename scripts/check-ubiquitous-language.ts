@@ -74,12 +74,16 @@ function collectProseViolations(
   normalizedPath: string,
   lines: readonly string[],
 ): string[] {
-  if (!isDocOrHtmlTarget(normalizedPath)) return [];
+  if (!isDocOrHtmlTarget(normalizedPath)) {
+    return [];
+  }
 
   return lines.flatMap((line, index) => {
     const scrubbed = scrubExternalBoundaries(line);
 
-    if (!PROSE_LEGACY_TERM_PATTERN.test(scrubbed)) return [];
+    if (!PROSE_LEGACY_TERM_PATTERN.test(scrubbed)) {
+      return [];
+    }
 
     return [
       `${normalizedPath}:${index + 1} uses legacy domain wording: ${line.trim()}`,
@@ -110,7 +114,9 @@ function collectIdentifierViolations(
       (identifier) => !ALLOWED_LEGACY_IDENTIFIERS.has(identifier),
     );
 
-    if (!legacyNames.length) return [];
+    if (!legacyNames.length) {
+      return [];
+    }
 
     return [
       `${normalizedPath}:${index + 1} uses legacy domain identifier(s): ${legacyNames.join(", ")}`,
@@ -122,7 +128,9 @@ function collectProductionStringViolations(
   normalizedPath: string,
   lines: readonly string[],
 ): string[] {
-  if (!isProductionTypeScriptTarget(normalizedPath)) return [];
+  if (!isProductionTypeScriptTarget(normalizedPath)) {
+    return [];
+  }
 
   return lines.flatMap((line, index) => {
     const scrubbed = line.replace(/\bplaylist\.m3u8\b/gi, "");
@@ -131,7 +139,9 @@ function collectProductionStringViolations(
       .map((match) => match[0])
       .filter((literal) => /\bplaylist\b/i.test(literal));
 
-    if (!badLiterals.length) return [];
+    if (!badLiterals.length) {
+      return [];
+    }
 
     return [
       `${normalizedPath}:${index + 1} uses "playlist" in literal: ${badLiterals.join(", ")}`,
@@ -154,7 +164,9 @@ export function findUbiquitousLanguageViolations(
     return collectProseViolations(normalizedPath, lines);
   }
 
-  if (!isTypeScriptTarget(normalizedPath)) return [];
+  if (!isTypeScriptTarget(normalizedPath)) {
+    return [];
+  }
 
   return [
     ...collectIdentifierViolations(normalizedPath, lines),
@@ -169,10 +181,14 @@ function walkProjectFiles(
 ): void {
   const absoluteTarget = join(rootDir, targetPath);
 
-  if (!existsSync(absoluteTarget)) return;
+  if (!existsSync(absoluteTarget)) {
+    return;
+  }
 
   for (const entry of readdirSync(absoluteTarget, { withFileTypes: true })) {
-    if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
+    if (SKIPPED_DIRECTORIES.has(entry.name)) {
+      continue;
+    }
 
     const fullPath = join(absoluteTarget, entry.name);
 
@@ -229,7 +245,9 @@ export function checkRepositoryUbiquitousLanguage(rootDir: string): string[] {
   for (const relativeFile of targetFiles) {
     const fullPath = join(rootDir, relativeFile);
 
-    if (!existsSync(fullPath)) continue;
+    if (!existsSync(fullPath)) {
+      continue;
+    }
 
     violations.push(
       ...findUbiquitousLanguageViolations(

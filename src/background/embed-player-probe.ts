@@ -71,7 +71,9 @@ export function createEmbedPlayerProbe({
         redirect: "follow",
       }).catch(() => null);
 
-      if (!response?.ok) return null;
+      if (!response?.ok) {
+        return null;
+      }
 
       const finalUrl = normalizeEmbedPlayerUrl(response.url) || targetUrl;
 
@@ -186,10 +188,15 @@ export function createEmbedPlayerProbe({
 
     const directCandidate = initialDirect || fallbackOutcome?.directUrl || "";
 
-    if (!directCandidate) return null;
-    if (initialDoc && directCandidate === initialDoc.finalUrl) return null;
+    if (!directCandidate) {
+      return null;
+    }
 
-    if (fallbackOutcome && directCandidate === fallbackOutcome.resolvedUrl) {
+    if (initialDoc?.finalUrl === directCandidate) {
+      return null;
+    }
+
+    if (directCandidate === fallbackOutcome?.resolvedUrl) {
       return null;
     }
 
@@ -199,7 +206,9 @@ export function createEmbedPlayerProbe({
       ruleId,
     );
 
-    if (!directDoc) return null;
+    if (!directDoc) {
+      return null;
+    }
 
     const parsed = parseEmbedPlayerConfig(
       directDoc.htmlText,
@@ -219,7 +228,9 @@ export function createEmbedPlayerProbe({
   ): Promise<ProbedStream | null> {
     const embedUrl = normalizeEmbedPlayerUrl(rawEmbedUrl);
 
-    if (!embedUrl) return null;
+    if (!embedUrl) {
+      return null;
+    }
 
     const resolved = await resolveEmbedPlayerPayload(
       embedUrl,
@@ -227,7 +238,9 @@ export function createEmbedPlayerProbe({
       ruleId,
     );
 
-    if (!resolved) return null;
+    if (!resolved) {
+      return null;
+    }
 
     const parsed = resolved.config;
 
@@ -255,7 +268,9 @@ export function createEmbedPlayerProbe({
       }
     }
 
-    if (!parsed.progressiveOptions.length) return null;
+    if (!parsed.progressiveOptions.length) {
+      return null;
+    }
 
     const subtitles = await resolveExtraSubtitleList(
       combinedSubtitles,

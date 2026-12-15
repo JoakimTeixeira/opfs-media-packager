@@ -57,7 +57,9 @@ export function createOriginRequestService(
     originRateLimiter.nextSlotAt = earliest + minIntervalMs;
     const waitDuration = earliest - now;
 
-    if (waitDuration > 0) await waitMs(waitDuration);
+    if (waitDuration > 0) {
+      await waitMs(waitDuration);
+    }
   }
 
   /**
@@ -67,7 +69,10 @@ export function createOriginRequestService(
   function retryAfterDelayMs(response: Response): number {
     const raw = response.headers?.get?.("retry-after")?.trim() || "";
 
-    if (!raw) return DEFAULT_RATE_LIMIT_COOLDOWN_MS;
+    if (!raw) {
+      return DEFAULT_RATE_LIMIT_COOLDOWN_MS;
+    }
+
     const seconds = Number(raw);
 
     if (Number.isFinite(seconds) && seconds >= 0) {
@@ -155,7 +160,9 @@ export function createOriginRequestService(
         );
       }
 
-      if (response.ok) originRateLimiter.consecutive429s = 0;
+      if (response.ok) {
+        originRateLimiter.consecutive429s = 0;
+      }
 
       return Object.freeze({
         response: response.ok ? response : null,

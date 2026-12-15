@@ -31,7 +31,9 @@ export function uniqueQualityOptions(
 export function cleanLinkedTitle(rawTitle: string): string {
   const cleaned = boundedText(rawTitle, 240).replace(/\s+/g, " ").trim();
 
-  if (!cleaned) return "";
+  if (!cleaned) {
+    return "";
+  }
 
   return stripTrailingSiteSuffixes(cleaned) || cleaned;
 }
@@ -46,7 +48,10 @@ export function resolvedTopicTitle(
 ): string {
   const cleanedLinked = cleanLinkedTitle(linkedTitle || "");
 
-  if (!cleanedLinked) return topicFileTitle;
+  if (!cleanedLinked) {
+    return topicFileTitle;
+  }
+
   const prefix = /^(\d+\.\d+\s+)/.exec(topicFileTitle)?.[1] || "";
 
   return `${prefix}${cleanedLinked}`;
@@ -76,7 +81,9 @@ function appendUniqueExtraVideo(
 ): readonly TopicExtraVideo[] {
   const incomingIdentity = streamIdentity(incoming.url) || incoming.key;
 
-  if (!incoming.url || incomingIdentity === primaryIdentity) return existing;
+  if (!incoming.url || incomingIdentity === primaryIdentity) {
+    return existing;
+  }
 
   if (
     existing.some(
@@ -133,7 +140,9 @@ export function mergeCapturedStream(
     readonly incomingVideoTitle?: string;
   },
 ): ProbedStream {
-  if (!current) return incoming;
+  if (!current) {
+    return incoming;
+  }
 
   const documents = mergeTopicCompanionDocuments(
     current.documents,
@@ -200,7 +209,9 @@ export function resolvedEntryTitle(
   streamLinkedTitle: string | undefined,
   hasExtraVideos: boolean,
 ): string {
-  if (hasExtraVideos) return topicFileTitle;
+  if (hasExtraVideos) {
+    return topicFileTitle;
+  }
 
   if (streamLinkedTitle) {
     return resolvedTopicTitle(topicFileTitle, streamLinkedTitle);

@@ -60,7 +60,11 @@ export function registerBrowserLifecycle({
     }
 
     const isCurrentPage = await enqueueDetection(async () => {
-      if ((await chrome.tabs.get(tabId)).url !== nextUrl) return false;
+      const currentTab = await chrome.tabs.get(tabId);
+
+      if (currentTab.url !== nextUrl) {
+        return false;
+      }
 
       if (isExtensionPage) {
         await clearExtensionPageState(tabId, nextUrl);
@@ -73,7 +77,9 @@ export function registerBrowserLifecycle({
       return true;
     });
 
-    if (!isCurrentPage || isExtensionPage || !isTrackPage(nextUrl)) return;
+    if (!isCurrentPage || isExtensionPage || !isTrackPage(nextUrl)) {
+      return;
+    }
 
     await ensureMainWorldProbeInjected(tabId);
 
@@ -103,6 +109,8 @@ export function registerBrowserLifecycle({
 
     const match = /^track-probe:(\d+)$/.exec(alarm.name);
 
-    if (match) advanceWorkerProbe(Number(match[1])).catch(() => {});
+    if (match) {
+      advanceWorkerProbe(Number(match[1])).catch(() => {});
+    }
   });
 }

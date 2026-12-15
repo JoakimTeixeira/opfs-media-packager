@@ -29,7 +29,9 @@ export function createSpacePostPayload({
     stream: ProbedStream,
   ): void {
     for (const cacheKey of cacheKeys) {
-      if (cacheKey) cachedStreamsById.set(cacheKey, stream);
+      if (cacheKey) {
+        cachedStreamsById.set(cacheKey, stream);
+      }
     }
   }
 
@@ -84,7 +86,9 @@ export function createSpacePostPayload({
       return Object.freeze({ checked: true, stream, linkedUrl: "" });
     }
 
-    if (!includeEmptyResult) return null;
+    if (!includeEmptyResult) {
+      return null;
+    }
 
     return Object.freeze({ checked: true, stream: null, linkedUrl: "" });
   }
