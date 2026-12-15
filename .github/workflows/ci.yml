@@ -119,8 +119,6 @@ jobs:
         run: npm ci
       - name: Check Playwright image version
         run: node -e 'if (require("@playwright/test/package.json").version !== "1.58.2") throw new Error("Update the Playwright image to match package-lock.json")'
-      - name: Build extension
-        run: npm run build
       - name: Run browser tests
         run: npm run test:e2e
       - name: Upload browser failure traces
