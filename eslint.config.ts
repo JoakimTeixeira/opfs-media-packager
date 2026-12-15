@@ -139,6 +139,21 @@ export default [
     files: ["**/*.ts"],
   })),
   {
+    files: ["src/tests/**/*.ts"],
+    rules: {
+      "sonarjs/no-skipped-tests": "error",
+      "sonarjs/no-exclusive-tests": "error",
+      "sonarjs/no-duplicate-test-title": "error",
+      "sonarjs/no-empty-test-title": "error",
+      "sonarjs/no-empty-test-file": "error",
+      "sonarjs/no-empty-parameterized-test-dataset": "error",
+      "sonarjs/no-fixed-wait-in-tests": "error",
+      "sonarjs/no-networkidle-wait": "error",
+      "sonarjs/async-test-assertions": "error",
+      "sonarjs/no-duplicate-parameterized-test-case": "error",
+    },
+  },
+  {
     files: ["**/*.ts"],
     plugins: { "@stylistic": stylistic, sonarjs },
     rules: {
