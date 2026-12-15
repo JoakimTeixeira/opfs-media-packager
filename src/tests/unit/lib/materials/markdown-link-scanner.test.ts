@@ -17,6 +17,20 @@ test("should annotate a downloaded artifact in a nested markdown destination", (
   );
 });
 
+test("should annotate slide links from a local HTTP server", () => {
+  const url = "http://materials.example.test:33627/slides?slide=9";
+  const markdown = `[Slides do case](${url})\n`;
+
+  assert.equal(
+    annotateMarkdownWithDownloadedArtifacts(
+      markdown,
+      [{ kind: "slides", url, filename: "1.1 Slides Teste.pdf" }],
+      canonicalDocumentUrlKey,
+    ),
+    `${markdown.trimEnd()} — Baixado como \`1.1 Slides Teste.pdf\`\n`,
+  );
+});
+
 test("should leave malformed nested destinations unchanged", () => {
   for (const markdown of [
     "[Slides]([missing target])",
