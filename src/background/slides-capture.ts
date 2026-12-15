@@ -1,4 +1,30 @@
 import type { ExternalValue } from "../lib/security/external-values.ts";
+import { collectCssUrlTokens as readCssUrlTokens } from "../lib/materials/css-url-tokens.ts";
+
+export function collectSlideCssUrlTokens(
+  filteredCss: string,
+  baseUrl: string,
+): ReadonlyMap<string, readonly string[]> {
+  return readCssUrlTokens(filteredCss).reduce((unique, { raw, token }) => {
+    const normalizedRaw = raw.trim();
+
+    if (
+      !normalizedRaw ||
+      normalizedRaw.startsWith("data:") ||
+      normalizedRaw.startsWith("#")
+    ) {
+      return unique;
+    }
+
+    const resolved = new URL(normalizedRaw, baseUrl).href;
+    const tokens = unique.get(resolved) ?? [];
+
+    tokens.push(token);
+    unique.set(resolved, tokens);
+
+    return unique;
+  }, new Map<string, string[]>());
+}
 
 export async function runHeadlessSlidesCapture(): Promise<
   | { readonly ok: true; readonly frames: readonly string[] }
@@ -11,8 +37,12 @@ export async function runHeadlessSlidesCapture(): Promise<
     new Promise((resolve, reject) => {
       const reader = new FileReader();
 
-      reader.onload = () => resolve(String(reader.result || ""));
-      reader.onerror = () => reject(reader.error);
+      reader.onload = () =>
+        resolve(typeof reader.result === "string" ? reader.result : "");
+
+      reader.onerror = () =>
+        reject(reader.error ?? new Error("Could not read the slide image."));
+
       reader.readAsDataURL(blob);
     });
 
@@ -20,7 +50,9 @@ export async function runHeadlessSlidesCapture(): Promise<
     try {
       const resp = await fetch(url);
 
-      if (!resp.ok) return null;
+      if (!resp.ok) {
+        return null;
+      }
 
       return await blobToDataUrl(await resp.blob());
     } catch {
@@ -32,46 +64,26 @@ export async function runHeadlessSlidesCapture(): Promise<
     css.replace(/@font-face\s*\{[^}]*\}/g, (block) => {
       const unicodeRangeMatch = /unicode-range\s*:([^;]+)/i.exec(block);
 
-      if (!unicodeRangeMatch) return block;
+      if (!unicodeRangeMatch) {
+        return block;
+      }
 
       return /U\+0000|U\+0020|U\+00-FF|U\+00A0/i.test(unicodeRangeMatch[1])
         ? block
         : "";
     });
 
-  const collectCssUrlTokens = (
-    filtered: string,
-    baseUrl: string,
-  ): Map<string, string[]> => {
-    const matches = [...filtered.matchAll(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/g)];
-    const unique = new Map<string, string[]>();
-
-    for (const match of matches) {
-      const raw = match[2].trim();
-
-      if (!raw || raw.startsWith("data:") || raw.startsWith("#")) continue;
-
-      const resolved = new URL(raw, baseUrl).href;
-      const list = unique.get(resolved) ?? [];
-
-      list.push(match[0]);
-      unique.set(resolved, list);
-    }
-
-    return unique;
-  };
-
   const inlineCssUrls = async (
     cssText: string,
     baseUrl: string,
   ): Promise<string> => {
     const filtered = stripUnusedFontFaces(cssText);
-    const unique = collectCssUrlTokens(filtered, baseUrl);
+    const unique = collectSlideCssUrlTokens(filtered, baseUrl);
 
     const entries = await Promise.all(
       [...unique.entries()].map(
         async ([resolved, tokens]): Promise<
-          readonly [string[], string | null]
+          readonly [readonly string[], string | null]
         > => [tokens, await fetchAsDataUrl(resolved)],
       ),
     );
@@ -79,7 +91,9 @@ export async function runHeadlessSlidesCapture(): Promise<
     const rewrittenState = { css: filtered };
 
     for (const [tokens, dataUrl] of entries) {
-      if (!dataUrl) continue;
+      if (!dataUrl) {
+        continue;
+      }
 
       for (const token of tokens) {
         rewrittenState.css = rewrittenState.css
@@ -100,7 +114,9 @@ export async function runHeadlessSlidesCapture(): Promise<
 
     const href = styleElement.getAttribute("href");
 
-    if (!href) return "";
+    if (!href) {
+      return "";
+    }
 
     try {
       const absoluteUrl = new URL(href, location.href).href;
@@ -157,7 +173,9 @@ export async function runHeadlessSlidesCapture(): Promise<
   const resetHomeSlide = async (
     slideEls: NodeListOf<Element>,
   ): Promise<void> => {
-    if (slideEls[0].classList.contains("active")) return;
+    if (slideEls[0].classList.contains("active")) {
+      return;
+    }
 
     (document.body || document.documentElement).dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -172,9 +190,9 @@ export async function runHeadlessSlidesCapture(): Promise<
     await new Promise((resolve) => setTimeout(resolve, 30));
 
     if (!slideEls[0].classList.contains("active")) {
-      Array.from(slideEls).forEach((slide, slideIndex) =>
-        slide.classList.toggle("active", slideIndex === 0),
-      );
+      for (const slide of slideEls) {
+        slide.classList.toggle("active", slide === slideEls[0]);
+      }
     }
 
     await settleFrames();
@@ -217,11 +235,13 @@ export async function runHeadlessSlidesCapture(): Promise<
     targetIndex: number,
     deckType: "slide" | "reveal" | "single",
   ): Promise<void> => {
-    if (targetIndex <= 0 || deckType === "single") return;
+    if (targetIndex <= 0 || deckType === "single") {
+      return;
+    }
 
     if (deckType === "reveal") {
       const reveal = (
-        window as ExternalValue as {
+        globalThis as ExternalValue as {
           readonly Reveal?: { readonly slide?: (index: number) => void };
         }
       ).Reveal;
@@ -242,8 +262,13 @@ export async function runHeadlessSlidesCapture(): Promise<
     const slides = Array.from(document.querySelectorAll(".slide"));
     const nextButton = document.getElementById("next");
 
-    if (nextButton) nextButton.click();
-    if (!nextButton) dispatchRightKey();
+    if (nextButton) {
+      nextButton.click();
+    }
+
+    if (!nextButton) {
+      dispatchRightKey();
+    }
 
     await new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -252,9 +277,9 @@ export async function runHeadlessSlidesCapture(): Promise<
     );
 
     if (activeIndex !== targetIndex) {
-      slides.forEach((slide, slideIndex) =>
-        slide.classList.toggle("active", slideIndex === targetIndex),
-      );
+      for (const [slideIndex, slide] of slides.entries()) {
+        slide.classList.toggle("active", slideIndex === targetIndex);
+      }
     }
 
     await settleFrames();
@@ -267,13 +292,17 @@ export async function runHeadlessSlidesCapture(): Promise<
     for (const clonedImage of clone.querySelectorAll("img")) {
       const rawSrc = clonedImage.getAttribute("src") || "";
 
-      if (!rawSrc || rawSrc.startsWith("data:")) continue;
+      if (!rawSrc || rawSrc.startsWith("data:")) {
+        continue;
+      }
 
       try {
         const absoluteUrl = new URL(rawSrc, location.href).href;
         const dataUrl = imgCache.get(absoluteUrl);
 
-        if (dataUrl) clonedImage.setAttribute("src", dataUrl);
+        if (dataUrl) {
+          clonedImage.setAttribute("src", dataUrl);
+        }
       } catch {
         continue;
       }
@@ -320,7 +349,9 @@ export async function runHeadlessSlidesCapture(): Promise<
     canvas.height = HEIGHT;
     const ctx2d = canvas.getContext("2d");
 
-    if (!ctx2d) throw new Error("Could not acquire 2D canvas for slide.");
+    if (!ctx2d) {
+      throw new Error("Could not acquire 2D canvas for slide.");
+    }
 
     ctx2d.fillStyle =
       getComputedStyle(document.body).backgroundColor || "#000000";
@@ -347,7 +378,10 @@ export async function runHeadlessSlidesCapture(): Promise<
       cursor.index < deck.count;
       cursor.index += 1
     ) {
-      if (cursor.index > 0) await advanceSlide(cursor.index, deck.deckType);
+      if (cursor.index > 0) {
+        await advanceSlide(cursor.index, deck.deckType);
+      }
+
       frames.push(await captureSlideJpeg(combinedCss, imgCache));
     }
 

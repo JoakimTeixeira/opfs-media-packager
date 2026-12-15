@@ -1,0 +1,7 @@
+{
+  "project": {
+    "projectKey": "opfs-media-packager",
+    "path": ".",
+    "serverUrl": "http://localhost:9000/"
+  }
+}

@@ -160,4 +160,6 @@ vite.config.ts.timestamp-*
 reports/
 test-results/
 .stryker-tmp/
+.sonarqube/
+.scannerwork/
 .DS_Store
