@@ -70,7 +70,30 @@ describe("local SonarQube server bootstrap", () => {
         }
 
         if (requestUrl.pathname === "/api/qualityprofiles/search") {
-          return jsonResponse({ profiles: [{ key: "opfs-profile" }] });
+          return jsonResponse({
+            profiles: [
+              {
+                key: "opfs-profile",
+                name: "OPFS Media Packager TypeScript",
+                parentName: "Unmanaged profile",
+              },
+            ],
+          });
+        }
+
+        if (requestUrl.pathname === "/api/qualityprofiles/change_parent") {
+          return new Response(null, { status: 204 });
+        }
+
+        if (requestUrl.pathname === "/api/rules/search") {
+          return jsonResponse({
+            total: 1,
+            rules: [{ key: "typescript:S6746" }],
+          });
+        }
+
+        if (requestUrl.pathname === "/api/qualityprofiles/deactivate_rule") {
+          return new Response(null, { status: 204 });
         }
 
         if (requestUrl.pathname === "/api/qualityprofiles/add_project") {
@@ -144,6 +167,9 @@ describe("local SonarQube server bootstrap", () => {
       "/api/user_tokens/revoke",
       "/api/user_tokens/generate",
       "/api/qualityprofiles/search",
+      "/api/qualityprofiles/change_parent",
+      "/api/rules/search",
+      "/api/qualityprofiles/deactivate_rule",
       "/api/qualityprofiles/add_project",
       "/api/qualitygates/list",
       "/api/qualitygates/show",
@@ -152,8 +178,10 @@ describe("local SonarQube server bootstrap", () => {
     ]);
 
     expect(requests[1]?.body).toContain("previousPassword=admin");
-    expect(requests[8]?.body).toContain("id=violation-condition");
-    expect(requests[8]?.body).toContain("error=0");
+    expect(requests[5]?.body).toContain("parentQualityProfile=Sonar+way+core");
+    expect(requests[7]?.body).toContain("typescript%3AS6746");
+    expect(requests[11]?.body).toContain("id=violation-condition");
+    expect(requests[11]?.body).toContain("error=0");
 
     expect(logger.log).toHaveBeenCalledWith(
       expect.stringContaining("user token was stored"),

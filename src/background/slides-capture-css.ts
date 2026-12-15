@@ -4,8 +4,8 @@ export function collectSlideCssUrlTokens(
   filteredCss: string,
   baseUrl: string,
 ): ReadonlyMap<string, readonly string[]> {
-  return collectCssUrlTokens(filteredCss).reduce(
-    (resolvedTokens, { raw, token }) => {
+  const resolvedTokens = collectCssUrlTokens(filteredCss).flatMap(
+    ({ raw, token }) => {
       const normalizedRaw = raw.trim();
 
       if (
@@ -13,17 +13,21 @@ export function collectSlideCssUrlTokens(
         normalizedRaw.startsWith("data:") ||
         normalizedRaw.startsWith("#")
       ) {
-        return resolvedTokens;
+        return [];
       }
 
-      const resolved = new URL(normalizedRaw, baseUrl).href;
-      const tokens = resolvedTokens.get(resolved) ?? [];
-
-      tokens.push(token);
-      resolvedTokens.set(resolved, tokens);
-
-      return resolvedTokens;
+      return [{ url: new URL(normalizedRaw, baseUrl).href, token }];
     },
-    new Map<string, string[]>(),
+  );
+
+  const resolvedUrls = new Set(resolvedTokens.map(({ url }) => url));
+
+  return new Map(
+    [...resolvedUrls].map((url) => [
+      url,
+      resolvedTokens
+        .filter((resolvedToken) => resolvedToken.url === url)
+        .map(({ token }) => token),
+    ]),
   );
 }
