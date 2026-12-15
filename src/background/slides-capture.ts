@@ -56,7 +56,7 @@ export async function runHeadlessSlidesCapture(): Promise<
     const filtered = stripUnusedFontFaces(cssText);
 
     const unique = [
-      ...filtered.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'\"]*?))\s*\)/g),
+      ...filtered.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"]*?))\s*\)/g),
     ].reduce((resolvedTokens, match) => {
       const raw = match[1] ?? match[2] ?? match[3] ?? "";
       const token = match[0];
