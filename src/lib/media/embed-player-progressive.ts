@@ -1,8 +1,4 @@
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
 import {
   sortHlsQualityOptions,
   type VideoQualityOption,
@@ -26,7 +22,7 @@ function progressiveLabel(record: ExternalRecord): string {
 export function extractProgressiveOptionsFromFiles(
   filesRecord: ExternalRecord | null,
   baseUrl: string,
-  resolveUrl: (value: ExternalValue, baseUrl: string) => string,
+  resolveUrl: (value: unknown, baseUrl: string) => string,
 ): readonly VideoQualityOption[] {
   const rawList = filesRecord?.progressive;
 

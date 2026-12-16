@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { readOptionalSecret } from "./sonar-local-credentials.ts";
 import { reportSonarResults } from "./sonar-results.ts";
 import type { SonarLocalFs } from "./sonar-local.ts";
-import type { ThrownValue } from "../src/lib/security/external-values.ts";
+
 
 export interface SonarScanOptions {
   environment?: NodeJS.ProcessEnv;
@@ -40,7 +40,7 @@ function removeTrailingSlashes(value: string): string {
   return value.replace(/\/(?=[?#]|$)/, "");
 }
 
-function errorMessage(error: ThrownValue): string {
+function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -62,12 +62,12 @@ if (basename(process.argv[1] ?? "") === "sonar-scan.ts") {
 
   const scanError = await runSonarScan().then(
     () => undefined,
-    (error: ThrownValue) => error,
+    (error: unknown) => error,
   );
 
   if (scanError) {
-    console.error(
-      `[sonar] Scanner execution failed: ${errorMessage(scanError)}`,
+    process.stderr.write(
+      `[sonar] Scanner execution failed: ${errorMessage(scanError)}\n`,
     );
   }
 
@@ -81,12 +81,12 @@ if (basename(process.argv[1] ?? "") === "sonar-scan.ts") {
     await reportSonarResults({ serverUrl, token, projectKey });
   })().then(
     () => undefined,
-    (error: ThrownValue) => error,
+    (error: unknown) => error,
   );
 
   if (resultsError) {
-    console.error(
-      `[sonar] Result reporting failed: ${errorMessage(resultsError)}`,
+    process.stderr.write(
+      `[sonar] Result reporting failed: ${errorMessage(resultsError)}\n`,
     );
   }
 

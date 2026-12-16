@@ -22,6 +22,17 @@ interface OpfsSegmentWriterDependencies {
   readonly setStatus: (message: string, details?: string) => void;
 }
 
+interface WriteGroupChunksInput {
+  readonly directory: FileSystemDirectoryHandle;
+  readonly totalSegments: number;
+  readonly partLimit: number;
+  readonly segmentGroup: readonly MediaSegment[];
+  readonly bytes: readonly Uint8Array[];
+  readonly start: number;
+  readonly writerState: OpfsPartWriterState;
+  readonly sealedParts: OpfsCheckpointPart[];
+}
+
 export function createOpfsSegmentWriter({
   progress,
   fetchOrderedSegmentGroups,
@@ -35,16 +46,16 @@ export function createOpfsSegmentWriter({
     signal: AbortSignal,
   ) => Promise<string[]>;
 } {
-  const writeGroupChunksToOpfs = async (
-    directory: FileSystemDirectoryHandle,
-    totalSegments: number,
-    partLimit: number,
-    segmentGroup: readonly MediaSegment[],
-    bytes: readonly Uint8Array[],
-    start: number,
-    writerState: OpfsPartWriterState,
-    sealedParts: OpfsCheckpointPart[],
-  ): Promise<void> => {
+  const writeGroupChunksToOpfs = async ({
+    directory,
+    totalSegments,
+    partLimit,
+    segmentGroup,
+    bytes,
+    start,
+    writerState,
+    sealedParts,
+  }: WriteGroupChunksInput): Promise<void> => {
     for (const [offset, chunk] of bytes.entries()) {
       const segmentIndex = start + offset;
 
@@ -125,14 +136,16 @@ export function createOpfsSegmentWriter({
         signal,
         (segmentGroup, bytes, start) =>
           writeGroupChunksToOpfs(
-            directory,
-            media.segments.length,
-            partLimit,
-            segmentGroup,
-            bytes,
-            start,
-            writerState,
-            sealedParts,
+            {
+              directory,
+              totalSegments: media.segments.length,
+              partLimit,
+              segmentGroup,
+              bytes,
+              start,
+              writerState,
+              sealedParts,
+            },
           ),
         startSegmentIndex,
       );

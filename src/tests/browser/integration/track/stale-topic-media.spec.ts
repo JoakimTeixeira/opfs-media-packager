@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import { test, expect } from "../../support/extension.ts";
 import { contentScript, type MockChromeWindow } from "./support/track-page.ts";
 
@@ -17,8 +17,8 @@ test("should discard stream, subtitle, and document bridge messages from a previ
     );
 
     await page.addInitScript(() => {
-      const extensionWindow = window as ExternalValue as MockChromeWindow & {
-        __messages?: ExternalValue[];
+      const extensionWindow = window as unknown as MockChromeWindow & {
+        __messages?: unknown[];
       };
 
       extensionWindow.__messages = [];
@@ -51,8 +51,8 @@ test("should discard stream, subtitle, and document bridge messages from a previ
     });
 
     const result = await page.evaluate(() => {
-      const extensionWindow = window as ExternalValue as MockChromeWindow & {
-        __messages?: ExternalValue[];
+      const extensionWindow = window as unknown as MockChromeWindow & {
+        __messages?: unknown[];
       };
 
       const previousUrl =
@@ -118,8 +118,8 @@ test("should carry the source Topic URL with each page bridge message", async ({
     );
 
     await page.addInitScript(() => {
-      const extensionWindow = window as ExternalValue as MockChromeWindow & {
-        __messages?: ExternalValue[];
+      const extensionWindow = window as unknown as MockChromeWindow & {
+        __messages?: unknown[];
       };
 
       extensionWindow.__messages = [];
@@ -147,8 +147,8 @@ test("should carry the source Topic URL with each page bridge message", async ({
     );
 
     await page.evaluate(() => {
-      const extensionWindow = window as ExternalValue as MockChromeWindow & {
-        __messages: ExternalValue[];
+      const extensionWindow = window as unknown as MockChromeWindow & {
+        __messages: unknown[];
       };
 
       extensionWindow.__messages = [];
@@ -203,7 +203,7 @@ test("should carry the source Topic URL with each page bridge message", async ({
       .poll(() =>
         page.evaluate(() => {
           const extensionWindow =
-            window as ExternalValue as MockChromeWindow & {
+            window as unknown as MockChromeWindow & {
               __messages: { type?: string; pageUrl?: string }[];
             };
 

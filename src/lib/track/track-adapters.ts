@@ -1,8 +1,8 @@
-import type { ExternalValue } from "../security/external-values.ts";
+
 
 type TrackAdapterId = "api-track" | "sidebar-track";
 
-function pageUrl(value: ExternalValue): URL | null {
+function pageUrl(value: unknown): URL | null {
   if (typeof value !== "string" || !URL.canParse(value)) {
     return null;
   }
@@ -31,7 +31,7 @@ function isSpacePostPath(page: URL): boolean {
  * is a small module for one structure, so a site's host name never chooses
  * behavior.
  */
-export function trackAdapterId(value: ExternalValue): TrackAdapterId | null {
+export function trackAdapterId(value: unknown): TrackAdapterId | null {
   const page = pageUrl(value);
 
   if (page?.protocol !== "https:") {
@@ -49,10 +49,10 @@ export function trackAdapterId(value: ExternalValue): TrackAdapterId | null {
     : null;
 }
 
-export function isApiTrackPage(value: ExternalValue): boolean {
+export function isApiTrackPage(value: unknown): boolean {
   return trackAdapterId(value) === "api-track";
 }
 
-export function isTrackPage(value: ExternalValue): boolean {
+export function isTrackPage(value: unknown): boolean {
   return trackAdapterId(value) !== null;
 }

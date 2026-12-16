@@ -5,6 +5,8 @@ import {
 import { safeMediaUrl } from "../lib/security/security.ts";
 import type { VideoQualityOption } from "../lib/media/hls-master.ts";
 
+const QUALITY_DIRECTORY_SEGMENT_OFFSET = -2;
+
 interface ManifestAnalysisState {
   manifestAnalysis: MasterManifestAnalysis | null;
   controller: AbortController | null;
@@ -18,6 +20,21 @@ interface ManifestAnalysisDependencies {
   readonly fetchText: (url: string, signal: AbortSignal) => Promise<string>;
   readonly setBusy: (busy: boolean, downloadActive?: boolean) => void;
   readonly setStatus: (message: string, details?: string) => void;
+}
+
+function suppliedQualityChoices(
+  qualityOptions: readonly VideoQualityOption[],
+): MasterManifestAnalysis {
+  return {
+    type: "master",
+    qualityOptions: qualityOptions.map(({ url, label, audioUri }) => ({
+      uri: url,
+      label,
+      bandwidth: 0,
+      codecs: "",
+      ...(audioUri ? { audioUri } : {}),
+    })),
+  };
 }
 
 export function createManifestAnalysisService({
@@ -38,7 +55,10 @@ export function createManifestAnalysisService({
       return manifest;
     }
 
-    const pathSegment = new URL(url).pathname.split("/").at(-2) || "";
+    const pathSegment =
+      new URL(url).pathname.split("/").at(QUALITY_DIRECTORY_SEGMENT_OFFSET) ||
+      "";
+
     const qualityHeight = /^(\d{3,4})p$/i.exec(pathSegment);
 
     if (!qualityHeight) {
@@ -109,21 +129,6 @@ export function createManifestAnalysisService({
       "Ready to download",
       `${appState.manifestAnalysis.qualityOptions.length} quality option${appState.manifestAnalysis.qualityOptions.length === 1 ? "" : "s"} available.`,
     );
-  }
-
-  function suppliedQualityChoices(
-    qualityOptions: readonly VideoQualityOption[],
-  ): MasterManifestAnalysis {
-    return {
-      type: "master",
-      qualityOptions: qualityOptions.map(({ url, label, audioUri }) => ({
-        uri: url,
-        label,
-        bandwidth: 0,
-        codecs: "",
-        ...(audioUri ? { audioUri } : {}),
-      })),
-    };
   }
 
   return Object.freeze({

@@ -1,6 +1,11 @@
 import type { LinkedVideoCandidate, LinkedVideoResult } from "./types.ts";
 import { dataAttributeValue } from "../lib/shared/dom.ts";
 
+const LINKED_VIDEO_IFRAME_SCORE_THRESHOLD = 30;
+const LINKED_VIDEO_CONTEXT_SCORE_BONUS = 10;
+const MIN_LINKED_VIDEO_TITLE_LENGTH = 6;
+const MAX_ACTION_BUTTON_TEXT_LENGTH = 220;
+
 interface LinkedVideoPageDependencies {
   readonly actionButtonPattern: RegExp;
   readonly cleanText: (value: string) => string;
@@ -12,16 +17,54 @@ interface LinkedVideoPageDependencies {
   readonly scorePageLinkedVideoUrl: (url: string) => number;
 }
 
-export function findLinkedVideoInRoot(
-  root: Element | null,
+function linkedVideoCandidateFromAnchor(
+  anchor: Element,
+  pageUrl: string,
+  dependencies: LinkedVideoPageDependencies,
+): LinkedVideoCandidate | null {
+  const raw =
+    anchor.getAttribute("href") || dataAttributeValue(anchor, "href") || "";
+
+  const score = dependencies.scorePageLinkedVideoUrl(raw);
+
+  if (score <= 0) {
+    return null;
+  }
+
+  const text = dependencies.cleanText(
+    dependencies.elementTextLines(anchor).join(" "),
+  );
+
+  const contextualBonus =
+    /\b(?:aula|v[ií]deo|meetup|live|workshop|assistir|watch|lesson)\b/i.test(
+      text,
+    )
+      ? LINKED_VIDEO_CONTEXT_SCORE_BONUS
+      : 0;
+
+  const title =
+    text.length >= MIN_LINKED_VIDEO_TITLE_LENGTH &&
+    !/^(?:https?:\/\/|clique|acesse|assistir|ver|aqui|link)/i.test(text)
+      ? text
+      : "";
+
+  try {
+    return Object.freeze({
+      url: new URL(raw, pageUrl).href,
+      score: score + contextualBonus,
+      title,
+    });
+  } catch {
+    return null;
+  }
+}
+
+function linkedVideoIframeUrl(
+  root: Element,
   commentsBoundary: Element | null,
   pageUrl: string,
   dependencies: LinkedVideoPageDependencies,
-): LinkedVideoResult {
-  if (!root) {
-    return { ok: false };
-  }
-
+): string {
   for (const iframe of root.querySelectorAll("iframe[src]")) {
     if (dependencies.isOutsideTopicBody(iframe, commentsBoundary)) {
       continue;
@@ -29,61 +72,41 @@ export function findLinkedVideoInRoot(
 
     const source = iframe.getAttribute("src") || "";
 
-    if (dependencies.scorePageLinkedVideoUrl(source) >= 30) {
-      return { ok: true, url: new URL(source, pageUrl).href };
+    if (
+      dependencies.scorePageLinkedVideoUrl(source) >=
+      LINKED_VIDEO_IFRAME_SCORE_THRESHOLD
+    ) {
+      return new URL(source, pageUrl).href;
     }
   }
 
-  const bestLink = [...root.querySelectorAll("a[href], [data-href]")]
+  return "";
+}
+
+function bestLinkedVideoAnchor(
+  root: Element,
+  commentsBoundary: Element | null,
+  pageUrl: string,
+  dependencies: LinkedVideoPageDependencies,
+): LinkedVideoCandidate | undefined {
+  return [...root.querySelectorAll("a[href], [data-href]")]
     .filter(
       (anchor) => !dependencies.isOutsideTopicBody(anchor, commentsBoundary),
     )
-    .map((anchor): LinkedVideoCandidate | null => {
-      const raw =
-        anchor.getAttribute("href") || dataAttributeValue(anchor, "href") || "";
-
-      const baseScore = dependencies.scorePageLinkedVideoUrl(raw);
-
-      if (baseScore <= 0) {
-        return null;
-      }
-
-      const text = dependencies.cleanText(
-        dependencies.elementTextLines(anchor).join(" "),
-      );
-
-      const bonus =
-        /\b(?:aula|v[ií]deo|meetup|live|workshop|assistir|watch|lesson)\b/i.test(
-          text,
-        )
-          ? 10
-          : 0;
-
-      const title =
-        text.length >= 6 &&
-        !/^(?:https?:\/\/|clique|acesse|assistir|ver|aqui|link)/i.test(text)
-          ? text
-          : "";
-
-      try {
-        return Object.freeze({
-          url: new URL(raw, pageUrl).href,
-          score: baseScore + bonus,
-          title,
-        });
-      } catch {
-        return null;
-      }
-    })
+    .map((anchor) =>
+      linkedVideoCandidateFromAnchor(anchor, pageUrl, dependencies),
+    )
     .filter(
       (candidate): candidate is LinkedVideoCandidate => candidate !== null,
     )
     .sort((left, right) => right.score - left.score)[0];
+}
 
-  if (bestLink) {
-    return { ok: true, url: bestLink.url, title: bestLink.title };
-  }
-
+function clickLinkedVideoButton(
+  root: Element,
+  commentsBoundary: Element | null,
+  dependencies: LinkedVideoPageDependencies,
+): LinkedVideoResult | null {
   for (const button of root.querySelectorAll("button")) {
     if (
       dependencies.isOutsideTopicBody(button, commentsBoundary) ||
@@ -98,7 +121,7 @@ export function findLinkedVideoInRoot(
 
     if (
       !text ||
-      text.length > 220 ||
+      text.length > MAX_ACTION_BUTTON_TEXT_LENGTH ||
       dependencies.actionButtonPattern.test(text) ||
       /^(?:mostrar|ocultar|ver thread|enviar|anexar|adicionar|play|pause|mute|settings|\d{1,2}:\d{2})$/i.test(
         text,
@@ -117,6 +140,51 @@ export function findLinkedVideoInRoot(
 
       return { ok: true, clicked: true, title: text };
     }
+  }
+
+  return null;
+}
+
+export function findLinkedVideoInRoot(
+  root: Element | null,
+  commentsBoundary: Element | null,
+  pageUrl: string,
+  dependencies: LinkedVideoPageDependencies,
+): LinkedVideoResult {
+  if (!root) {
+    return { ok: false };
+  }
+
+  const iframeUrl = linkedVideoIframeUrl(
+    root,
+    commentsBoundary,
+    pageUrl,
+    dependencies,
+  );
+
+  if (iframeUrl) {
+    return { ok: true, url: iframeUrl };
+  }
+
+  const bestLink = bestLinkedVideoAnchor(
+    root,
+    commentsBoundary,
+    pageUrl,
+    dependencies,
+  );
+
+  if (bestLink) {
+    return { ok: true, url: bestLink.url, title: bestLink.title };
+  }
+
+  const clickedButton = clickLinkedVideoButton(
+    root,
+    commentsBoundary,
+    dependencies,
+  );
+
+  if (clickedButton) {
+    return clickedButton;
   }
 
   return { ok: false };

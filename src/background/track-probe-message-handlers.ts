@@ -1,7 +1,4 @@
-import {
-  externalRecord,
-  type ExternalRecord,
-} from "../lib/security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
 import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 import { isTrustedTrackFrameSender } from "../lib/security/extension-messages.ts";
 import type {
@@ -25,6 +22,10 @@ interface TrackProbeMessageDependencies {
   ) => ActiveHeadlessProbe | null;
 }
 
+function streamSignalFromMessage(value: unknown): TrackStreamSignal | null {
+  return externalRecord(value);
+}
+
 export function createTrackProbeMessageHandlers({
   hiddenFrameProbes,
   hiddenFrameKey,
@@ -33,6 +34,34 @@ export function createTrackProbeMessageHandlers({
 }: TrackProbeMessageDependencies): Readonly<
   Record<string, RuntimeMessageHandler>
 > {
+  function isRegisteredProbeFrame(
+    sender: chrome.runtime.MessageSender,
+    tabId: number,
+    frameId: number,
+  ): boolean {
+    return (
+      sender.id === chrome.runtime.id &&
+      validTabId(frameId) &&
+      hiddenFrameProbes.has(hiddenFrameKey(tabId, frameId))
+    );
+  }
+
+  function streamSourceMatchesFrame(
+    isRegisteredFrame: boolean,
+    tabId: number,
+    frameId: number,
+    pageUrl: string | null,
+    stream: TrackStreamSignal,
+  ): boolean {
+    if (!isRegisteredFrame) {
+      return !stream.sourceUrl || stream.sourceUrl === pageUrl;
+    }
+
+    const frameProbe = hiddenFrameProbes.get(hiddenFrameKey(tabId, frameId));
+
+    return Boolean(frameProbe && stream.sourceUrl === frameProbe.sourceUrl);
+  }
+
   return Object.freeze({
     "page-track-stream"(message, sender, sendResponse) {
       const tabId = sender.tab?.id;
@@ -43,53 +72,51 @@ export function createTrackProbeMessageHandlers({
 
       const frameId = sender.frameId ?? 0;
 
-      const isRegisteredProbeFrame =
-        sender.id === chrome.runtime.id &&
-        validTabId(frameId) &&
-        hiddenFrameProbes.has(hiddenFrameKey(tabId, frameId));
+      const isRegisteredProbeFrameForTab = isRegisteredProbeFrame(
+        sender,
+        tabId,
+        frameId,
+      );
 
       if (
-        !isRegisteredProbeFrame &&
+        !isRegisteredProbeFrameForTab &&
         !isTrustedTrackFrameSender(sender, chrome.runtime.id)
       ) {
         return false;
       }
 
-      const stream = (externalRecord(message.stream) ||
-        {}) as TrackStreamSignal;
+      const stream = streamSignalFromMessage(message.stream) || {};
 
       const pageUrl =
         typeof message.pageUrl === "string"
           ? safeMediaUrl(message.pageUrl)
           : null;
 
-      const frameProbe = isRegisteredProbeFrame
-        ? hiddenFrameProbes.get(hiddenFrameKey(tabId, frameId))
-        : null;
-
       if (
         !pageUrl ||
         sender.url !== pageUrl ||
-        (isRegisteredProbeFrame
-          ? !frameProbe || stream.sourceUrl !== frameProbe.sourceUrl
-          : stream.sourceUrl && stream.sourceUrl !== pageUrl)
+        !streamSourceMatchesFrame(
+          isRegisteredProbeFrameForTab,
+          tabId,
+          frameId,
+          pageUrl,
+          stream,
+        )
       ) {
         sendResponse({ ok: false });
 
         return false;
       }
 
-      chrome.tabs
-        .get(tabId)
-        .then((tab) => {
-          if (!isRegisteredProbeFrame && tab.url !== pageUrl) {
-            return false;
-          }
-
-          return recordTrackStream(tabId, stream, frameId).then(() => true);
-        })
-        .then((accepted) => sendResponse({ ok: accepted === true }))
-        .catch(() => sendResponse({ ok: false }));
+      void respondWithAcceptedTrackStream(
+        tabId,
+        pageUrl,
+        frameId,
+        isRegisteredProbeFrameForTab,
+        stream,
+        recordTrackStream,
+        sendResponse,
+      );
 
       return true;
     },
@@ -104,7 +131,7 @@ export function createTrackProbeMessageHandlers({
       ) {
         active.onTopic(
           topicIndex,
-          (externalRecord(message.stream) as TrackStreamSignal | null) || null,
+          streamSignalFromMessage(message.stream),
           message.partial === true,
         );
 
@@ -140,4 +167,29 @@ export function createTrackProbeMessageHandlers({
       return false;
     },
   });
+}
+
+async function respondWithAcceptedTrackStream(
+  tabId: number,
+  pageUrl: string,
+  frameId: number,
+  isRegisteredProbeFrame: boolean,
+  stream: TrackStreamSignal,
+  recordTrackStream: TrackProbeMessageDependencies["recordTrackStream"],
+  sendResponse: (response: { ok: boolean }) => void,
+): Promise<void> {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+
+    if (!isRegisteredProbeFrame && tab.url !== pageUrl) {
+      sendResponse({ ok: false });
+
+      return;
+    }
+
+    await recordTrackStream(tabId, stream, frameId);
+    sendResponse({ ok: true });
+  } catch {
+    sendResponse({ ok: false });
+  }
 }

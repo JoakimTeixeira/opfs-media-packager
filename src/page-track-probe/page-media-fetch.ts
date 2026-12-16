@@ -6,32 +6,32 @@ interface PageMediaFetchDependencies {
   readonly getPageOrigin: () => string;
 }
 
+function isAllowedPageMediaPath(pathname: string): boolean {
+  return (
+    /\.m3u8?$/i.test(pathname) ||
+    /\.(?:vtt|srt|ttml|dfxp)$/i.test(pathname) ||
+    /^(?:\/internal_api)?\/media_transcripts\/\d+(?:\.vtt)?$/i.test(pathname)
+  );
+}
+
+function toBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  const chunkCount = Math.ceil(bytes.length / chunkSize);
+
+  const chunks = Array.from({ length: chunkCount }, (_, chunkIndex) => {
+    const start = chunkIndex * chunkSize;
+
+    return String.fromCodePoint(...bytes.subarray(start, start + chunkSize));
+  });
+
+  return btoa(chunks.join(""));
+}
+
 export function createPageMediaFetcher({
   nativeFetch,
   getPageUrl,
   getPageOrigin,
 }: PageMediaFetchDependencies) {
-  function isAllowedPageMediaPath(pathname: string): boolean {
-    return (
-      /\.m3u8?$/i.test(pathname) ||
-      /\.(?:vtt|srt|ttml|dfxp)$/i.test(pathname) ||
-      /^(?:\/internal_api)?\/media_transcripts\/\d+(?:\.vtt)?$/i.test(pathname)
-    );
-  }
-
-  function toBase64(bytes: Uint8Array): string {
-    const chunkSize = 0x8000;
-    const chunkCount = Math.ceil(bytes.length / chunkSize);
-
-    const chunks = Array.from({ length: chunkCount }, (_, chunkIndex) => {
-      const start = chunkIndex * chunkSize;
-
-      return String.fromCodePoint(...bytes.subarray(start, start + chunkSize));
-    });
-
-    return btoa(chunks.join(""));
-  }
-
   async function fetchMediaFromPage(
     url: string,
     responseType: "text" | "bytes",

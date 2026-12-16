@@ -7,13 +7,15 @@ import {
 import { subtitleTracksFromRecord } from "./subtitle-records.ts";
 import { isDirectVideoUrl } from "../lib/media/stream-identity.ts";
 import { isStoryboardSubtitleUrl } from "../lib/subtitles/subtitle-tracks.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type { ExtractedMedia, ProbeSubtitleTrack } from "./types.ts";
 
 export const m3u8Pattern =
   /https?:\/\/[^\s"'<>\\]+?\.m3u8?(?:\?[^\s"'<>\\]*)?/gi;
 export const subtitlePattern =
   /https?:\/\/[^\s"'<>\\]+?\.(?:vtt|srt|ttml|dfxp)(?:\?[^\s"'<>\\]*)?/gi;
+
+const MAX_MEDIA_DISCOVERY_VISIT_COUNT = 30000;
 
 const DIRECT_VIDEO_RECORD_KEYS: readonly string[] = [
   "blob_url",
@@ -28,7 +30,7 @@ const DIRECT_VIDEO_RECORD_KEYS: readonly string[] = [
 ];
 
 function directVideosFromRecord(
-  record: Record<string, ExternalValue>,
+  record: Record<string, unknown>,
 ): readonly string[] {
   const results: string[] = [];
 
@@ -68,12 +70,12 @@ function appendUniqueMediaUrls(
  * Walks a parsed JSON payload breadth-first so top-level media/subtitle
  * fields are always visited before deep rich-text bodies.
  */
-export function extractMediaFromJson(root: ExternalValue): ExtractedMedia {
+export function extractMediaFromJson(root: unknown): ExtractedMedia {
   const manifests: string[] = [];
   const directVideos: string[] = [];
   const subtitles: ProbeSubtitleTrack[] = [];
   const seen = new Set<string>();
-  const queue: ExternalValue[] = [root];
+  const queue: unknown[] = [root];
 
   const addSubtitle = (rawUrl: string, language = "", label = ""): void => {
     const cleaned = cleanCandidateUrl(rawUrl);
@@ -125,7 +127,10 @@ export function extractMediaFromJson(root: ExternalValue): ExtractedMedia {
 
   const cursor = { head: 0 };
 
-  while (cursor.head < queue.length && cursor.head < 30000) {
+  while (
+    cursor.head < queue.length &&
+    cursor.head < MAX_MEDIA_DISCOVERY_VISIT_COUNT
+  ) {
     const current = queue[cursor.head];
 
     cursor.head += 1;
@@ -148,7 +153,7 @@ export function extractMediaFromJson(root: ExternalValue): ExtractedMedia {
       continue;
     }
 
-    const record = current as Record<string, ExternalValue>;
+    const record = current as Record<string, unknown>;
 
     for (const track of subtitleTracksFromRecord(record)) {
       addSubtitle(track.url, track.language, track.label);

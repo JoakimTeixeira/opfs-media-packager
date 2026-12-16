@@ -136,7 +136,7 @@ export async function runOptionalDocumentStep(
 
     settleDocumentResource(context, "failed");
     onFailure?.();
-    console.error(`OPFS Media Packager document (${label})`, error);
+    console.info(`OPFS Media Packager document (${label})`, error);
     context.warnings.push(label);
     context.onStepDone?.();
 

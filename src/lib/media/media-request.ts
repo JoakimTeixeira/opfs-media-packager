@@ -1,4 +1,4 @@
-import type { ThrownValue } from "../security/external-values.ts";
+
 import { mediaReferrerPolicy } from "./player-adapters.ts";
 import { safeMediaUrl } from "../security/security.ts";
 
@@ -36,7 +36,7 @@ export function createMediaRequest(input: MediaRequestInput): RequestInit {
   });
 }
 
-function isAbortError(error: ThrownValue): boolean {
+function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }
 

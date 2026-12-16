@@ -12,15 +12,39 @@ function isThumbnailTopicRow(
   lines: readonly string[],
   last: string,
 ): boolean {
-  return (
-    Boolean(element.querySelector("img")) &&
-    lines.length >= 2 &&
-    last.length > 0 &&
-    last.length <= 24 &&
-    !SECTION_COUNT_PATTERN.test(last) &&
-    !/^\d+\s+/.test(last) &&
-    !ACTION_BUTTON_PATTERN.test(lines[0] || "")
-  );
+  if (!element.querySelector("img") || lines.length < 2) {
+    return false;
+  }
+
+  if (last.length === 0 || last.length > 24) {
+    return false;
+  }
+
+  if (SECTION_COUNT_PATTERN.test(last) || /^\d+\s+/.test(last)) {
+    return false;
+  }
+
+  return !ACTION_BUTTON_PATTERN.test(lines[0] || "");
+}
+
+function isValidTopicBadgeSuffix(combined: string): boolean {
+  if (!TOPIC_BADGE_SUFFIX_PATTERN.test(combined)) {
+    return false;
+  }
+
+  if (ACTION_BUTTON_PATTERN.test(combined)) {
+    return false;
+  }
+
+  if (SECTION_COUNT_PATTERN.test(combined)) {
+    return false;
+  }
+
+  if (/\b\d+\s+(?:aulas?|lessons?|sess[oõ]es?|sessions?)\s*$/i.test(combined)) {
+    return false;
+  }
+
+  return !TOPIC_BADGE_PATTERN.test(combined);
 }
 
 export function isSidebarTopicElement(element: Element): boolean {
@@ -51,13 +75,7 @@ export function isSidebarTopicElement(element: Element): boolean {
 
   const combined = cleanText(lines.join(" "));
 
-  return (
-    TOPIC_BADGE_SUFFIX_PATTERN.test(combined) &&
-    !ACTION_BUTTON_PATTERN.test(combined) &&
-    !SECTION_COUNT_PATTERN.test(combined) &&
-    !/\b\d+\s+(?:aulas?|lessons?|sess[oõ]es?|sessions?)\s*$/i.test(combined) &&
-    !TOPIC_BADGE_PATTERN.test(combined)
-  );
+  return isValidTopicBadgeSuffix(combined);
 }
 
 /** Returns the topic controls rendered by a sidebar-only track player. */

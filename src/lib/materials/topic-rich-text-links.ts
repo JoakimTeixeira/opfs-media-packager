@@ -1,8 +1,4 @@
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
 import { resolveSafeUrl, stringField } from "./topic-asset-urls.ts";
 import { scoreLinkedVideoUrl } from "./linked-video.ts";
 import { firstMarkdownMarkHref } from "./markdown-mark-href.ts";
@@ -22,11 +18,13 @@ export function extractNodeLinkHref(
 }
 
 const RELATED_HEADING_PATTERN = /^conte[uú]dos?\s+relacionados?\b/i;
+const MAX_MARKDOWN_HEADING_LEVEL = 6;
+const MAX_COLLECTED_RICH_TEXT_URLS = 5;
 
 function addEntityEntry(
   target: Map<string, TiptapEntityRef>,
   sgid: string,
-  rawEntry: ExternalValue,
+  rawEntry: unknown,
   pageUrl: string,
 ): void {
   const entry = externalRecord(rawEntry);
@@ -51,7 +49,7 @@ function addEntityEntry(
  * arrays in a rich-text payload so TipTap `entity` nodes render as Markdown links.
  */
 export function buildTiptapEntityMap(
-  richTextBody: ExternalValue,
+  richTextBody: unknown,
   pageUrl: string,
 ): Map<string, TiptapEntityRef> {
   const map = new Map<string, TiptapEntityRef>();
@@ -162,7 +160,7 @@ function collectUrlsInNodeOrder(
     return;
   }
 
-  const pushUrl = (rawUrl: ExternalValue): void => {
+  const pushUrl = (rawUrl: unknown): void => {
     const resolved = resolveSafeUrl(rawUrl, pageUrl);
 
     if (!resolved || seen.has(resolved)) {
@@ -251,7 +249,11 @@ function shouldSkipBlockForRelatedLinks(
   if (block.type === "heading") {
     const attrs = externalRecord(block.attrs);
     const rawLevel = typeof attrs?.level === "number" ? attrs.level : 1;
-    const level = Math.min(6, Math.max(1, Math.trunc(rawLevel)));
+
+    const level = Math.min(
+      MAX_MARKDOWN_HEADING_LEVEL,
+      Math.max(1, Math.trunc(rawLevel)),
+    );
 
     skipState.boldList = false;
 
@@ -294,7 +296,7 @@ function shouldSkipBlockForRelatedLinks(
  * document order while skipping any "Conteúdos relacionados" sections.
  */
 export function extractRichTextLinkedPostUrls(
-  richTextBody: ExternalValue,
+  richTextBody: unknown,
   pageUrl: string,
 ): string[] {
   const record = externalRecord(richTextBody);
@@ -319,10 +321,10 @@ export function extractRichTextLinkedPostUrls(
     collectUrlsInNodeOrder([block], pageUrl, entitiesBySgid, collected, seen);
   }
 
-  return collected.slice(0, 5);
+  return collected.slice(0, MAX_COLLECTED_RICH_TEXT_URLS);
 }
 
-export function extractRichTextBodyNode(record: ExternalRecord): ExternalValue {
+export function extractRichTextBodyNode(record: ExternalRecord): unknown {
   if (record.body !== undefined) {
     return record.body;
   }
@@ -331,7 +333,7 @@ export function extractRichTextBodyNode(record: ExternalRecord): ExternalValue {
 }
 
 export function extractBodyChildren(
-  bodyNode: ExternalValue,
+  bodyNode: unknown,
 ): readonly TiptapNode[] | undefined {
   const bodyRecord = externalRecord(bodyNode);
 
@@ -344,6 +346,6 @@ export function extractBodyChildren(
   }
 
   return typeof bodyRecord.type === "string"
-    ? [bodyRecord as TiptapNode]
+    ? [bodyRecord]
     : undefined;
 }

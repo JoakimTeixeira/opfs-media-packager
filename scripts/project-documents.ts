@@ -47,7 +47,7 @@ export function collectIndexedDocumentation(rootDirectory: string): string[] {
   }
 
   return [...collectedPaths]
-    .sort()
+    .sort((firstPath, secondPath) => firstPath.localeCompare(secondPath))
     .map((documentPath) =>
       relative(rootDirectory, documentPath).replaceAll("\\", "/"),
     );

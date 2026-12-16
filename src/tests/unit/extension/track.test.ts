@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { ExternalValue } from "../../../lib/security/external-values.ts";
+
 import { afterEach, expect, test, vi } from "vitest";
 import { loadPage } from "./__mocks__/page.ts";
 
@@ -13,7 +13,7 @@ test("should explain when the track page has no scan identifier", async () => {
     runtime: { sendMessage },
     storage: {
       local: {
-        get: vi.fn(async (defaults: ExternalValue) => defaults),
+        get: vi.fn(async (defaults: unknown) => defaults),
         set: vi.fn(),
       },
     },

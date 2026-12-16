@@ -1,9 +1,9 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 
 export interface PendingTrackProbe {
   readonly ackTimer: ReturnType<typeof setTimeout>;
   ackDone: boolean;
-  readonly sendResponse: (response: ExternalValue) => void;
+  readonly sendResponse: (response: unknown) => void;
 }
 
 export interface PageSubtitleTrack {
@@ -53,36 +53,36 @@ export interface SidebarClickResult {
 }
 
 export interface RuntimeMessage {
-  readonly type?: ExternalValue;
-  readonly probeId?: ExternalValue;
-  readonly url?: ExternalValue;
-  readonly requestId?: ExternalValue;
-  readonly items?: ExternalValue;
-  readonly responseType?: ExternalValue;
-  readonly topicIndex?: ExternalValue;
-  readonly topicTitle?: ExternalValue;
-  readonly topicSection?: ExternalValue;
+  readonly type?: unknown;
+  readonly probeId?: unknown;
+  readonly url?: unknown;
+  readonly requestId?: unknown;
+  readonly items?: unknown;
+  readonly responseType?: unknown;
+  readonly topicIndex?: unknown;
+  readonly topicTitle?: unknown;
+  readonly topicSection?: unknown;
 }
 
 export interface WindowBridgeMessage {
-  readonly source?: ExternalValue;
-  readonly type?: ExternalValue;
-  readonly requestId?: ExternalValue;
-  readonly response?: ExternalValue;
-  readonly topicIndex?: ExternalValue;
-  readonly stream?: ExternalValue;
-  readonly partial?: ExternalValue;
-  readonly unresolvedIndices?: ExternalValue;
-  readonly unresolvedLinks?: ExternalValue;
-  readonly unresolvedLinkLists?: ExternalValue;
-  readonly tracks?: ExternalValue;
-  readonly rateLimited?: ExternalValue;
-  readonly outline?: ExternalValue;
-  readonly documents?: ExternalValue;
-  readonly pageUrl?: ExternalValue;
+  readonly source?: unknown;
+  readonly type?: unknown;
+  readonly requestId?: unknown;
+  readonly response?: unknown;
+  readonly topicIndex?: unknown;
+  readonly stream?: unknown;
+  readonly partial?: unknown;
+  readonly unresolvedIndices?: unknown;
+  readonly unresolvedLinks?: unknown;
+  readonly unresolvedLinkLists?: unknown;
+  readonly tracks?: unknown;
+  readonly rateLimited?: unknown;
+  readonly outline?: unknown;
+  readonly documents?: unknown;
+  readonly pageUrl?: unknown;
 }
 
 export type RuntimeMessageHandler = (
   message: RuntimeMessage,
-  sendResponse: (response: ExternalValue) => void,
+  sendResponse: (response: unknown) => void,
 ) => boolean | void;

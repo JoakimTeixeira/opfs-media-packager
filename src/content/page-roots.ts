@@ -1,7 +1,11 @@
 import { stripTrailingSiteSuffixes } from "../lib/track/track-plan.ts";
 
-const backNavigationHeadingPattern =
-  /^(?:voltar(?:\s+(?:para|ao|a|às|aos)\b|\s*$)|back(?:\s+to\b|\s*$))/i;
+function isBackNavigationHeading(heading: string): boolean {
+  return (
+    /^(?:voltar\s+(?:para|ao|a|às|aos)\b|back\s+to\b)/i.test(heading) ||
+    /^(?:voltar|back)$/i.test(heading)
+  );
+}
 
 const cleanHeading = (value: string): string =>
   value.replace(/\s+/g, " ").trim();
@@ -16,7 +20,7 @@ export function firstNonEmptyHeading(
       .map((heading) => cleanHeading(heading.textContent || ""))
       .find(
         (heading) =>
-          Boolean(heading) && !backNavigationHeadingPattern.test(heading),
+          Boolean(heading) && !isBackNavigationHeading(heading),
       ) || ""
   );
 }
@@ -66,7 +70,7 @@ export function currentPageHeading(): string {
     "main h2, [role=main] h2",
   ]);
 
-  if (mainHeading && !backNavigationHeadingPattern.test(mainHeading)) {
+  if (mainHeading && !isBackNavigationHeading(mainHeading)) {
     return mainHeading;
   }
 
@@ -79,7 +83,7 @@ export function currentPageHeading(): string {
 
     const text = cleanHeading(heading.textContent || "");
 
-    if (text && !backNavigationHeadingPattern.test(text)) {
+    if (text && !isBackNavigationHeading(text)) {
       return text;
     }
   }

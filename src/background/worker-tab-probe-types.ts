@@ -55,7 +55,6 @@ export interface WorkerTabProbeDependencies {
     scanId: string,
     topicIndex: number,
     stream: ProbedStream,
-    countChecked?: boolean,
     options?: { readonly rejectDuplicateFromOtherTopic?: boolean },
   ) => Promise<void>;
   readonly documentsOnlyStream: (

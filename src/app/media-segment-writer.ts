@@ -2,6 +2,8 @@ import type { MediaManifestAnalysis, MediaSegment } from "../hls-parser.ts";
 import { shouldSplitDiscontinuityPart } from "../lib/downloads/large-file-remux.ts";
 import type { FetchOrderedSegmentGroups } from "./segment-types.ts";
 
+const MEDIA_PART_FILE_INDEX_WIDTH = 6;
+
 interface FfmpegFileWriter {
   readonly writeFile: (
     filename: string,
@@ -58,8 +60,8 @@ export function createMediaSegmentWriter({
     parallel: number,
     signal: AbortSignal,
     trackProgress: boolean,
-    onDiscontinuity: () => Promise<void>,
-    onChunk: (chunk: Uint8Array) => Promise<void>,
+    onDiscontinuity: () => void | Promise<void>,
+    onChunk: (chunk: Uint8Array) => void | Promise<void>,
   ): Promise<void> => {
     await fetchOrderedSegmentGroups(
       media,
@@ -117,7 +119,7 @@ export function createMediaSegmentWriter({
     } = { partIndex: 0, writable: null };
 
     const openPart = async (): Promise<void> => {
-      const name = `${prefix}-${String(streamState.partIndex).padStart(6, "0")}.${extension}`;
+      const name = `${prefix}-${String(streamState.partIndex).padStart(MEDIA_PART_FILE_INDEX_WIDTH, "0")}.${extension}`;
       const handle = await directory.getFileHandle(name, { create: true });
 
       streamState.writable = await handle.createWritable();
@@ -175,7 +177,7 @@ export function createMediaSegmentWriter({
         signal,
         async (_segmentGroup, bytes, start) => {
           for (const [offset, chunk] of bytes.entries()) {
-            const partName = `${prefix}-${String(start + offset + 1).padStart(6, "0")}.ts`;
+            const partName = `${prefix}-${String(start + offset + 1).padStart(MEDIA_PART_FILE_INDEX_WIDTH, "0")}.ts`;
 
             await ffmpeg.writeFile(partName, chunk, { signal });
             segmentPartPaths.push(partName);
@@ -203,10 +205,10 @@ export function createMediaSegmentWriter({
       parallel,
       signal,
       trackProgress,
-      async () => {
+      () => {
         partChunks.push([initBytes]);
       },
-      async (chunk) => {
+      (chunk) => {
         partChunks.at(-1)?.push(chunk);
       },
     );
@@ -227,7 +229,7 @@ export function createMediaSegmentWriter({
         offsetState.byteOffset += chunk.byteLength;
       }
 
-      const partName = `${prefix}-${String(partIndex).padStart(6, "0")}.mp4`;
+      const partName = `${prefix}-${String(partIndex).padStart(MEDIA_PART_FILE_INDEX_WIDTH, "0")}.mp4`;
 
       await ffmpeg.writeFile(partName, merged, { signal });
       partPaths.push(partName);

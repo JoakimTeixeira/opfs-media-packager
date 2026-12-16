@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import type { ExternalValue } from "../../../../src/lib/security/external-values.ts";
+
 import {
   runSonarLocal,
   type SonarLocalFs,
@@ -146,7 +146,7 @@ describe("local SonarQube server bootstrap", () => {
       platform: "linux",
       root: "/workspace",
       sleep: async () => undefined,
-      spawnSyncImpl: compose as ExternalValue as NonNullable<
+      spawnSyncImpl: compose as unknown as NonNullable<
         SonarLocalOptions["spawnSyncImpl"]
       >,
     });

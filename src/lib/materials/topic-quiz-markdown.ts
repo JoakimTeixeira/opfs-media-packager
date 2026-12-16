@@ -1,8 +1,4 @@
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
 import { sanitizeMarkdownText } from "./topic-markdown.ts";
 
 export interface QuizQuestionInput {
@@ -34,7 +30,7 @@ function firstTextField(
   return "";
 }
 
-function extractOptionText(rawOption: ExternalValue): string {
+function extractOptionText(rawOption: unknown): string {
   if (typeof rawOption === "string") {
     return rawOption.trim();
   }
@@ -44,7 +40,7 @@ function extractOptionText(rawOption: ExternalValue): string {
   return optionRecord ? firstTextField(optionRecord, OPTION_TEXT_KEYS) : "";
 }
 
-function extractQuestion(rawQuestion: ExternalValue): QuizQuestionInput | null {
+function extractQuestion(rawQuestion: unknown): QuizQuestionInput | null {
   const questionRecord = externalRecord(rawQuestion);
 
   if (!questionRecord) {
@@ -132,12 +128,19 @@ function findQuizRecord(root: ExternalRecord): ExternalRecord | null {
   const topicRecord = externalRecord(root.lesson);
   const post = externalRecord(root.post);
 
-  return (
-    externalRecord(root.quiz) ??
-    externalRecord(topicRecord?.quiz) ??
-    externalRecord(post?.quiz) ??
-    (Array.isArray(root.questions) ? root : null)
-  );
+  const candidates = [
+    externalRecord(root.quiz),
+    externalRecord(topicRecord?.quiz),
+    externalRecord(post?.quiz),
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate) {
+      return candidate;
+    }
+  }
+
+  return Array.isArray(root.questions) ? root : null;
 }
 
 /**
@@ -145,7 +148,7 @@ function findQuizRecord(root: ExternalRecord): ExternalRecord | null {
  * object and renders it as Markdown, or returns an empty string when absent.
  */
 export function extractQuizMarkdown(
-  payload: ExternalValue,
+  payload: unknown,
   fallbackTitle = "",
 ): string {
   const root = externalRecord(payload);

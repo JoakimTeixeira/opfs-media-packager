@@ -1,8 +1,4 @@
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
 import { safeHttpsUrl, safeMediaUrl } from "../security/security.ts";
 import {
   type RawSubtitleTrack,
@@ -45,21 +41,23 @@ interface ParsedEmbedPlayerConfig {
 
 /** Builds a scoped Referer/Origin rule for an embedded player request. */
 export function embedPlayerAuthorizationRule(
-  embedUrl: ExternalValue,
-  sourcePageUrl: ExternalValue,
+  embedUrl: unknown,
+  sourcePageUrl: unknown,
   extensionId: string,
   ruleId = 910002,
 ): EmbedAuthorizationRule | null {
   const normalizedEmbed = normalizeEmbedPlayerUrl(embedUrl);
   const safeSource = safeHttpsUrl(sourcePageUrl);
 
-  if (
-    !normalizedEmbed ||
-    !safeSource ||
-    !/^[a-z]{32}$/.test(extensionId) ||
-    !Number.isSafeInteger(ruleId) ||
-    ruleId <= 0
-  ) {
+  if (!normalizedEmbed || !safeSource) {
+    return null;
+  }
+
+  if (!/^[a-z]{32}$/.test(extensionId)) {
+    return null;
+  }
+
+  if (!Number.isSafeInteger(ruleId) || ruleId <= 0) {
     return null;
   }
 
@@ -208,7 +206,7 @@ function parseConfigRecordFromText(text: string): ExternalRecord | null {
   return null;
 }
 
-function resolveOptionalSafeUrl(raw: ExternalValue, baseUrl: string): string {
+function resolveOptionalSafeUrl(raw: unknown, baseUrl: string): string {
   if (typeof raw !== "string" || !raw.trim()) {
     return "";
   }
@@ -220,7 +218,7 @@ function resolveOptionalSafeUrl(raw: ExternalValue, baseUrl: string): string {
   }
 }
 
-function cdnStreamUrl(entry: ExternalValue, baseUrl: string): string {
+function cdnStreamUrl(entry: unknown, baseUrl: string): string {
   const cdnRecord = externalRecord(entry);
 
   return (
@@ -279,7 +277,7 @@ function trimmedStringField(
 }
 
 function parseTextTrackEntry(
-  entry: ExternalValue,
+  entry: unknown,
   baseUrl: string,
 ): RawSubtitleTrack | null {
   const record = externalRecord(entry);

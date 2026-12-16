@@ -1,11 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import {
-  externalRecord,
-  type ExternalValue,
-  type ThrownValue,
-} from "../src/lib/security/external-values.ts";
+import { externalRecord } from "../src/lib/security/external-values.ts";
 import {
   createLocalToken,
   isValidToken,
@@ -15,6 +11,7 @@ import { ensureLocalSonarConfiguration } from "./sonar-local-configuration.ts";
 
 const defaultRoot = process.cwd();
 const projectName = "opfs-media-packager";
+const serverReadinessPollIntervalMs = 2_000;
 
 export interface SonarLocalFs {
   chmod: (path: string, mode: number) => Promise<void>;
@@ -183,13 +180,13 @@ export function compose(
   ];
 
   const invocation = candidates.find((candidate) => {
-    const result = spawnSyncImpl(
+    const versionResult = spawnSyncImpl(
       candidate.command,
       [...candidate.prefix, "version"],
       { encoding: "utf8", stdio: "pipe" },
     );
 
-    return result.status === 0;
+    return versionResult.status === 0;
   });
 
   if (!invocation) {
@@ -239,7 +236,7 @@ export async function waitUntilReady(
       return true;
     }
 
-    await sleep(2_000);
+    await sleep(serverReadinessPollIntervalMs);
 
     return attemptsRemaining > 1 ? checkAttempt(attemptsRemaining - 1) : false;
   };
@@ -262,7 +259,7 @@ async function isServerReady(
       return false;
     }
 
-    const status = externalRecord((await response.json()) as ExternalValue);
+    const status = externalRecord(await response.json());
 
     return status?.status === "UP";
   } catch {
@@ -283,13 +280,13 @@ export async function printServerStatus(
       throw new Error(`${response.status} ${response.statusText}`);
     }
 
-    const status = externalRecord((await response.json()) as ExternalValue);
+    const status = externalRecord((await response.json()) as unknown);
 
     logger.log(
       `[sonar-local] Server status: ${typeof status?.status === "string" ? status.status : "unknown"} (${typeof status?.version === "string" ? status.version : "unknown"}).`,
     );
   } catch (error) {
-    const thrownValue = error as ThrownValue;
+    const thrownValue = error;
 
     throw new Error(
       `Server is unavailable at ${serverUrl}: ${errorMessage(thrownValue)}`,
@@ -298,7 +295,7 @@ export async function printServerStatus(
   }
 }
 
-function errorMessage(error: ThrownValue): string {
+function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -314,9 +311,9 @@ if (basename(process.argv[1] ?? "") === "sonar-local.ts") {
   try {
     await runSonarLocal();
   } catch (error) {
-    const thrownValue = error as ThrownValue;
+    const thrownValue = error;
 
-    console.error(`[sonar-local] ${errorMessage(thrownValue)}`);
+    process.stderr.write(`[sonar-local] ${errorMessage(thrownValue)}\n`);
 
     process.exitCode = 1;
   }

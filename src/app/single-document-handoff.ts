@@ -4,7 +4,7 @@ import {
 } from "../lib/materials/topic-assets.ts";
 import { sanitizeFilenameStem } from "../lib/shared/filename.ts";
 import { isAbortError } from "../download-display.ts";
-import type { ThrownValue } from "../lib/security/external-values.ts";
+
 
 interface SingleDocumentHandoff {
   readonly title?: string;
@@ -40,7 +40,7 @@ interface SingleDocumentHandoffDependencies {
     operation: () => Promise<T>,
   ) => Promise<T>;
   readonly setStatus: (title: string, details?: string) => void;
-  readonly setFailure: (title: string, error: ThrownValue) => void;
+  readonly setFailure: (title: string, error: unknown) => void;
 }
 
 export function createSingleDocumentHandoff(

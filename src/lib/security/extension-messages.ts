@@ -6,13 +6,16 @@ import {
   type OutputFormat,
   type TrackDownloadMode,
 } from "../downloads/download-preferences.ts";
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "./external-values.ts";
+import { externalRecord, type ExternalRecord } from "./external-values.ts";
 import type { VideoQualityOption } from "../media/hls-master.ts";
 import { boundedText, safeMediaUrl, validTabId } from "./security.ts";
+
+const MAX_QUALITY_OPTION_LABEL_LENGTH = 80;
+const MAX_QUALITY_OPTIONS = 10;
+const MAX_SUBTITLE_LANGUAGE_LENGTH = 80;
+const MAX_SUBTITLE_LABEL_LENGTH = 160;
+const MAX_DOWNLOAD_TITLE_LENGTH = 240;
+const MAX_SELECTED_QUALITY_LABEL_LENGTH = 100;
 
 export interface ValidatedSubtitleTrack {
   readonly url: string;
@@ -35,7 +38,7 @@ export interface ValidatedDownloadRequest {
   readonly subtitle: ValidatedSubtitleTrack | null;
 }
 
-function objectRecord(value: ExternalValue): ExternalRecord | null {
+function objectRecord(value: unknown): ExternalRecord | null {
   return externalRecord(value);
 }
 
@@ -44,41 +47,48 @@ function objectRecord(value: ExternalValue): ExternalRecord | null {
  * address. A choice pairs a visible height such as 720p with its HLS manifest.
  */
 function availableQualityOptions(
-  candidates: ExternalValue,
+  candidates: unknown,
 ): readonly VideoQualityOption[] {
   if (!Array.isArray(candidates)) {
     return Object.freeze([]);
   }
 
   return Object.freeze(
-    candidates.slice(0, 10).flatMap((candidate): VideoQualityOption[] => {
-      const record = objectRecord(candidate);
+    candidates
+      .slice(0, MAX_QUALITY_OPTIONS)
+      .flatMap((candidate): VideoQualityOption[] => {
+        const record = objectRecord(candidate);
 
-      if (!record) {
-        return [];
-      }
+        if (!record) {
+          return [];
+        }
 
-      const url = safeMediaUrl(record.url);
-      const label = boundedText(record.label, 80).trim();
-      const audioUri = safeMediaUrl(record.audioUri);
+        const url = safeMediaUrl(record.url);
 
-      if (!url || !/^\d{3,4}p(?:\s|\(|$)/i.test(label)) {
-        return [];
-      }
+        const label = boundedText(
+          record.label,
+          MAX_QUALITY_OPTION_LABEL_LENGTH,
+        ).trim();
 
-      return [
-        Object.freeze({
-          url,
-          label,
-          ...(audioUri ? { audioUri } : {}),
-        }),
-      ];
-    }),
+        const audioUri = safeMediaUrl(record.audioUri);
+
+        if (!url || !/^\d{3,4}p(?:\s|\(|$)/i.test(label)) {
+          return [];
+        }
+
+        return [
+          Object.freeze({
+            url,
+            label,
+            ...(audioUri ? { audioUri } : {}),
+          }),
+        ];
+      }),
   );
 }
 
 export function isTrustedExtensionSender(
-  sender: ExternalValue,
+  sender: unknown,
   extensionId: string,
   extensionOrigin: string,
 ): boolean {
@@ -96,7 +106,7 @@ export function isTrustedExtensionSender(
 }
 
 export function isTrustedApiTrackSender(
-  sender: ExternalValue,
+  sender: unknown,
   extensionId: string,
 ): boolean {
   const record = objectRecord(sender);
@@ -113,7 +123,7 @@ export function isTrustedApiTrackSender(
 }
 
 export function isTrustedTrackSender(
-  sender: ExternalValue,
+  sender: unknown,
   extensionId: string,
 ): boolean {
   const record = objectRecord(sender);
@@ -134,7 +144,7 @@ export function isTrustedTrackSender(
  * iframes created during headless track scanning.
  */
 export function isTrustedTrackFrameSender(
-  sender: ExternalValue,
+  sender: unknown,
   extensionId: string,
 ): boolean {
   const record = objectRecord(sender);
@@ -151,7 +161,7 @@ export function isTrustedTrackFrameSender(
 }
 
 function validatedRequestSubtitle(
-  rawSubtitle: ExternalValue,
+  rawSubtitle: unknown,
 ): ValidatedSubtitleTrack | null | undefined {
   if (!rawSubtitle) {
     return null;
@@ -166,12 +176,12 @@ function validatedRequestSubtitle(
 
   return Object.freeze({
     url: subtitleUrl,
-    language: boundedText(subtitle.language, 80),
-    label: boundedText(subtitle.label, 160),
+    language: boundedText(subtitle.language, MAX_SUBTITLE_LANGUAGE_LENGTH),
+    label: boundedText(subtitle.label, MAX_SUBTITLE_LABEL_LENGTH),
   });
 }
 
-function validatedSourceTabId(rawTabId: ExternalValue): number | null {
+function validatedSourceTabId(rawTabId: unknown): number | null {
   return validTabId(rawTabId) ? rawTabId : null;
 }
 
@@ -181,7 +191,7 @@ function validatedSourceTabId(rawTabId: ExternalValue): number | null {
  * from a web page, so every field is checked before use.
  */
 export function validatedDownloadRequest(
-  candidate: ExternalValue,
+  candidate: unknown,
 ): ValidatedDownloadRequest | null {
   const record = objectRecord(candidate);
 
@@ -214,10 +224,13 @@ export function validatedDownloadRequest(
   return Object.freeze({
     url,
     selectedQualityUrl,
-    title: boundedText(record.title, 240),
+    title: boundedText(record.title, MAX_DOWNLOAD_TITLE_LENGTH),
     sourceUrl: safeMediaUrl(record.sourceUrl) || "",
     sourceTabId: validatedSourceTabId(record.sourceTabId),
-    selectedLabel: boundedText(record.selectedLabel, 100),
+    selectedLabel: boundedText(
+      record.selectedLabel,
+      MAX_SELECTED_QUALITY_LABEL_LENGTH,
+    ),
     // renditions was the former name for the list of video quality choices.
     qualityOptions: availableQualityOptions(
       record.qualityOptions || record.renditions,

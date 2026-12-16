@@ -1,6 +1,20 @@
 import { isApiTrackPage } from "../track/track-adapters.ts";
 import type { VideoQualityOption } from "./hls-master.ts";
 
+const QUALITY_HEIGHT_1080 = 1080;
+const QUALITY_HEIGHT_720 = 720;
+const QUALITY_HEIGHT_480 = 480;
+const QUALITY_HEIGHT_360 = 360;
+const QUALITY_HEIGHT_240 = 240;
+
+const supportedQualityHeights = [
+  QUALITY_HEIGHT_1080,
+  QUALITY_HEIGHT_720,
+  QUALITY_HEIGHT_480,
+  QUALITY_HEIGHT_360,
+  QUALITY_HEIGHT_240,
+] as const;
+
 function isNumericQualityManifest(url: string): boolean {
   try {
     return /\/(?:\d{3,4}p\/[^/]+|master)\.m3u8?$/i.test(new URL(url).pathname);
@@ -66,7 +80,7 @@ export function numericQualityOptions(
     }
 
     return Object.freeze(
-      [1080, 720, 480, 360, 240].map((height) => {
+      supportedQualityHeights.map((height) => {
         const candidate = new URL(parsed.href);
 
         candidate.pathname = `${match[1]}/${height}p/video.m3u8`;

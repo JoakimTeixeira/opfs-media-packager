@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../../lib/security/external-values.ts";
+
 import { readFile } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
 import { extensionPath } from "../../../support/extension.ts";
@@ -21,18 +21,18 @@ export interface RecordedTrackMessage {
 }
 
 export type RuntimeMessageHandler = (
-  message: Record<string, ExternalValue>,
-  sender: Record<string, ExternalValue>,
-  sendResponse: (response: Record<string, ExternalValue>) => void,
+  message: Record<string, unknown>,
+  sender: Record<string, unknown>,
+  sendResponse: (response: Record<string, unknown>) => void,
 ) => void;
 
 export interface MockChromeWindow {
-  __recordMessage?: (message: ExternalValue) => void;
-  __childMessage?: (message: ExternalValue) => void;
+  __recordMessage?: (message: unknown) => void;
+  __childMessage?: (message: unknown) => void;
   __onMsg?: RuntimeMessageHandler | null;
   chrome?: {
     runtime: {
-      sendMessage: (message: ExternalValue) => Promise<{ ok: boolean }>;
+      sendMessage: (message: unknown) => Promise<{ ok: boolean }>;
       onMessage: {
         addListener: (listener: RuntimeMessageHandler) => void;
       };

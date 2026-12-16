@@ -1,7 +1,4 @@
-import {
-  externalRecord,
-  type ExternalValue,
-} from "../src/lib/security/external-values.ts";
+import { externalRecord } from "../src/lib/security/external-values.ts";
 import { ensureSonarQualityProfile } from "./sonar-quality-profile.ts";
 
 const gateName = "OPFS Media Packager";
@@ -46,7 +43,7 @@ async function ensureQualityGate({
     );
   }
 
-  const listBody = externalRecord((await listResponse.json()) as ExternalValue);
+  const listBody = externalRecord((await listResponse.json()) as unknown);
 
   const gates = Array.isArray(listBody?.qualitygates)
     ? listBody.qualitygates
@@ -84,7 +81,7 @@ async function ensureQualityGate({
     );
   }
 
-  const showBody = externalRecord((await showResponse.json()) as ExternalValue);
+  const showBody = externalRecord((await showResponse.json()) as unknown);
 
   const conditions = Array.isArray(showBody?.conditions)
     ? showBody.conditions
@@ -131,7 +128,7 @@ async function ensureQualityGateCondition({
   requiredCondition,
   serverUrl,
 }: {
-  conditions: ExternalValue[];
+  conditions: unknown[];
   fetchImpl: typeof fetch;
   qualityGateName: string;
   headers: Record<string, string>;

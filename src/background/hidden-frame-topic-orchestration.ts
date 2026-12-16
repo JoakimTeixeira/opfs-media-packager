@@ -39,6 +39,29 @@ interface HiddenFrameTopicOrchestrationDependencies {
   readonly pauseMs: (delayMs: number) => Promise<void>;
 }
 
+function mergeEscalatedProbeLinks(
+  unresolvedLinks: Readonly<Record<string, string>>,
+  unresolvedLinkLists: Readonly<Record<string, readonly string[]>>,
+  firstLinkedLinks: Readonly<Record<string, string>>,
+  escalated: TrackProbeResult,
+): {
+  readonly mergedLinks: Record<string, string>;
+  readonly mergedLinkLists: Record<string, readonly string[]>;
+} {
+  return {
+    mergedLinks: escalated.ok
+      ? {
+          ...unresolvedLinks,
+          ...firstLinkedLinks,
+          ...escalated.unresolvedLinks,
+        }
+      : { ...unresolvedLinks, ...firstLinkedLinks },
+    mergedLinkLists: escalated.ok
+      ? { ...unresolvedLinkLists, ...escalated.unresolvedLinkLists }
+      : { ...unresolvedLinkLists },
+  };
+}
+
 export function createHiddenFrameTopicOrchestration({
   resolveTopicLinkedUrls,
   probeLinkedUrlInTempIframe,
@@ -143,29 +166,6 @@ export function createHiddenFrameTopicOrchestration({
     if (!firstWasLinkedPost) {
       await closeHiddenProbeFrameInTab(sourceTabId, probeId);
     }
-  }
-
-  function mergeEscalatedProbeLinks(
-    unresolvedLinks: Readonly<Record<string, string>>,
-    unresolvedLinkLists: Readonly<Record<string, readonly string[]>>,
-    firstLinkedLinks: Readonly<Record<string, string>>,
-    escalated: TrackProbeResult,
-  ): {
-    readonly mergedLinks: Record<string, string>;
-    readonly mergedLinkLists: Record<string, readonly string[]>;
-  } {
-    return {
-      mergedLinks: escalated.ok
-        ? {
-            ...unresolvedLinks,
-            ...firstLinkedLinks,
-            ...escalated.unresolvedLinks,
-          }
-        : { ...unresolvedLinks, ...firstLinkedLinks },
-      mergedLinkLists: escalated.ok
-        ? { ...unresolvedLinkLists, ...escalated.unresolvedLinkLists }
-        : { ...unresolvedLinkLists },
-    };
   }
 
   async function stepSidebarAndLinkedTopics(options: {

@@ -20,13 +20,19 @@ import {
   isAbortError,
 } from "../download-display.ts";
 
+type SingleVideoTerminalDownloadState = "cancelled" | "failed" | "interrupted";
+
+type SingleVideoActiveDownloadState = "running" | "completed";
+
+type SingleVideoDownloadStateName =
+  SingleVideoActiveDownloadState | SingleVideoTerminalDownloadState;
+
 interface SingleVideoDownloadState {
   manifestAnalysis: MasterManifestAnalysis | null;
   controller: AbortController | null;
   selectedSubtitleTrack: KnownSubtitleTrack | null;
   activeDownloadJob: {
-    readonly state:
-      "running" | "completed" | "cancelled" | "failed" | "interrupted";
+    readonly state: SingleVideoDownloadStateName;
     readonly filename: string;
     readonly completedSegments: number;
     readonly totalSegments: number;
@@ -76,8 +82,7 @@ interface SingleVideoDownloadDependencies {
   readonly setStatus: (message: string, details?: string) => void;
   readonly setBusy: (busy: boolean, downloadActive?: boolean) => void;
   readonly persistRun: (update: {
-    readonly state?:
-      "running" | "completed" | "cancelled" | "failed" | "interrupted";
+    readonly state?: SingleVideoDownloadStateName;
     readonly filename?: string;
     readonly completedSegments?: number;
     readonly totalSegments?: number;
@@ -158,13 +163,35 @@ export function createSingleVideoDownloadService({
         `${segmentCount} segments · ${formatBytes(outputBytes)} saved to Downloads / ${currentDownloadSubfolder()}.`,
       );
     } catch (subtitleError) {
-      console.error("OPFS Media Packager subtitle download", subtitleError);
+      console.info("OPFS Media Packager subtitle download", subtitleError);
 
       setStatus(
         "Video finished; subtitle unavailable",
         "The video was saved, but the selected subtitle could not be added. Try the subtitle again from the video page.",
       );
     }
+  }
+
+  async function readCompleteMediaManifest(
+    manifestUrl: string,
+    signal: AbortSignal,
+    typeError: string,
+    incompleteError: string,
+  ): Promise<MediaManifestAnalysis> {
+    const analysis = parseHlsManifest(
+      await fetchText(manifestUrl, signal),
+      manifestUrl,
+    );
+
+    if (analysis.type !== "media") {
+      throw new Error(typeError);
+    }
+
+    if (!analysis.complete) {
+      throw new Error(incompleteError);
+    }
+
+    return analysis;
   }
 
   async function startDownload(): Promise<"completed" | "cancelled"> {
@@ -200,32 +227,21 @@ export function createSingleVideoDownloadService({
         setStatus("Reading selected quality…");
         const selectedMediaUrl = selected.uri || sourceUrl;
 
-        const media = parseHlsManifest(
-          await fetchText(selectedMediaUrl, controller.signal),
+        const media = await readCompleteMediaManifest(
           selectedMediaUrl,
+          controller.signal,
+          "Nested master manifests are not supported.",
+          "Live or unfinished manifests are not supported.",
         );
 
-        if (media.type !== "media") {
-          throw new Error("Nested master manifests are not supported.");
-        }
-
-        if (!media.complete) {
-          throw new Error("Live or unfinished manifests are not supported.");
-        }
-
         const audioMedia = selected.audioUri
-          ? parseHlsManifest(
-              await fetchText(selected.audioUri, controller.signal),
+          ? await readCompleteMediaManifest(
               selected.audioUri,
+              controller.signal,
+              "Separate audio manifest is incomplete or invalid.",
+              "Separate audio manifest is incomplete or invalid.",
             )
           : null;
-
-        if (
-          audioMedia &&
-          (audioMedia.type !== "media" || !audioMedia.complete)
-        ) {
-          throw new Error("Separate audio manifest is incomplete or invalid.");
-        }
 
         controls.progress.max = media.segments.length;
         controls.progress.value = 0;
@@ -239,7 +255,7 @@ export function createSingleVideoDownloadService({
 
         const outputBytes = await remuxSegmentsAndSave({
           media,
-          audioMedia: audioMedia?.type === "media" ? audioMedia : null,
+          audioMedia,
           mediaManifestUrl: selectedMediaUrl,
           parallel: clampConcurrency(Number(controls.concurrency.value)),
           outputFormat,

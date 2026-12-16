@@ -9,7 +9,7 @@ import {
 } from "./link-extraction.ts";
 import { m3u8Pattern, subtitlePattern } from "./media-extraction.ts";
 import { isStoryboardSubtitleUrl } from "../lib/subtitles/subtitle-tracks.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type {
   HeadlessProbeResult,
   LinkedVideoResolution,
@@ -37,14 +37,22 @@ interface TopicPageFallbackDependencies {
     readonly ok: boolean;
     readonly stream: ProbedStream | null;
   }>;
-  readonly validIdentifierString: (rawValue: ExternalValue) => string;
+  readonly validIdentifierString: (rawValue: unknown) => string;
   readonly resolveSpacePostPayload: (
     cacheKeys: readonly string[],
-    payload: ExternalValue,
+    payload: unknown,
     title: string,
     pageUrl: string,
     includeEmptyResult: boolean,
   ) => HeadlessProbeResult | null;
+}
+
+function shouldSkipTopicHtmlFallback(
+  observedState: ObservedState,
+  isApiTrack: boolean,
+  topicId: string,
+): boolean {
+  return isApiTrack || Boolean(observedState.genericTopicTemplate && topicId);
 }
 
 export function createTopicPageFallback({
@@ -154,12 +162,10 @@ export function createTopicPageFallback({
     }
   }
 
-  function shouldSkipHtmlFallback(
-    isApiTrack: boolean,
-    topicId: string,
-  ): boolean {
-    return isApiTrack || Boolean(observedState.genericTopicTemplate && topicId);
-  }
+  const shouldSkipHtmlFallback = shouldSkipTopicHtmlFallback.bind(
+    null,
+    observedState,
+  );
 
   function cachedProbeResult(cached: ProbedStream): HeadlessProbeResult {
     if (cached.linkedUrls?.length) {
@@ -173,10 +179,7 @@ export function createTopicPageFallback({
 
     return Object.freeze({
       checked: true,
-      stream:
-        cached.url || cached.mediaUrl || cached.embedUrl || cached.documents
-          ? cached
-          : null,
+      stream: hasCachedStreamContent(cached) ? cached : null,
       linkedUrl: "",
     });
   }
@@ -295,4 +298,10 @@ export function createTopicPageFallback({
     findCachedTopicStream,
     probeViaApiRouteIfEligible,
   });
+}
+
+function hasCachedStreamContent(cached: ProbedStream): boolean {
+  return Boolean(
+    cached.url || cached.mediaUrl || cached.embedUrl || cached.documents,
+  );
 }

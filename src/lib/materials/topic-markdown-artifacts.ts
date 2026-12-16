@@ -5,8 +5,12 @@ import {
 } from "../shared/text-normalization.ts";
 import { findHttpMarkdownLinkAt } from "./markdown-link-scanner.ts";
 
+type CompanionArtifactKind = "diagram" | "slides" | "note";
+
+type AdditionalArtifactKind = CompanionArtifactKind | "video";
+
 export interface DownloadedArtifactAnnotation {
-  readonly kind: TopicFileAssetKind | "diagram" | "slides" | "note" | "video";
+  readonly kind: TopicFileAssetKind | AdditionalArtifactKind;
   readonly url: string;
   readonly fallbackUrl?: string;
   readonly filename: string;

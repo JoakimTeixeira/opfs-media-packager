@@ -1,4 +1,4 @@
-import { externalTabId, type ExternalValue } from "./external-values.ts";
+import { externalTabId } from "./external-values.ts";
 
 const maxUrlLength = 8192;
 
@@ -19,7 +19,7 @@ function isLocalOrPrivateHost(host: string): boolean {
  * cross the extension's privileged fetch boundary. This prevents content-page
  * data from turning the service worker into a local-network request proxy.
  */
-export function safeMediaUrl(value: ExternalValue): string | null {
+export function safeMediaUrl(value: unknown): string | null {
   if (typeof value !== "string" || !value || value.length > maxUrlLength) {
     return null;
   }
@@ -45,7 +45,7 @@ export function safeMediaUrl(value: ExternalValue): string | null {
   }
 }
 
-export function safeHttpsUrl(value: ExternalValue): URL | null {
+export function safeHttpsUrl(value: unknown): URL | null {
   const safe = safeMediaUrl(value);
 
   if (!safe) {
@@ -57,10 +57,10 @@ export function safeHttpsUrl(value: ExternalValue): URL | null {
   return parsed.protocol === "https:" ? parsed : null;
 }
 
-export function boundedText(value: ExternalValue, maximum: number): string {
+export function boundedText(value: unknown, maximum: number): string {
   return typeof value === "string" ? value.slice(0, maximum) : "";
 }
 
-export function validTabId(value: ExternalValue): value is number {
+export function validTabId(value: unknown): value is number {
   return externalTabId(value) !== null;
 }

@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import {
@@ -12,7 +12,7 @@ import {
 test("should allow privileged actions only from this extension's own pages", () => {
   const extOrigin = "chrome-extension://extension/";
 
-  const check = (sender: ExternalValue): boolean =>
+  const check = (sender: unknown): boolean =>
     isTrustedExtensionSender(sender, "extension", extOrigin);
 
   const forgedFunctionSender = Object.assign(() => {}, {

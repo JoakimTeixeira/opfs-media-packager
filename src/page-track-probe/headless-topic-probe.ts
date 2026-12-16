@@ -6,6 +6,8 @@ import type {
 } from "./types.ts";
 import { tryParseUrl } from "./link-extraction.ts";
 
+const TOPIC_ROUTE_CAPTURE_INDEX = 3;
+
 interface HeadlessTopicProbeDependencies {
   readonly scanDomPropsOnce: () => void;
   readonly resolveTopicId: (
@@ -55,6 +57,15 @@ interface HeadlessTopicProbeDependencies {
   ) => Promise<HeadlessProbeResult | null>;
 }
 
+interface HeadlessTopicProbeContext {
+  readonly item: ProbeTopicInput;
+  readonly route: RegExpExecArray | null;
+  readonly itemPostRoute: RegExpExecArray | null;
+  readonly topicId: string;
+  readonly sectionId: string;
+  readonly isApiTrack: boolean;
+}
+
 export function createHeadlessTopicProbe(
   dependencies: HeadlessTopicProbeDependencies,
 ) {
@@ -86,10 +97,9 @@ export function createHeadlessTopicProbe(
     rateLimited: true,
   });
 
-  async function probeSingleTopicHeadless(
+  function resolveTopicProbeContext(
     item: ProbeTopicInput,
-  ): Promise<HeadlessProbeResult> {
-    scanDomPropsOnce();
+  ): HeadlessTopicProbeContext {
     const route = sidebarRoutePath.exec(location.pathname);
     const itemParsedUrl = tryParseUrl(item.url);
 
@@ -101,36 +111,37 @@ export function createHeadlessTopicProbe(
       ? spacePostRoutePath.exec(itemParsedUrl.pathname)
       : null;
 
-    const topicId = resolveTopicId(item, route?.[3] || "");
+    const topicId = resolveTopicId(
+      item,
+      route?.[TOPIC_ROUTE_CAPTURE_INDEX] || "",
+    );
 
     const knownByTitle = lookupKnownTopic(item.title, item.sectionTitle);
-
     const knownById = topicId ? knownTopicsById.get(topicId) : null;
 
     const sectionId =
-      knownById?.sectionId ||
-      knownByTitle?.sectionId ||
-      route?.[2] ||
-      itemRoute?.[2] ||
-      "";
+      [
+        knownById?.sectionId,
+        knownByTitle?.sectionId,
+        route?.[2],
+        itemRoute?.[2],
+      ].find(Boolean) || "";
 
-    const cached = findCachedTopicStream(topicId, itemPostRoute);
+    return {
+      item,
+      route,
+      itemPostRoute,
+      topicId,
+      sectionId,
+      isApiTrack: /\/courses\//i.test(location.pathname),
+    };
+  }
 
-    if (cached) {
-      return cachedProbeResult(cached);
-    }
-
-    if (isRateLimited()) {
-      return RATE_LIMITED_PROBE_RESULT;
-    }
-
-    const isApiTrack = /\/courses\//i.test(location.pathname);
-
-    const viaApiRoute = await probeViaApiRouteIfEligible(isApiTrack, topicId);
-
-    if (viaApiRoute) {
-      return viaApiRoute;
-    }
+  async function probeTopicFallbackRoutes(
+    context: HeadlessTopicProbeContext,
+  ): Promise<HeadlessProbeResult> {
+    const { item, route, itemPostRoute, topicId, sectionId, isApiTrack } =
+      context;
 
     const fallbackPageUrl =
       resolveCandidatePageUrl(item, route, topicId, sectionId) ||
@@ -183,16 +194,47 @@ export function createHeadlessTopicProbe(
 
     const viaHtml = await probeViaTopicPageHtml(candidatePageUrl);
 
-    if (viaHtml) {
-      return viaHtml;
+    return (
+      viaHtml ||
+      Object.freeze({
+        checked: false,
+        stream: null,
+        linkedUrl: "",
+        rateLimited: false,
+      })
+    );
+  }
+
+  async function probeResolvedTopic(
+    context: HeadlessTopicProbeContext,
+  ): Promise<HeadlessProbeResult> {
+    const { itemPostRoute, topicId, isApiTrack } = context;
+    const cached = findCachedTopicStream(topicId, itemPostRoute);
+
+    if (cached) {
+      return cachedProbeResult(cached);
     }
 
-    return Object.freeze({
-      checked: false,
-      stream: null,
-      linkedUrl: "",
-      rateLimited: false,
-    });
+    if (isRateLimited()) {
+      return RATE_LIMITED_PROBE_RESULT;
+    }
+
+    const viaApiRoute = await probeViaApiRouteIfEligible(isApiTrack, topicId);
+
+    if (viaApiRoute) {
+      return viaApiRoute;
+    }
+
+    return probeTopicFallbackRoutes(context);
+  }
+
+  async function probeSingleTopicHeadless(
+    item: ProbeTopicInput,
+  ): Promise<HeadlessProbeResult> {
+    scanDomPropsOnce();
+    const context = resolveTopicProbeContext(item);
+
+    return probeResolvedTopic(context);
   }
 
   return Object.freeze({ probeSingleTopicHeadless });

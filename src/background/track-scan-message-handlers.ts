@@ -1,15 +1,16 @@
 import { boundedText, validTabId } from "../lib/security/security.ts";
-import {
-  externalRecord,
-  type ThrownValue,
-} from "../lib/security/external-values.ts";
+import { externalRecord } from "../lib/security/external-values.ts";
 import { isTrustedTrackSender } from "../lib/security/extension-messages.ts";
 import type {
   RuntimeMessageHandler,
+  RuntimeMessageResponse,
   TabDetectionState,
   TrackScan,
 } from "./types.ts";
 import { topicsFromOutline } from "./background-helpers.ts";
+
+const MAX_TRACK_OUTLINE_TOPICS = 500;
+const MAX_TRACK_OUTLINE_TITLE_LENGTH = 240;
 
 interface TrackScanMessageDependencies {
   readonly originOfUrl: (url: string) => string;
@@ -27,7 +28,7 @@ interface TrackScanMessageDependencies {
     scanId: string,
     sourceTabId: number | null,
   ) => Promise<void>;
-  readonly errorMessage: (error: ThrownValue, fallback?: string) => string;
+  readonly errorMessage: (error: unknown, fallback?: string) => string;
 }
 
 export function createTrackScanMessageHandlers({
@@ -42,6 +43,21 @@ export function createTrackScanMessageHandlers({
 }: TrackScanMessageDependencies): Readonly<
   Record<string, RuntimeMessageHandler>
 > {
+  async function startTrackScan(
+    scan: TrackScan,
+    sourceTabId: number | null,
+    sendResponse: RuntimeMessageResponse,
+  ): Promise<void> {
+    await setTrackScan(scan);
+
+    await chrome.tabs.create({
+      url: chrome.runtime.getURL(`src/track.html?scan=${scan.id}`),
+    });
+
+    runHeadlessTrackScan(scan.id, sourceTabId).catch(() => {});
+    sendResponse({ scanId: scan.id });
+  }
+
   return Object.freeze({
     "track-outline"(message, sender, sendResponse) {
       const tabId = sender.tab?.id;
@@ -60,10 +76,12 @@ export function createTrackScanMessageHandlers({
       }
 
       const outlineRecord = externalRecord(message.outline);
-      const topics = topicsFromOutline(outlineRecord, 500);
+      const topics = topicsFromOutline(outlineRecord, MAX_TRACK_OUTLINE_TOPICS);
 
       const outline = {
-        title: boundedText(outlineRecord?.title, 240) || "Track",
+        title:
+          boundedText(outlineRecord?.title, MAX_TRACK_OUTLINE_TITLE_LENGTH) ||
+          "Track",
         topics,
         pageUrl,
       };
@@ -74,7 +92,7 @@ export function createTrackScanMessageHandlers({
         const currentTab = await chrome.tabs.get(tabId);
 
         if (currentTab.url !== pageUrl) {
-          return;
+          return undefined;
         }
 
         await synchronizePageState(tabId, pageUrl);
@@ -86,10 +104,12 @@ export function createTrackScanMessageHandlers({
           : 0;
 
         if (existing?.pageUrl === pageUrl && existingCount > topics.length) {
-          return;
+          return undefined;
         }
 
-        return chrome.storage.session.set({ [key]: outline });
+        await chrome.storage.session.set({ [key]: outline });
+
+        return undefined;
       })
         .then(() => sendResponse({ ok: true }))
         .catch(() => sendResponse({ ok: false }));
@@ -126,18 +146,10 @@ export function createTrackScanMessageHandlers({
         startedAt: Date.now(),
       };
 
-      setTrackScan(scan)
-        .then(async () => {
-          await chrome.tabs.create({
-            url: chrome.runtime.getURL(`src/track.html?scan=${scan.id}`),
-          });
-
-          runHeadlessTrackScan(scan.id, sourceTabId).catch(() => {});
-          sendResponse({ scanId: scan.id });
-        })
-        .catch((error: ThrownValue) =>
+      startTrackScan(scan, sourceTabId, sendResponse).catch(
+        (error: unknown) =>
           sendResponse({ error: errorMessage(error) }),
-        );
+      );
 
       return true;
     },

@@ -1,7 +1,17 @@
 import { externalRecord } from "../lib/security/external-values.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { probeKey, stateKey } from "./session-keys.ts";
+import {
+  tryFollowLinkedVideoInWorker,
+  WORKER_INITIAL_PROBE_DELAY_MS,
+} from "./worker-window-lifecycle-helpers.ts";
 import type { TrackScan, TrackTopic, WorkerTabProbe } from "./types.ts";
+
+const WORKER_INITIAL_NAVIGATION_DELAY_MS = 1200;
+const WORKER_NAVIGATION_PROBE_DELAY_MS = 4000;
+const WORKER_LINKED_PAGE_NAVIGATION_DELAY_MS = 1500;
+const WORKER_SIDEBAR_PROBE_DELAY_MS = 4500;
+const WORKER_PAGE_LOAD_PROBE_DELAY_MS = 8000;
 
 interface WorkerWindowLifecycleDependencies {
   readonly getTrackScan: (scanId: string) => Promise<TrackScan | null>;
@@ -9,6 +19,158 @@ interface WorkerWindowLifecycleDependencies {
   readonly activeScanWorkerTabs: Map<string, Set<number>>;
   readonly clearWorkerEarlyAdvance: (tabId: number) => void;
   readonly getTabProbe: (tabId: number) => Promise<WorkerTabProbe | null>;
+}
+
+async function finishWorkerTab(
+  scanId: string,
+  tabId: number,
+  workerWindowId: number | null,
+  dependencies: Pick<
+    WorkerWindowLifecycleDependencies,
+    "activeScanWorkerTabs" | "clearWorkerEarlyAdvance"
+  >,
+): Promise<boolean> {
+  dependencies.clearWorkerEarlyAdvance(tabId);
+  await chrome.storage.session.remove(probeKey(tabId));
+  const tabsSet = dependencies.activeScanWorkerTabs.get(scanId);
+
+  if (tabsSet) {
+    tabsSet.delete(tabId);
+  }
+
+  if (tabsSet && tabsSet.size > 0) {
+    await chrome.tabs.remove(tabId).catch(() => {});
+
+    return false;
+  }
+
+  dependencies.activeScanWorkerTabs.delete(scanId);
+  await closeWorkerContainer(tabId, workerWindowId);
+
+  return true;
+}
+
+async function closeWorkerContainer(
+  tabId: number,
+  workerWindowId: number | null,
+): Promise<void> {
+  if (workerWindowId !== null && chrome.windows?.remove) {
+    await chrome.windows.remove(workerWindowId).catch(() => {});
+
+    return;
+  }
+
+  await chrome.tabs.remove(tabId).catch(() => {});
+}
+
+function workerScanStartDetails(
+  scanId: string,
+  scan: TrackScan,
+  unresolvedIndices: readonly number[],
+  unresolvedLinks: Readonly<Record<string, string>>,
+  workerWindowId: number | null,
+): {
+  readonly probe: WorkerTabProbe;
+  readonly firstLinkedUrl: string | null;
+  readonly needsNavigation: boolean;
+} {
+  const firstIndex = unresolvedIndices[0];
+  const firstTopic = scan.topics[firstIndex];
+  const firstLinkedUrl = safeMediaUrl(unresolvedLinks[String(firstIndex)]);
+
+  const isSidebarButtons = scan.topics.some((item) =>
+    Number.isSafeInteger(item.navigationIndex),
+  );
+
+  const rawNavIndex = firstTopic.navigationIndex;
+
+  const navigationIndex =
+    typeof rawNavIndex === "number" && Number.isSafeInteger(rawNavIndex)
+      ? rawNavIndex
+      : null;
+
+  const needsNavigation =
+    !firstLinkedUrl && navigationIndex !== null && navigationIndex >= 0;
+
+  return {
+    firstLinkedUrl,
+    needsNavigation,
+    probe: Object.freeze({
+      scanId,
+      workerWindowId,
+      trackUrl: scan.topics[0]?.url || firstTopic.url,
+      unresolvedLinks,
+      queue: unresolvedIndices,
+      queuePos: 0,
+      topicIndex: firstIndex,
+      navigationIndex,
+      topicTitle: firstTopic.fileTitle,
+      topicSection: firstTopic.folderPath.at(-1) || "",
+      linkedTitle: "",
+      navigated: !needsNavigation,
+      navigationStarted: false,
+      followedLinkedVideo: Boolean(firstLinkedUrl),
+      previousStreamKey: "",
+      lastStreamKey: "",
+      streamCaptured: false,
+      hasSubtitles: false,
+      pendingSubtitles: [],
+      triedApiEscalation: Boolean(firstLinkedUrl),
+      fanoutStarted: false,
+      isSidebarButtons,
+    }),
+  };
+}
+
+async function dispatchNextWorkerStep(
+  tabId: number,
+  probe: WorkerTabProbe,
+  nextTopic: TrackTopic,
+  nextLinkedUrl: string | null,
+  returningFromLinkedPage: boolean,
+  triggerProbeNavigation: (tabId: number) => Promise<void>,
+): Promise<void> {
+  if (nextLinkedUrl) {
+    await chrome.tabs.update(tabId, { url: nextLinkedUrl }).catch(() => {});
+
+    await chrome.alarms.create(`track-probe:${tabId}`, {
+      when: Date.now() + WORKER_INITIAL_PROBE_DELAY_MS,
+    });
+
+    return;
+  }
+
+  if (returningFromLinkedPage) {
+    await chrome.tabs
+      .update(tabId, { url: probe.trackUrl || nextTopic.url })
+      .catch(() => {});
+
+    await chrome.alarms.create(`track-navigate:${tabId}`, {
+      when: Date.now() + WORKER_LINKED_PAGE_NAVIGATION_DELAY_MS,
+    });
+
+    await chrome.alarms.create(`track-probe:${tabId}`, {
+      when: Date.now() + 10000,
+    });
+
+    return;
+  }
+
+  if (probe.isSidebarButtons) {
+    await triggerProbeNavigation(tabId);
+
+    await chrome.alarms.create(`track-probe:${tabId}`, {
+      when: Date.now() + WORKER_SIDEBAR_PROBE_DELAY_MS,
+    });
+
+    return;
+  }
+
+  await chrome.tabs.update(tabId, { url: nextTopic.url }).catch(() => {});
+
+  await chrome.alarms.create(`track-probe:${tabId}`, {
+    when: Date.now() + WORKER_PAGE_LOAD_PROBE_DELAY_MS,
+  });
 }
 
 export function createWorkerWindowLifecycle({
@@ -76,44 +238,13 @@ export function createWorkerWindowLifecycle({
 
     const { workerWindowId, workerTabId } = opened;
 
-    const isSidebarButtons = scan.topics.some((item) =>
-      Number.isSafeInteger(item.navigationIndex),
-    );
-
-    const rawNavIndex = firstTopic.navigationIndex;
-
-    const navigationIndex =
-      typeof rawNavIndex === "number" && Number.isSafeInteger(rawNavIndex)
-        ? rawNavIndex
-        : null;
-
-    const needsNavigation =
-      !firstLinkedUrl && navigationIndex !== null && navigationIndex >= 0;
-
-    const initialProbe: WorkerTabProbe = Object.freeze({
+    const { probe: initialProbe, needsNavigation } = workerScanStartDetails(
       scanId,
-      workerWindowId,
-      trackUrl: scan.topics[0]?.url || firstTopic.url,
+      scan,
+      unresolvedIndices,
       unresolvedLinks,
-      queue: unresolvedIndices,
-      queuePos: 0,
-      topicIndex: firstIndex,
-      navigationIndex,
-      topicTitle: firstTopic.fileTitle,
-      topicSection: firstTopic.folderPath.at(-1) || "",
-      linkedTitle: "",
-      navigated: !needsNavigation,
-      navigationStarted: false,
-      followedLinkedVideo: Boolean(firstLinkedUrl),
-      previousStreamKey: "",
-      lastStreamKey: "",
-      streamCaptured: false,
-      hasSubtitles: false,
-      pendingSubtitles: [],
-      triedApiEscalation: Boolean(firstLinkedUrl),
-      fanoutStarted: false,
-      isSidebarButtons,
-    });
+      workerWindowId,
+    );
 
     await chrome.storage.session.set({
       [probeKey(workerTabId)]: initialProbe,
@@ -126,51 +257,14 @@ export function createWorkerWindowLifecycle({
 
     if (needsNavigation) {
       await chrome.alarms.create(`track-navigate:${workerTabId}`, {
-        when: Date.now() + 1200,
+        when: Date.now() + WORKER_INITIAL_NAVIGATION_DELAY_MS,
       });
     }
 
     await chrome.alarms.create(`track-probe:${workerTabId}`, {
-      when: Date.now() + (needsNavigation ? 10000 : 5500),
+      when:
+        Date.now() + (needsNavigation ? 10000 : WORKER_INITIAL_PROBE_DELAY_MS),
     });
-  }
-
-  async function closeWorkerContainer(
-    tabId: number,
-    workerWindowId: number | null,
-  ): Promise<void> {
-    if (workerWindowId !== null && chrome.windows?.remove) {
-      await chrome.windows.remove(workerWindowId).catch(() => {});
-
-      return;
-    }
-
-    await chrome.tabs.remove(tabId).catch(() => {});
-  }
-
-  async function finishWorkerTab(
-    scanId: string,
-    tabId: number,
-    workerWindowId: number | null,
-  ): Promise<boolean> {
-    clearWorkerEarlyAdvance(tabId);
-    await chrome.storage.session.remove(probeKey(tabId));
-    const tabsSet = activeScanWorkerTabs.get(scanId);
-
-    if (tabsSet) {
-      tabsSet.delete(tabId);
-    }
-
-    if (tabsSet && tabsSet.size > 0) {
-      await chrome.tabs.remove(tabId).catch(() => {});
-
-      return false;
-    }
-
-    activeScanWorkerTabs.delete(scanId);
-    await closeWorkerContainer(tabId, workerWindowId);
-
-    return true;
   }
 
   async function closeWorker(
@@ -185,12 +279,18 @@ export function createWorkerWindowLifecycle({
   async function triggerProbeNavigation(tabId: number): Promise<void> {
     const probe = await getTabProbe(tabId);
 
-    if (
-      !probe ||
-      probe.navigated ||
-      probe.navigationStarted ||
-      (!Number.isSafeInteger(probe.navigationIndex) && !probe.topicTitle)
-    ) {
+    if (!probe) {
+      return;
+    }
+
+    if (probe.navigated || probe.navigationStarted) {
+      return;
+    }
+
+    const hasNavigationTarget =
+      Number.isSafeInteger(probe.navigationIndex) || Boolean(probe.topicTitle);
+
+    if (!hasNavigationTarget) {
       return;
     }
 
@@ -230,53 +330,8 @@ export function createWorkerWindowLifecycle({
     await chrome.storage.session.remove(stateKey(tabId));
 
     await chrome.alarms.create(`track-probe:${tabId}`, {
-      when: Date.now() + 4000,
+      when: Date.now() + WORKER_NAVIGATION_PROBE_DELAY_MS,
     });
-  }
-
-  async function tryFollowLinkedVideoInWorker(
-    tabId: number,
-    probe: WorkerTabProbe,
-  ): Promise<boolean> {
-    if (probe.streamCaptured || probe.followedLinkedVideo) {
-      return false;
-    }
-
-    const linked = externalRecord(
-      await chrome.tabs
-        .sendMessage(tabId, { type: "find-linked-video-in-page" })
-        .catch(() => null),
-    );
-
-    const linkedUrl = safeMediaUrl(linked?.url);
-
-    if (!linkedUrl && !linked?.clicked) {
-      return false;
-    }
-
-    await chrome.storage.session.set({
-      [probeKey(tabId)]: Object.freeze({
-        ...probe,
-        followedLinkedVideo: true,
-        linkedTitle: typeof linked?.title === "string" ? linked.title : "",
-        navigated: true,
-        pendingSubtitles: [],
-        hasSubtitles: false,
-        previousStreamKey: probe.lastStreamKey || probe.previousStreamKey || "",
-      }),
-    });
-
-    await chrome.storage.session.remove(stateKey(tabId));
-
-    if (linkedUrl) {
-      await chrome.tabs.update(tabId, { url: linkedUrl }).catch(() => {});
-    }
-
-    await chrome.alarms.create(`track-probe:${tabId}`, {
-      when: Date.now() + 5500,
-    });
-
-    return true;
   }
 
   /**
@@ -285,62 +340,30 @@ export function createWorkerWindowLifecycle({
    * calling worker tab.
    */
 
-  async function dispatchNextWorkerStep(
-    tabId: number,
-    probe: WorkerTabProbe,
-    nextTopic: TrackTopic,
-    nextLinkedUrl: string | null,
-    returningFromLinkedPage: boolean,
-  ): Promise<void> {
-    if (nextLinkedUrl) {
-      await chrome.tabs.update(tabId, { url: nextLinkedUrl }).catch(() => {});
-
-      await chrome.alarms.create(`track-probe:${tabId}`, {
-        when: Date.now() + 5500,
-      });
-
-      return;
-    }
-
-    if (returningFromLinkedPage) {
-      await chrome.tabs
-        .update(tabId, { url: probe.trackUrl || nextTopic.url })
-        .catch(() => {});
-
-      await chrome.alarms.create(`track-navigate:${tabId}`, {
-        when: Date.now() + 1500,
-      });
-
-      await chrome.alarms.create(`track-probe:${tabId}`, {
-        when: Date.now() + 10000,
-      });
-
-      return;
-    }
-
-    if (probe.isSidebarButtons) {
-      await triggerProbeNavigation(tabId);
-
-      await chrome.alarms.create(`track-probe:${tabId}`, {
-        when: Date.now() + 4500,
-      });
-
-      return;
-    }
-
-    await chrome.tabs.update(tabId, { url: nextTopic.url }).catch(() => {});
-
-    await chrome.alarms.create(`track-probe:${tabId}`, {
-      when: Date.now() + 8000,
-    });
-  }
-
   return Object.freeze({
     startMinimizedWorkerScan,
-    finishWorkerTab,
+    finishWorkerTab: (scanId: string, tabId: number, workerWindowId: number | null) =>
+      finishWorkerTab(scanId, tabId, workerWindowId, {
+        activeScanWorkerTabs,
+        clearWorkerEarlyAdvance,
+      }),
     closeWorker,
     triggerProbeNavigation,
     tryFollowLinkedVideoInWorker,
-    dispatchNextWorkerStep,
+    dispatchNextWorkerStep: (
+      tabId: number,
+      probe: WorkerTabProbe,
+      nextTopic: TrackTopic,
+      nextLinkedUrl: string | null,
+      returningFromLinkedPage: boolean,
+    ) =>
+      dispatchNextWorkerStep(
+        tabId,
+        probe,
+        nextTopic,
+        nextLinkedUrl,
+        returningFromLinkedPage,
+        triggerProbeNavigation,
+      ),
   });
 }

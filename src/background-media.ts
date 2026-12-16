@@ -1,4 +1,7 @@
-import { externalRecord } from "./lib/security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "./lib/security/external-values.ts";
 import { safeMediaUrl } from "./lib/security/security.ts";
 import { isSubtitleResourceUrl } from "./lib/subtitles/subtitle-tracks.ts";
 import {
@@ -7,10 +10,13 @@ import {
   type VideoQualityOption,
 } from "./lib/media/hls-master.ts";
 
+const QUALITY_PATH_SEGMENT_OFFSET = -2;
+
 export function hlsManifestKind(url: string): boolean {
   try {
     return (
-      Boolean(safeMediaUrl(url)) && /\.m3u8?$/i.test(new URL(url).pathname)
+      Boolean(safeMediaUrl(url)) &&
+      /\.m3u8?$/i.exec(new URL(url).pathname) !== null
     );
   } catch {
     return false;
@@ -61,8 +67,8 @@ export function languageLabel(code: string): string {
 export function languageInUrl(url: string): string {
   const text = decodeURIComponent(new URL(url).pathname).toLowerCase();
 
-  const match = text.match(
-    /(?:^|[._/-])(pt-br|pt-pt|en-us|en-gb|zh-cn|zh-tw|pt|en|es|fr|de|it|ja|ko|zh)(?:[._/-]|$)/,
+  const match = /(?:^|[._/-])(pt-br|pt-pt|en-us|en-gb|zh-cn|zh-tw|pt|en|es|fr|de|it|ja|ko|zh)(?:[._/-]|$)/.exec(
+    text,
   );
 
   return match ? languageLabel(match[1]) : "";
@@ -134,13 +140,7 @@ export function transcriptMetadataFields(content: string): {
       return null;
     }
 
-    const candidateUrl =
-      record.webvtt_file_url ??
-      record.vtt_url ??
-      record.subtitle_url ??
-      record.captions_url ??
-      record.transcript_url ??
-      record.url;
+    const candidateUrl = firstTranscriptUrlValue(record);
 
     const resolvedUrl = safeMediaUrl(candidateUrl);
 
@@ -159,11 +159,37 @@ export function transcriptMetadataFields(content: string): {
   }
 }
 
+function firstTranscriptUrlValue(
+  record: ExternalRecord,
+): ExternalRecord[string] {
+  const fields = [
+    "webvtt_file_url",
+    "vtt_url",
+    "subtitle_url",
+    "captions_url",
+    "transcript_url",
+    "url",
+  ];
+
+  for (const field of fields) {
+    const value = record[field];
+
+    if (value !== null && value !== undefined) {
+      return value;
+    }
+  }
+
+  return null;
+}
+
 export /** Creates a selectable quality option when a player requested one quality. */
 function directQualityOption(url: string): VideoQualityOption | null {
   const parsed = new URL(url);
-  const qualityPathSegment = parsed.pathname.split("/").at(-2) || "";
-  const match = qualityPathSegment.match(/^(\d{3,4})p$/i);
+
+  const qualityPathSegment =
+    parsed.pathname.split("/").at(QUALITY_PATH_SEGMENT_OFFSET) || "";
+
+  const match = /^(\d{3,4})p$/i.exec(qualityPathSegment);
 
   return match ? { url, label: `${match[1]}p` } : null;
 }

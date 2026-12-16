@@ -58,6 +58,115 @@ interface TrackVideoDownloadDependencies {
   readonly startDownload: () => Promise<"completed" | "cancelled">;
 }
 
+async function downloadDirectSubtitleSidecar(
+  dependencies: TrackVideoDownloadDependencies,
+  track: KnownSubtitleTrack | null,
+  savedFilename: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const {
+    appState,
+    isAlreadyDownloadedFile,
+    subtitleText,
+    saveBrowserDownload,
+  } = dependencies;
+
+  if (!track?.url) {
+    return false;
+  }
+
+  const subtitleName = subtitleFilename(savedFilename, track.url);
+
+  if (isAlreadyDownloadedFile(subtitleName)) {
+    return false;
+  }
+
+  try {
+    const text = await subtitleText(track, signal);
+
+    await saveBrowserDownload(text, subtitleName, "text/vtt;charset=utf-8");
+
+    return true;
+  } catch (subtitleError) {
+    if (appState.trackDownloadCancelled || isAbortError(subtitleError)) {
+      throw subtitleError;
+    }
+
+    console.info("OPFS Media Packager subtitle download", subtitleError);
+
+    return false;
+  }
+}
+
+async function downloadMissingTrackVideoSubtitle(
+  dependencies: TrackVideoDownloadDependencies,
+  videoEntry: TrackTopicDownload,
+  trackDownload: TrackDownloadPlan,
+  savedFilename: string,
+): Promise<{
+  readonly outcome: "completed" | "cancelled";
+  readonly saved: boolean;
+}> {
+  const {
+    appState,
+    isAlreadyDownloadedFile,
+    subtitleText,
+    saveBrowserDownload,
+    withDownloadTabKeepAlive,
+    setBusy,
+  } = dependencies;
+
+  if (trackDownload.subtitleDownloadPreference === "none") {
+    return { outcome: "completed", saved: false };
+  }
+
+  const track = videoEntry.subtitles?.[0];
+
+  if (!track?.url) {
+    return { outcome: "completed", saved: false };
+  }
+
+  const subtitleName = subtitleFilename(savedFilename, track.url);
+
+  if (isAlreadyDownloadedFile(subtitleName)) {
+    return { outcome: "completed", saved: false };
+  }
+
+  const controller = new AbortController();
+
+  appState.controller = controller;
+  setBusy(true, true);
+
+  return withDownloadTabKeepAlive(async () => {
+    try {
+      const contents = await subtitleText(track, controller.signal);
+
+      if (appState.trackDownloadCancelled || controller.signal.aborted) {
+        return { outcome: "cancelled", saved: false };
+      }
+
+      await saveBrowserDownload(
+        contents,
+        subtitleName,
+        "text/vtt;charset=utf-8",
+      );
+
+      return { outcome: "completed", saved: true };
+    } catch (error) {
+      if (appState.trackDownloadCancelled || isAbortError(error)) {
+        return { outcome: "cancelled", saved: false };
+      }
+
+      console.info("OPFS Media Packager subtitle download", error);
+
+      return { outcome: "completed", saved: false };
+    } finally {
+      appState.controller = null;
+      setBusy(false);
+    }
+  });
+}
+
 export function createTrackVideoDownloader(
   dependencies: TrackVideoDownloadDependencies,
 ) {
@@ -73,8 +182,6 @@ export function createTrackVideoDownloader(
       container,
     },
     isAlreadyDownloadedFile,
-    subtitleText,
-    saveBrowserDownload,
     currentDownloadSubfolder,
     runRegisteredBrowserDownload,
     recordDownloadedRelativePath,
@@ -84,38 +191,6 @@ export function createTrackVideoDownloader(
     prepareTrackTopic,
     startDownload,
   } = dependencies;
-
-  async function downloadDirectSubtitleSidecar(
-    track: KnownSubtitleTrack | null,
-    savedFilename: string,
-    signal: AbortSignal,
-  ): Promise<boolean> {
-    if (!track?.url) {
-      return false;
-    }
-
-    const subName = subtitleFilename(savedFilename, track.url);
-
-    if (isAlreadyDownloadedFile(subName)) {
-      return false;
-    }
-
-    try {
-      const text = await subtitleText(track, signal);
-
-      await saveBrowserDownload(text, subName, "text/vtt;charset=utf-8");
-
-      return true;
-    } catch (subError) {
-      if (appState.trackDownloadCancelled || isAbortError(subError)) {
-        throw subError;
-      }
-
-      console.error("OPFS Media Packager subtitle download", subError);
-
-      return false;
-    }
-  }
 
   async function downloadDirectTrackVideo(
     item: TrackTopicDownload,
@@ -190,6 +265,7 @@ export function createTrackVideoDownloader(
         }
 
         const savedSub = await downloadDirectSubtitleSidecar(
+          dependencies,
           track,
           savedFilename,
           controller.signal,
@@ -230,61 +306,6 @@ export function createTrackVideoDownloader(
     });
   }
 
-  async function downloadMissingTrackVideoSubtitle(
-    videoEntry: TrackTopicDownload,
-    trackDownload: TrackDownloadPlan,
-    savedFilename: string,
-  ): Promise<{
-    readonly outcome: "completed" | "cancelled";
-    readonly saved: boolean;
-  }> {
-    if (trackDownload.subtitleDownloadPreference === "none") {
-      return { outcome: "completed", saved: false };
-    }
-
-    const track = videoEntry.subtitles?.[0];
-
-    if (!track?.url) {
-      return { outcome: "completed", saved: false };
-    }
-
-    const subName = subtitleFilename(savedFilename, track.url);
-
-    if (isAlreadyDownloadedFile(subName)) {
-      return { outcome: "completed", saved: false };
-    }
-
-    const controller = new AbortController();
-
-    appState.controller = controller;
-    setBusy(true, true);
-
-    return withDownloadTabKeepAlive(async () => {
-      try {
-        const contents = await subtitleText(track, controller.signal);
-
-        if (appState.trackDownloadCancelled || controller.signal.aborted) {
-          return { outcome: "cancelled", saved: false };
-        }
-
-        await saveBrowserDownload(contents, subName, "text/vtt;charset=utf-8");
-
-        return { outcome: "completed", saved: true };
-      } catch (error) {
-        if (appState.trackDownloadCancelled || isAbortError(error)) {
-          return { outcome: "cancelled", saved: false };
-        }
-
-        console.error("OPFS Media Packager subtitle download", error);
-
-        return { outcome: "completed", saved: false };
-      } finally {
-        appState.controller = null;
-        setBusy(false);
-      }
-    });
-  }
-
   async function runHlsTrackVideo(
     videoEntry: TrackTopicDownload,
     trackDownload: TrackDownloadPlan,
@@ -315,6 +336,7 @@ export function createTrackVideoDownloader(
       const subResult =
         plannedOutputFormat === "mp4"
           ? await downloadMissingTrackVideoSubtitle(
+              dependencies,
               videoEntry,
               trackDownload,
               plannedFilename,

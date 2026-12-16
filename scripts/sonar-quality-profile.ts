@@ -1,15 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../src/lib/security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../src/lib/security/external-values.ts";
 
 const profileName = "OPFS Media Packager TypeScript";
 const profileParentName = "Sonar way core";
 const profileLanguage = "ts";
 const projectKey = "opfs-media-packager";
+const FORM_URL_ENCODED_CONTENT_TYPE = "application/x-www-form-urlencoded";
 const profileRulePageSize = 500;
 
 const deactivatedInheritedRuleKeys = [
@@ -139,7 +136,7 @@ async function findQualityProfile({
     );
   }
 
-  const responseBody = externalRecord((await response.json()) as ExternalValue);
+  const responseBody = externalRecord((await response.json()) as unknown);
 
   const profiles = Array.isArray(responseBody?.profiles)
     ? responseBody.profiles
@@ -215,7 +212,7 @@ async function ensureProfileParent({
       method: "POST",
       headers: {
         ...headers,
-        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Type": FORM_URL_ENCODED_CONTENT_TYPE,
       },
       body: new URLSearchParams({
         language: profileLanguage,
@@ -268,7 +265,7 @@ async function ensureInheritedRuleExceptions({
         method: "POST",
         headers: {
           ...headers,
-          "Content-Type": "application/x-www-form-urlencoded",
+          "Content-Type": FORM_URL_ENCODED_CONTENT_TYPE,
         },
         body: new URLSearchParams({ key: profileKey, rule: ruleKey }),
       },
@@ -315,7 +312,7 @@ async function findActiveRuleKeys({
     );
   }
 
-  const responseBody = externalRecord((await response.json()) as ExternalValue);
+  const responseBody = externalRecord((await response.json()) as unknown);
   const rules = Array.isArray(responseBody?.rules) ? responseBody.rules : [];
 
   const totalRules =
@@ -360,7 +357,7 @@ async function assignProfileToProject({
       method: "POST",
       headers: {
         ...headers,
-        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Type": FORM_URL_ENCODED_CONTENT_TYPE,
       },
       body: new URLSearchParams({
         language: profileLanguage,

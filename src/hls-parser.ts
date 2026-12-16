@@ -62,7 +62,7 @@ function parseByteRange(value: string, previous: ByteRange | null): ByteRange {
     offsetPart === undefined ? (previous?.end ?? 0) : Number(offsetPart);
 
   if (!Number.isSafeInteger(length) || !Number.isSafeInteger(offset)) {
-    throw new Error(`Invalid byte range: ${value}`);
+    throw new TypeError(`Invalid byte range: ${value}`);
   }
 
   return {
@@ -149,33 +149,19 @@ function applyMediaLine(
   segments: MediaSegment[],
 ): void {
   if (line.startsWith("#EXT-X-KEY:")) {
-    const key = parseAttributes(line.slice("#EXT-X-KEY:".length));
-
-    if (key.METHOD && key.METHOD !== "NONE") {
-      throw new Error(`Encrypted manifest (${key.METHOD}) is not supported.`);
-    }
+    applyEncryptionKeyLine(line);
 
     return;
   }
 
   if (line.startsWith("#EXT-X-MAP:")) {
-    const attrs = parseAttributes(line.slice("#EXT-X-MAP:".length));
-
-    mediaState.map = {
-      uri: resolveUri(attrs.URI, baseUrl),
-      range: attrs.BYTERANGE
-        ? parseByteRange(attrs.BYTERANGE, mediaState.previousRange)
-        : null,
-    };
+    applyMapLine(line, baseUrl, mediaState);
 
     return;
   }
 
   if (line.startsWith("#EXT-X-BYTERANGE:")) {
-    mediaState.pendingRange = parseByteRange(
-      line.slice("#EXT-X-BYTERANGE:".length),
-      mediaState.previousRange,
-    );
+    applyByteRangeLine(line, mediaState);
 
     return;
   }
@@ -187,11 +173,7 @@ function applyMediaLine(
   }
 
   if (line.startsWith("#EXTINF:")) {
-    const duration = Number.parseFloat(line.slice("#EXTINF:".length));
-
-    if (Number.isFinite(duration) && duration > 0) {
-      mediaState.totalDurationSeconds += duration;
-    }
+    addMediaDuration(line, mediaState);
 
     return;
   }
@@ -212,6 +194,67 @@ function applyMediaLine(
   mediaState.previousRange = mediaState.pendingRange;
   mediaState.pendingRange = null;
   mediaState.pendingDiscontinuity = false;
+}
+
+function applyEncryptionKeyLine(line: string): void {
+  const key = parseAttributes(line.slice("#EXT-X-KEY:".length));
+
+  if (key.METHOD && key.METHOD !== "NONE") {
+    throw new Error(`Encrypted manifest (${key.METHOD}) is not supported.`);
+  }
+}
+
+function applyMapLine(
+  line: string,
+  baseUrl: string,
+  mediaState: MediaParseState,
+): void {
+  const attrs = parseAttributes(line.slice("#EXT-X-MAP:".length));
+
+  mediaState.map = {
+    uri: resolveUri(attrs.URI, baseUrl),
+    range: attrs.BYTERANGE
+      ? parseByteRange(attrs.BYTERANGE, mediaState.previousRange)
+      : null,
+  };
+}
+
+function applyByteRangeLine(
+  line: string,
+  mediaState: MediaParseState,
+): void {
+  mediaState.pendingRange = parseByteRange(
+    line.slice("#EXT-X-BYTERANGE:".length),
+    mediaState.previousRange,
+  );
+}
+
+function addMediaDuration(line: string, mediaState: MediaParseState): void {
+  const duration = Number.parseFloat(line.slice("#EXTINF:".length));
+
+  if (Number.isFinite(duration) && duration > 0) {
+    mediaState.totalDurationSeconds += duration;
+  }
+}
+
+function parseMediaManifestResult(
+  lines: readonly string[],
+  segments: MediaSegment[],
+  mediaState: MediaParseState,
+): MediaManifestAnalysis {
+  if (!segments.length) {
+    throw new Error("No media segments were found in this manifest.");
+  }
+
+  const complete = lines.some((line) => line.trim() === "#EXT-X-ENDLIST");
+
+  return {
+    type: "media",
+    segments,
+    map: mediaState.map,
+    complete,
+    totalDurationSeconds: mediaState.totalDurationSeconds,
+  };
 }
 
 export function parseHlsManifest(
@@ -252,15 +295,5 @@ export function parseHlsManifest(
     }
   }
 
-  if (!segments.length) {
-    throw new Error("No media segments were found in this manifest.");
-  }
-
-  return {
-    type: "media",
-    segments,
-    map: mediaState.map,
-    complete: lines.some((line) => line.trim() === "#EXT-X-ENDLIST"),
-    totalDurationSeconds: mediaState.totalDurationSeconds,
-  };
+  return parseMediaManifestResult(lines, segments, mediaState);
 }

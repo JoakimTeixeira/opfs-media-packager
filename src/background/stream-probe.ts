@@ -46,6 +46,10 @@ interface StreamProbeDependencies {
   ) => SubtitleTrack[];
 }
 
+function isPresent<T>(value: T | null | undefined): value is T {
+  return value !== null && value !== undefined;
+}
+
 export function createStreamProbeService({
   authorizationRuleId,
   authorizeMediaUrl,
@@ -55,10 +59,6 @@ export function createStreamProbeService({
   resolveExtraSubtitleList,
   uniqueSubtitles,
 }: StreamProbeDependencies) {
-  function isPresent<T>(value: T | null | undefined): value is T {
-    return value !== null && value !== undefined;
-  }
-
   async function inspectAuthorizedManifest(
     candidateUrl: string,
     sourceUrl: string,

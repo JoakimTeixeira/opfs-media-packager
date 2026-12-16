@@ -16,6 +16,22 @@ import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
 import { preferredTopicQuality } from "./track-download-rules.ts";
 import { externalString } from "../lib/security/external-values.ts";
 
+function subtitleNoteText(
+  subtitleTrack: KnownSubtitleTrack | null,
+  outputFormat: string,
+): string {
+  if (!subtitleTrack) {
+    return "";
+  }
+
+  const subtitleDelivery =
+    outputFormat === "mkv"
+      ? "embedded in the MKV"
+      : "saved as a matching VTT file";
+
+  return `${subtitleTrack.language} is ${subtitleDelivery}.`;
+}
+
 interface TrackTopicSetupState {
   selectedQualityManifestUrl: string | null;
   userSelectedQualityForUrl: string;
@@ -58,7 +74,7 @@ export function createTrackTopicSetupService({
   analyze,
   updateOutputNote,
 }: TrackTopicSetupDependencies) {
-  async function prepareTrackTopic(
+  async function updateTopicQualitySelection(
     item: TrackTopicDownload,
     trackDownload: TrackDownloadPlan,
   ): Promise<void> {
@@ -72,10 +88,6 @@ export function createTrackTopicSetupService({
       qualityPreference: "",
     });
 
-    const outputFormat = outputFormatOrDefault(
-      trackDownload.outputFormat || DEFAULT_DOWNLOAD_PREFERENCES.outputFormat,
-    );
-
     const topicSourceUrl = item.url || "";
 
     const keepManualSelection =
@@ -88,22 +100,28 @@ export function createTrackTopicSetupService({
         ),
       );
 
-    if (!keepManualSelection) {
-      const qualityOption = preferredTopicQuality(
-        item,
-        trackDownload.preferredQualityLabel ||
-          externalString(preferredQualityLabel) ||
-            externalString(legacyRenditionPreference) ||
-            externalString(legacyQualityPreference),
-        trackDownload.trackQualityPreference,
-      );
-
-      appState.selectedQualityManifestUrl =
-        qualityOption?.url || topicSourceUrl;
-
-      appState.userSelectedQualityForUrl = "";
+    if (keepManualSelection) {
+      return;
     }
 
+    const qualityOption = preferredTopicQuality(
+      item,
+      trackDownload.preferredQualityLabel ||
+        externalString(preferredQualityLabel) ||
+        externalString(legacyRenditionPreference) ||
+        externalString(legacyQualityPreference),
+      trackDownload.trackQualityPreference,
+    );
+
+    appState.selectedQualityManifestUrl = qualityOption?.url || topicSourceUrl;
+    appState.userSelectedQualityForUrl = "";
+  }
+
+  function configureTopicControls(
+    item: TrackTopicDownload,
+    trackDownload: TrackDownloadPlan,
+    outputFormat: ReturnType<typeof outputFormatOrDefault>,
+  ): void {
     appState.selectedSubtitleTrack =
       trackDownload.subtitleDownloadPreference === "none"
         ? null
@@ -130,9 +148,22 @@ export function createTrackTopicSetupService({
     controls.manifestUrl.value = item.url || "";
     controls.subtitleNote.hidden = !appState.selectedSubtitleTrack;
 
-    controls.subtitleNote.textContent = appState.selectedSubtitleTrack
-      ? `${appState.selectedSubtitleTrack.language} is ${outputFormat === "mkv" ? "embedded in the MKV" : "saved as a matching VTT file"}.`
-      : "";
+    controls.subtitleNote.textContent = subtitleNoteText(
+      appState.selectedSubtitleTrack,
+      outputFormat,
+    );
+  }
+
+  async function prepareTrackTopic(
+    item: TrackTopicDownload,
+    trackDownload: TrackDownloadPlan,
+  ): Promise<void> {
+    const outputFormat = outputFormatOrDefault(
+      trackDownload.outputFormat || DEFAULT_DOWNLOAD_PREFERENCES.outputFormat,
+    );
+
+    await updateTopicQualitySelection(item, trackDownload);
+    configureTopicControls(item, trackDownload, outputFormat);
 
     updateOutputNote();
 

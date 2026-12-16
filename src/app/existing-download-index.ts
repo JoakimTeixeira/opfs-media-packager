@@ -10,6 +10,8 @@ import {
   downloadSubfolderOrDefault,
 } from "../lib/downloads/download-subfolder.ts";
 
+const DOWNLOAD_SEARCH_SETTLE_DELAY_MS = 150;
+
 function waitForDownloadExistenceUpdate(
   downloadIds: readonly number[],
   fallbackDelayMs: number,
@@ -69,38 +71,38 @@ interface ExistingDownloadIndexDependencies {
   readonly setStatus: (message: string, details?: string) => void;
 }
 
+async function searchScopedCompletedDownloads(
+  queryTerms: readonly string[],
+): Promise<readonly chrome.downloads.DownloadItem[]> {
+  if (!queryTerms.length) {
+    return chrome.downloads.search({
+      state: "complete",
+      exists: true,
+      limit: 0,
+    });
+  }
+
+  try {
+    return await chrome.downloads.search({
+      state: "complete",
+      exists: true,
+      limit: 0,
+      query: [...queryTerms],
+    });
+  } catch {
+    return chrome.downloads.search({
+      state: "complete",
+      exists: true,
+      limit: 0,
+    });
+  }
+}
+
 export function createExistingDownloadIndexService({
   appState,
   currentDownloadSubfolder,
   setStatus,
 }: ExistingDownloadIndexDependencies) {
-  async function searchScopedCompletedDownloads(
-    queryTerms: readonly string[],
-  ): Promise<readonly chrome.downloads.DownloadItem[]> {
-    if (!queryTerms.length) {
-      return chrome.downloads.search({
-        state: "complete",
-        exists: true,
-        limit: 0,
-      });
-    }
-
-    try {
-      return await chrome.downloads.search({
-        state: "complete",
-        exists: true,
-        limit: 0,
-        query: [...queryTerms],
-      });
-    } catch {
-      return chrome.downloads.search({
-        state: "complete",
-        exists: true,
-        limit: 0,
-      });
-    }
-  }
-
   async function loadExistingDownloadsIndex(
     folderPath?: readonly string[],
     options?: { readonly quick?: boolean },
@@ -118,7 +120,9 @@ export function createExistingDownloadIndexService({
           return new Set<string>();
         }
 
-        await new Promise<void>((resolve) => setTimeout(resolve, 150));
+        await new Promise<void>((resolve) =>
+          setTimeout(resolve, DOWNLOAD_SEARCH_SETTLE_DELAY_MS),
+        );
 
         return buildExistingDownloadIndex(
           await searchScopedCompletedDownloads(queryTerms),

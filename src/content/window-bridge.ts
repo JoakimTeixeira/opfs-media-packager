@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type { TrackOutline } from "../lib/track/track-plan.ts";
 import type { PendingTrackProbe, WindowBridgeMessage } from "./types.ts";
 
@@ -7,13 +7,13 @@ interface WindowBridgeDependencies {
   readonly pendingTrackProbes: Map<string, PendingTrackProbe>;
   readonly isCurrentPageMessage: (message: WindowBridgeMessage) => boolean;
   readonly isObjectRecord: (
-    value: ExternalValue,
-  ) => value is Record<string, ExternalValue>;
+    value: unknown,
+  ) => value is Record<string, unknown>;
   readonly isTrackOutlinePayload: (
-    value: ExternalValue,
+    value: unknown,
   ) => value is TrackOutline;
   readonly publishTrackOutline: (outline: TrackOutline, force: boolean) => void;
-  readonly sendMessage: (message: Record<string, ExternalValue>) => void;
+  readonly sendMessage: (message: Record<string, unknown>) => void;
 }
 
 export function installWindowBridge(
@@ -150,7 +150,7 @@ export function installWindowBridge(
     },
   });
 
-  window.addEventListener("message", (event: MessageEvent<ExternalValue>) => {
+  window.addEventListener("message", (event: MessageEvent<unknown>) => {
     const data: WindowBridgeMessage | null = isObjectRecord(event.data)
       ? event.data
       : null;

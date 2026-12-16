@@ -1,5 +1,5 @@
 import { DEFAULT_SEGMENT_CONCURRENCY, clampConcurrency } from "./segments.ts";
-import type { ExternalValue } from "../security/external-values.ts";
+
 
 export type OutputFormat = "mp4" | "mkv";
 
@@ -55,16 +55,16 @@ export const TRACK_DOWNLOAD_MODE_OPTIONS: readonly PreferenceOption<TrackDownloa
   ]);
 
 /** Selects MP4 or MKV from a saved value. Any other value uses the default. */
-export function outputFormatOrDefault(value: ExternalValue): OutputFormat {
+export function outputFormatOrDefault(value: unknown): OutputFormat {
   return value === "mkv" ? "mkv" : DEFAULT_OUTPUT_FORMAT;
 }
 
-const VALID_TRACK_DOWNLOAD_MODES: ReadonlySet<ExternalValue> =
+const VALID_TRACK_DOWNLOAD_MODES: ReadonlySet<unknown> =
   new Set<TrackDownloadMode>(["all", "videos", "documents"]);
 
 /** Selects what a track batch download includes from a saved value. */
 export function trackDownloadModeOrDefault(
-  value: ExternalValue,
+  value: unknown,
 ): TrackDownloadMode {
   return VALID_TRACK_DOWNLOAD_MODES.has(value)
     ? (value as TrackDownloadMode)
@@ -105,7 +105,7 @@ export function subtitleDownloadPreferenceOrDefault(
 }
 
 /** Selects parallel segment concurrency (1–10) from a saved or external value. */
-export function segmentConcurrencyOrDefault(value: ExternalValue): number {
+export function segmentConcurrencyOrDefault(value: unknown): number {
   return clampConcurrency(
     typeof value === "number" ? value : DEFAULT_SEGMENT_CONCURRENCY,
   );

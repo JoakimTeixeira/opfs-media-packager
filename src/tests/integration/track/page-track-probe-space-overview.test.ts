@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../lib/security/external-values.ts";
+
 import { test, assert } from "vitest";
 import { fromVmRealm } from "./__mocks__/page-track-probe-environment.ts";
 import { createProbeSandbox } from "./__mocks__/page-track-probe-sandbox.ts";
@@ -75,13 +75,13 @@ test("should publish outline from track overview /c/<slug> pages, synthesize top
   await sandbox.waitForMessages("track-outline");
 
   const posted = sandbox.postedMessages.map(
-    (entry) => fromVmRealm(entry.data) as Record<string, ExternalValue>,
+    (entry) => fromVmRealm(entry.data) as Record<string, unknown>,
   );
 
   const outlineMessage = posted.find(
     (entry) => entry.type === "track-outline",
   ) as
-    | { readonly outline?: { readonly topics: readonly ExternalValue[] } }
+    | { readonly outline?: { readonly topics: readonly unknown[] } }
     | undefined;
 
   assert.strictEqual(outlineMessage?.outline?.topics.length, 2);
@@ -101,7 +101,7 @@ test("should publish outline from track overview /c/<slug> pages, synthesize top
 
   const probed = fromVmRealm(batch.discovered.get(0)) as {
     readonly embedUrl?: string;
-    readonly documents?: ExternalValue;
+    readonly documents?: unknown;
   };
 
   assert.strictEqual(

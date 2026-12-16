@@ -1,18 +1,88 @@
-const EXCLUDED_EXTERNAL_VIDEO_HOST_PATTERN =
-  /(?:^|\.)(?:youtube\.com|youtu\.be|youtube-nocookie\.com)$/i;
+const EXCLUDED_EXTERNAL_VIDEO_HOSTS = new Set([
+  "youtube.com",
+  "youtu.be",
+  "youtube-nocookie.com",
+]);
 
-const LINKED_VIDEO_HOST_PATTERN =
-  /(?:^|\.)(?:vimeo\.com|loom\.com|mediadelivery\.net|wistia\.com|wistia\.net|cloudflarestream\.com|videodelivery\.net|mux\.com|jwplayer\.com|vidyard\.com|sproutvideo\.com|brightcove\.net|vzaar\.com)$|^(?:player|embed|stream|video)\./i;
+const LINKED_VIDEO_HOSTS = new Set([
+  "vimeo.com",
+  "loom.com",
+  "mediadelivery.net",
+  "wistia.com",
+  "wistia.net",
+  "cloudflarestream.com",
+  "videodelivery.net",
+  "mux.com",
+  "jwplayer.com",
+  "vidyard.com",
+  "sproutvideo.com",
+  "brightcove.net",
+  "vzaar.com",
+]);
 
-const LINKED_STATIC_ASSET_PATTERN =
-  /\.(?:png|jpe?g|gif|webp|svg|ico|bmp|avif|css|js|mjs|woff2?|ttf|eot|otf|pdf|zip|rar|7z|tar|gz|json|xml|txt|md|csv|docx?|xlsx?|pptx?)(?:[?#]|$)/i;
+const LINKED_STATIC_ASSET_EXTENSIONS = new Set([
+  "png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "avif",
+  "css", "js", "mjs", "woff", "woff2", "ttf", "eot", "otf", "pdf",
+  "zip", "rar", "7z", "tar", "gz", "json", "xml", "txt", "md", "csv",
+  "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+]);
 
-const LINKED_NON_VIDEO_PATH_PATTERN =
-  /(?:^|\/)(?:settings|profile|account|members|notifications|messages|chat|checkout|billing|pricing|sign[_-]?in|sign[_-]?up|login|logout|auth|session|certificate|certificado|leaderboard|dashboard|referrals|indicacoes|thumbnail|thumbnails|avatar|avatars)(?:\/|$|\?)/i;
+const LINKED_NON_VIDEO_PATHS = new Set([
+  "settings", "profile", "account", "members", "notifications", "messages",
+  "chat", "checkout", "billing", "pricing", "sign_in", "sign-in", "signin",
+  "sign_up", "sign-up", "signup", "login", "logout", "auth", "session",
+  "certificate", "certificado", "leaderboard", "dashboard", "referrals",
+  "indicacoes", "thumbnail", "thumbnails", "avatar", "avatars",
+]);
+
+function isHostOrSubdomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+function isExcludedExternalVideoHost(host: string): boolean {
+  const normalizedHost = host.toLowerCase();
+
+  return [...EXCLUDED_EXTERNAL_VIDEO_HOSTS].some((domain) =>
+    isHostOrSubdomain(normalizedHost, domain),
+  );
+}
+
+function isLinkedVideoHost(host: string): boolean {
+  const normalizedHost = host.toLowerCase();
+
+  return (
+    [...LINKED_VIDEO_HOSTS].some((domain) =>
+      isHostOrSubdomain(normalizedHost, domain),
+    ) || /^(?:player|embed|stream|video)\./i.test(host)
+  );
+}
+
+function isLinkedStaticAsset(pathname: string): boolean {
+  const filename = pathname.split("/").at(-1) || "";
+  const extensionStart = filename.lastIndexOf(".");
+
+  return (
+    extensionStart >= 0 &&
+    LINKED_STATIC_ASSET_EXTENSIONS.has(
+      filename.slice(extensionStart + 1).toLowerCase(),
+    )
+  );
+}
+
+function isLinkedNonVideoPath(pathname: string): boolean {
+  return pathname
+    .split("/")
+    .some((segment) => LINKED_NON_VIDEO_PATHS.has(segment.toLowerCase()));
+}
 
 const COURSE_LESSON_PATH_SCORE = 30;
 const COURSE_PAGE_PATH_SCORE = 25;
 const VIDEO_HOST_SCORE = 35;
+const LAST_DOMAIN_LABEL_INDEX = -1;
+const PENULTIMATE_DOMAIN_LABEL_INDEX = -2;
+const TWO_LABEL_DOMAIN_SUFFIX_LENGTH = 2;
+const THREE_LABEL_DOMAIN_SUFFIX_LENGTH = 3;
+const SAME_SITE_DISCOVERY_PATH_SCORE = 18;
 
 function registrableDomain(host: string): string {
   const parts = host.toLowerCase().split(".");
@@ -22,7 +92,12 @@ function registrableDomain(host: string): string {
   }
 
   const take =
-    parts.at(-1)?.length === 2 && (parts.at(-2)?.length || 0) <= 3 ? 3 : 2;
+    parts.at(LAST_DOMAIN_LABEL_INDEX)?.length ===
+      TWO_LABEL_DOMAIN_SUFFIX_LENGTH &&
+    (parts.at(PENULTIMATE_DOMAIN_LABEL_INDEX)?.length || 0) <=
+      THREE_LABEL_DOMAIN_SUFFIX_LENGTH
+      ? THREE_LABEL_DOMAIN_SUFFIX_LENGTH
+      : TWO_LABEL_DOMAIN_SUFFIX_LENGTH;
 
   return parts.slice(-take).join(".");
 }
@@ -122,7 +197,7 @@ function scoreSameSiteLinkedPath(pathname: string): number {
   if (
     /^\/(?:courses|posts|videos|watch|aulas|meetups|lives)\//i.test(pathname)
   ) {
-    return 18;
+    return SAME_SITE_DISCOVERY_PATH_SCORE;
   }
 
   return 0;
@@ -151,9 +226,9 @@ export function scoreLinkedVideoUrl(
   }
 
   if (
-    EXCLUDED_EXTERNAL_VIDEO_HOST_PATTERN.test(parsed.hostname) ||
-    LINKED_STATIC_ASSET_PATTERN.test(parsed.pathname) ||
-    LINKED_NON_VIDEO_PATH_PATTERN.test(parsed.pathname)
+    isExcludedExternalVideoHost(parsed.hostname) ||
+    isLinkedStaticAsset(parsed.pathname) ||
+    isLinkedNonVideoPath(parsed.pathname)
   ) {
     return 0;
   }
@@ -162,7 +237,7 @@ export function scoreLinkedVideoUrl(
     return 0;
   }
 
-  if (LINKED_VIDEO_HOST_PATTERN.test(parsed.hostname)) {
+  if (isLinkedVideoHost(parsed.hostname)) {
     return VIDEO_HOST_SCORE;
   }
 

@@ -66,6 +66,7 @@ export async function inspectProbeJob({
   ruleId,
   incrementCheckedTopicCount,
   storeDiscoveredTopic,
+  storeDiscoveredTopicAndAdvance,
   documentsOnlyStream,
   buildProbedStream,
   resolveEmbedPlayerStream,
@@ -103,5 +104,9 @@ export async function inspectProbeJob({
         job.linkedTitle,
       );
 
-  await storeDiscoveredTopic(scanId, job.topicIndex, entryStream, !job.partial);
+  const storeTopic = job.partial
+    ? storeDiscoveredTopic
+    : storeDiscoveredTopicAndAdvance;
+
+  await storeTopic(scanId, job.topicIndex, entryStream);
 }

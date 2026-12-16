@@ -1,7 +1,4 @@
-import {
-  externalRecord,
-  type ExternalValue,
-} from "../lib/security/external-values.ts";
+import { externalRecord } from "../lib/security/external-values.ts";
 import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 import { isTrustedExtensionSender } from "../lib/security/extension-messages.ts";
 import type { RuntimeMessageHandler } from "./types.ts";
@@ -93,11 +90,11 @@ export function registerRuntimeMessageRouter({
     });
 
   chrome.runtime.onMessage.addListener(
-    (rawMessage: ExternalValue, sender, sendResponse) => {
+    (rawMessage: unknown, sender, sendResponse) => {
       const message = externalRecord(rawMessage);
 
       if (!message || typeof message.type !== "string") {
-        return;
+        return undefined;
       }
 
       if (
@@ -106,13 +103,10 @@ export function registerRuntimeMessageRouter({
       ) {
         sendResponse({ error: "Untrusted extension message." });
 
-        return;
+        return undefined;
       }
 
-      const handler = Object.prototype.hasOwnProperty.call(
-        handlers,
-        message.type,
-      )
+      const handler = Object.hasOwn(handlers, message.type)
         ? handlers[message.type]
         : undefined;
 

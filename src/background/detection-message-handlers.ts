@@ -1,9 +1,6 @@
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { isTrackPage } from "../lib/track/track-adapters.ts";
-import type {
-  ExternalRecord,
-  ExternalValue,
-} from "../lib/security/external-values.ts";
+import type { ExternalRecord } from "../lib/security/external-values.ts";
 import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
 import type {
   ProbedStream,
@@ -11,9 +8,10 @@ import type {
   TabDetectionState,
   RuntimeMessageHandler,
 } from "./types.ts";
+import { clearDetectionState } from "./detection-clear-handler.ts";
 
 interface DetectionMessageDependencies {
-  readonly validTabId: (value: ExternalValue) => value is number;
+  readonly validTabId: (value: unknown) => value is number;
   readonly enqueueDetection: <Value>(
     task: () => Promise<Value>,
   ) => Promise<Value>;
@@ -27,7 +25,7 @@ interface DetectionMessageDependencies {
   readonly outlineKey: (tabId: number) => string;
   readonly fetchActiveTabHeading: (tabId: number) => Promise<string>;
   readonly matchedOutlineTopic: (
-    outline: ExternalValue,
+    outline: unknown,
     pageUrl: string,
     heading: string,
   ) => ExternalRecord | null;
@@ -45,9 +43,9 @@ interface DetectionMessageDependencies {
     existing: readonly SubtitleTrack[],
   ) => Promise<readonly SubtitleTrack[]>;
   readonly validatedDocumentsRecord: (
-    value: ExternalValue,
+    value: unknown,
   ) => TopicCompanionDocuments | undefined;
-  readonly externalRecord: (value: ExternalValue) => ExternalRecord | null;
+  readonly externalRecord: (value: unknown) => ExternalRecord | null;
   readonly mergeTopicCompanionDocuments: (
     left: TopicCompanionDocuments | undefined,
     right: TopicCompanionDocuments | undefined,
@@ -62,6 +60,129 @@ interface DetectionMessageDependencies {
   readonly originOfUrl: (url: string) => string;
   readonly ensureMainWorldProbeInjected: (tabId: number) => Promise<boolean>;
   readonly setState: (tabId: number, state: TabDetectionState) => Promise<void>;
+}
+
+type DetectionTitleDependencies = Pick<
+  DetectionMessageDependencies,
+  "isGenericStreamTitle" | "topicNumberPrefix"
+>;
+
+function resolveStreamTitle(
+  stream: ProbedStream,
+  streamCount: number,
+  authoritativeTitle: string,
+  outlinePrefix: string,
+  tabTitle: string,
+  dependencies: DetectionTitleDependencies,
+): ProbedStream {
+  const shouldReplaceTitle =
+    Boolean(authoritativeTitle) &&
+    (streamCount === 1 ||
+      dependencies.isGenericStreamTitle(stream.title, tabTitle));
+
+  const resolvedTitle = shouldReplaceTitle ? authoritativeTitle : stream.title;
+
+  const prefixedTitle =
+    outlinePrefix &&
+    !dependencies.topicNumberPrefix(resolvedTitle) &&
+    !dependencies.isGenericStreamTitle(resolvedTitle, tabTitle)
+      ? `${outlinePrefix}${resolvedTitle}`
+      : resolvedTitle;
+
+  return prefixedTitle && prefixedTitle !== stream.title
+    ? Object.freeze({ ...stream, title: prefixedTitle })
+    : stream;
+}
+
+function upgradeDetectedStreams(
+  state: TabDetectionState,
+  stored: unknown,
+  tabId: number,
+  pageUrl: string,
+  pageHeading: string,
+  tabTitle: string,
+  dependencies: Pick<
+    DetectionMessageDependencies,
+    | "outlineKey"
+    | "externalRecord"
+    | "matchedOutlineTopic"
+    | "topicNumberPrefix"
+    | "isGenericStreamTitle"
+  >,
+): {
+  readonly trackOutline: unknown;
+  readonly authoritativeTitle: string;
+  readonly streams: ProbedStream[];
+} {
+  const trackOutline =
+    dependencies.externalRecord(stored)?.[dependencies.outlineKey(tabId)] ||
+    null;
+
+  const matchedTopic = dependencies.matchedOutlineTopic(
+    trackOutline,
+    pageUrl,
+    pageHeading,
+  );
+
+  const outlineTitle =
+    typeof matchedTopic?.fileTitle === "string" ? matchedTopic.fileTitle : "";
+
+  const outlinePrefix = outlineTitle
+    ? dependencies.topicNumberPrefix(outlineTitle)
+    : "";
+
+  const resolvedPageHeading =
+    pageHeading &&
+    !dependencies.isGenericStreamTitle(pageHeading, tabTitle)
+      ? pageHeading
+      : "";
+
+  const authoritativeTitle = outlineTitle || resolvedPageHeading;
+
+  const streams = state.streams.map((stream) =>
+    resolveStreamTitle(
+      stream,
+      state.streams.length,
+      authoritativeTitle,
+      outlinePrefix,
+      tabTitle,
+      dependencies,
+    ),
+  );
+
+  return { trackOutline, authoritativeTitle, streams };
+}
+
+function verifiedDocumentsForDetection(
+  state: TabDetectionState,
+  domDocumentsResponse: unknown,
+  activePageTitle: string,
+  dependencies: Pick<
+    DetectionMessageDependencies,
+    | "externalRecord"
+    | "validatedDocumentsRecord"
+    | "mergeTopicCompanionDocuments"
+    | "isMismatchedTopicMarkdownTitle"
+  >,
+): TopicCompanionDocuments | undefined {
+  const domDocuments = dependencies.validatedDocumentsRecord(
+    dependencies.externalRecord(domDocumentsResponse)?.documents,
+  );
+
+  const mergedDocuments = dependencies.mergeTopicCompanionDocuments(
+    state.documents,
+    domDocuments,
+  );
+
+  if (
+    mergedDocuments &&
+    activePageTitle &&
+    dependencies.isMismatchedTopicMarkdownTitle(activePageTitle, mergedDocuments)
+  ) {
+    return undefined;
+  }
+
+  return mergedDocuments;
 }
 
 export function createDetectionMessageHandlers({
@@ -97,9 +218,9 @@ export function createDetectionMessageHandlers({
         return false;
       }
 
-      chrome.tabs
-        .get(tabId)
-        .then(async (tab) => {
+      void (async () => {
+        try {
+          const tab = await chrome.tabs.get(tabId);
           const pageUrl = tab.url || "";
 
           await enqueueDetection(() => synchronizePageState(tabId, pageUrl));
@@ -119,54 +240,30 @@ export function createDetectionMessageHandlers({
             ]);
 
           if (state.pageUrl !== pageUrl) {
-            return null;
+            sendResponse(null);
+
+            return;
           }
 
-          const trackOutline = stored[outlineKey(tabId)] || null;
-
-          const matchedTopic = matchedOutlineTopic(
+          const {
             trackOutline,
+            authoritativeTitle,
+            streams: upgradedStreams,
+          } = upgradeDetectedStreams(
+            state,
+            stored,
+            tabId,
             pageUrl,
             pageHeading,
+            tab.title || "",
+            {
+              outlineKey,
+              externalRecord,
+              matchedOutlineTopic,
+              topicNumberPrefix,
+              isGenericStreamTitle,
+            },
           );
-
-          const outlineTitle =
-            typeof matchedTopic?.fileTitle === "string"
-              ? matchedTopic.fileTitle
-              : "";
-
-          const outlinePrefix = outlineTitle
-            ? topicNumberPrefix(outlineTitle)
-            : "";
-
-          const resolvedPageHeading =
-            pageHeading && !isGenericStreamTitle(pageHeading, tab.title || "")
-              ? pageHeading
-              : "";
-
-          const authoritativeTitle = outlineTitle || resolvedPageHeading;
-
-          const upgradedStreams = state.streams.map((stream) => {
-            const shouldReplaceTitle =
-              Boolean(authoritativeTitle) &&
-              (state.streams.length === 1 ||
-                isGenericStreamTitle(stream.title, tab.title || ""));
-
-            const resolvedTitle = shouldReplaceTitle
-              ? authoritativeTitle
-              : stream.title;
-
-            const prefixedTitle =
-              outlinePrefix &&
-              !topicNumberPrefix(resolvedTitle) &&
-              !isGenericStreamTitle(resolvedTitle, tab.title || "")
-                ? `${outlinePrefix}${resolvedTitle}`
-                : resolvedTitle;
-
-            return prefixedTitle && prefixedTitle !== stream.title
-              ? Object.freeze({ ...stream, title: prefixedTitle })
-              : stream;
-          });
 
           const streamsChanged = upgradedStreams.some(
             (stream, index) => stream !== state.streams[index],
@@ -183,44 +280,41 @@ export function createDetectionMessageHandlers({
             state.subtitles,
           );
 
-          const domDocuments = validatedDocumentsRecord(
-            externalRecord(domDocumentsResponse)?.documents,
-          );
-
-          const mergedDocuments = mergeTopicCompanionDocuments(
-            state.documents,
-            domDocuments,
-          );
-
           const activePageTitle =
             upgradedStreams[0]?.title || authoritativeTitle || pageHeading;
 
-          const verifiedDocuments =
-            mergedDocuments &&
-            activePageTitle &&
-            isMismatchedTopicMarkdownTitle(activePageTitle, mergedDocuments)
-              ? undefined
-              : mergedDocuments;
+          const verifiedDocuments = verifiedDocumentsForDetection(
+            state,
+            domDocumentsResponse,
+            activePageTitle,
+            {
+              externalRecord,
+              validatedDocumentsRecord,
+              mergeTopicCompanionDocuments,
+              isMismatchedTopicMarkdownTitle,
+            },
+          );
 
           const currentTab = await chrome.tabs.get(tabId);
 
           if (currentTab.url !== tab.url) {
-            return null;
+            sendResponse(null);
+
+            return;
           }
 
-          return {
+          sendResponse({
             pageUrl,
             streams: upgradedStreams,
             subtitles: uniqueSubtitles([...state.subtitles, ...pageTracks]),
             ...(verifiedDocuments ? { documents: verifiedDocuments } : {}),
             ...(activePageTitle ? { pageTitle: activePageTitle } : {}),
             trackOutline,
-          };
-        })
-        .then((payload) => sendResponse(payload))
-        .catch(() =>
-          sendResponse({ streams: [], subtitles: [], trackOutline: null }),
-        );
+          });
+        } catch {
+          sendResponse({ streams: [], subtitles: [], trackOutline: null });
+        }
+      })();
 
       return true;
     },
@@ -230,13 +324,20 @@ export function createDetectionMessageHandlers({
       const safeUrl =
         typeof message.url === "string" ? safeMediaUrl(message.url) : null;
 
+      const trustedMainFrame =
+        sender.id === chrome.runtime.id && sender.frameId === 0;
+
+      const hasMatchingOrigin = Boolean(
+        safeUrl &&
+          sender.url &&
+          originOfUrl(safeUrl) === originOfUrl(sender.url),
+      );
+
       if (
         tabId === undefined ||
-        sender.id !== chrome.runtime.id ||
-        sender.frameId !== 0 ||
+        !trustedMainFrame ||
         !safeUrl ||
-        !sender.url ||
-        originOfUrl(safeUrl) !== originOfUrl(sender.url)
+        !hasMatchingOrigin
       ) {
         return false;
       }
@@ -263,29 +364,7 @@ export function createDetectionMessageHandlers({
 
       return true;
     },
-    "clear-detections"(message, _sender, sendResponse) {
-      const tabId = message.tabId;
-
-      if (!validTabId(tabId)) {
-        sendResponse({ error: "Invalid tab." });
-
-        return false;
-      }
-
-      chrome.tabs
-        .get(tabId)
-        .catch(() => null)
-        .then((tab) =>
-          setState(tabId, {
-            pageUrl: tab?.url || "",
-            streams: [],
-            subtitles: [],
-          }),
-        )
-        .then(() => sendResponse({ ok: true }))
-        .catch(() => sendResponse({ ok: false }));
-
-      return true;
-    },
+    "clear-detections": (message, _sender, sendResponse) =>
+      clearDetectionState(message, sendResponse, { validTabId, setState }),
   });
 }

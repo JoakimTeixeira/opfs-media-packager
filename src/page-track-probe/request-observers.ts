@@ -1,6 +1,9 @@
 import type { ApiTrackTemplate, TrackedXMLHttpRequest } from "./types.ts";
 import { tryParseUrl } from "./link-extraction.ts";
 
+const HTTP_SUCCESS_STATUS_MINIMUM = 200;
+const HTTP_SUCCESS_STATUS_EXCLUSIVE_MAXIMUM = 300;
+
 interface RequestObserverDependencies {
   readonly apiContentPath: RegExp;
   readonly observedState: { apiTrackTemplate: ApiTrackTemplate | null };
@@ -19,6 +22,17 @@ interface RequestObserverDependencies {
   ) => void;
 }
 
+async function inspectResponseBody(
+  response: Response,
+  inspect: (text: string) => void | Promise<void>,
+): Promise<void> {
+  try {
+    await inspect(await response.clone().text());
+  } catch {
+    // Unreadable response bodies do not affect request observation.
+  }
+}
+
 export function installPageRequestObservers(
   dependencies: RequestObserverDependencies,
 ): void {
@@ -30,94 +44,100 @@ export function installPageRequestObservers(
     inspectGenericJsonResponse,
   } = dependencies;
 
-  const open = XMLHttpRequest.prototype.open;
+  const { open, setRequestHeader, send } = XMLHttpRequest.prototype;
 
-  XMLHttpRequest.prototype.open = function (
-    this: TrackedXMLHttpRequest,
-    method: string,
-    url: string | URL,
-    ...rest: [
-      async?: boolean,
-      username?: string | null,
-      password?: string | null,
-    ]
-  ): void {
-    this.__hlsDirectSaverUrl = String(url);
-    this.__hlsDirectSaverHeaders = {};
-    Reflect.apply(open, this, [method, url, ...rest]);
-  };
-
-  const setRequestHeader = XMLHttpRequest.prototype.setRequestHeader;
-
-  XMLHttpRequest.prototype.setRequestHeader = function (
-    this: TrackedXMLHttpRequest,
-    name: string,
-    value: string,
-  ): void {
-    if (this.__hlsDirectSaverHeaders && typeof name === "string") {
-      this.__hlsDirectSaverHeaders[name] = String(value);
+  class TrackedRequestObserver extends XMLHttpRequest {
+    override open(
+      this: TrackedXMLHttpRequest,
+      method: string,
+      url: string | URL,
+      ...rest: [
+        async?: boolean,
+        username?: string | null,
+        password?: string | null,
+      ]
+    ): void {
+      this.__hlsDirectSaverUrl = String(url);
+      this.__hlsDirectSaverHeaders = {};
+      Reflect.apply(open, this, [method, url, ...rest]);
     }
 
-    setRequestHeader.call(this, name, value);
-  };
+    override setRequestHeader(
+      this: TrackedXMLHttpRequest,
+      name: string,
+      value: string,
+    ): void {
+      if (this.__hlsDirectSaverHeaders && typeof name === "string") {
+        this.__hlsDirectSaverHeaders[name] = String(value);
+      }
 
-  const send = XMLHttpRequest.prototype.send;
+      setRequestHeader.call(this, name, value);
+    }
 
-  XMLHttpRequest.prototype.send = function (
-    this: TrackedXMLHttpRequest,
-    ...args: Parameters<typeof send>
-  ): void {
-    this.addEventListener(
-      "loadend",
-      () => {
-        try {
-          const requestUrl = this.__hlsDirectSaverUrl || "";
+    override send(
+      this: TrackedXMLHttpRequest,
+      ...args: Parameters<typeof send>
+    ): void {
+      this.addEventListener(
+        "loadend",
+        () => {
+          try {
+            const requestUrl = this.__hlsDirectSaverUrl || "";
 
-          const headers = Object.freeze({
-            ...(this.__hlsDirectSaverHeaders || {}),
-          });
+            const headers = Object.freeze({ ...this.__hlsDirectSaverHeaders });
 
-          if (typeof this.responseText !== "string") {
-            return;
-          }
-
-          const apiMatch = apiContentPath.exec(requestUrl);
-
-          if (apiMatch) {
-            const parsed = tryParseUrl(requestUrl);
-
-            if (parsed) {
-              observedState.apiTrackTemplate = Object.freeze({
-                url: parsed.href,
-                headers,
-                withCredentials: Boolean(this.withCredentials),
-              });
+            if (typeof this.responseText !== "string") {
+              return;
             }
 
-            inspectApiTrackResponse(this.responseText, apiMatch[1]).catch(
-              () => {},
-            );
+            const apiMatch = apiContentPath.exec(requestUrl);
 
-            return;
+            if (apiMatch) {
+              const parsed = tryParseUrl(requestUrl);
+
+              if (parsed) {
+                observedState.apiTrackTemplate = Object.freeze({
+                  url: parsed.href,
+                  headers,
+                  withCredentials: Boolean(this.withCredentials),
+                });
+              }
+
+              inspectApiTrackResponse(this.responseText, apiMatch[1]).catch(
+                () => {},
+              );
+
+              return;
+            }
+
+            if (
+              this.status >= HTTP_SUCCESS_STATUS_MINIMUM &&
+              this.status < HTTP_SUCCESS_STATUS_EXCLUSIVE_MAXIMUM
+            ) {
+              inspectGenericJsonResponse(
+                requestUrl,
+                this.responseText,
+                headers,
+                Boolean(this.withCredentials),
+              );
+            }
+          } catch {
+            // Binary responses deliberately expose no responseText.
           }
+        },
+        { once: true },
+      );
 
-          if (this.status >= 200 && this.status < 300) {
-            inspectGenericJsonResponse(
-              requestUrl,
-              this.responseText,
-              headers,
-              Boolean(this.withCredentials),
-            );
-          }
-        } catch {
-          // Binary responses deliberately expose no responseText.
-        }
-      },
-      { once: true },
-    );
+      send.apply(this, args);
+    }
+  }
 
-    send.apply(this, args);
-  };
+  XMLHttpRequest.prototype.open = TrackedRequestObserver.prototype.open;
+
+  XMLHttpRequest.prototype.setRequestHeader =
+    TrackedRequestObserver.prototype.setRequestHeader;
+
+  XMLHttpRequest.prototype.send = TrackedRequestObserver.prototype.send;
 
   const fetchInputUrl = (input: RequestInfo | URL): string => {
     if (typeof input === "string") {
@@ -173,23 +193,17 @@ export function installPageRequestObservers(
               });
             }
 
-            response
-              .clone()
-              .text()
-              .then((text) => inspectApiTrackResponse(text, apiMatch[1]))
-              .catch(() => {});
+            void inspectResponseBody(response, (text) =>
+              inspectApiTrackResponse(text, apiMatch[1]),
+            );
 
             return;
           }
 
           if (contentType.includes("json")) {
-            response
-              .clone()
-              .text()
-              .then((text) =>
-                inspectGenericJsonResponse(requestUrl, text, headers),
-              )
-              .catch(() => {});
+            void inspectResponseBody(response, (text) =>
+              inspectGenericJsonResponse(requestUrl, text, headers),
+            );
           }
         })
         .catch(() => {});

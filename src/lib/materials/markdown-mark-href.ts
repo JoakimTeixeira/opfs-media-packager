@@ -1,12 +1,9 @@
-import {
-  externalRecord,
-  type ExternalValue,
-} from "../security/external-values.ts";
+import { externalRecord } from "../security/external-values.ts";
 import type { TiptapMark } from "./topic-markdown-types.ts";
 
 export function firstMarkdownMarkHref(
   marks: readonly TiptapMark[] | undefined,
-  resolveHref: (value: ExternalValue) => string | null,
+  resolveHref: (value: unknown) => string | null,
 ): string | null {
   if (!marks) {
     return null;
