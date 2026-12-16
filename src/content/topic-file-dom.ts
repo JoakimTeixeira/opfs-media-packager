@@ -201,11 +201,7 @@ export function createTopicFileDomService(
 
     for (const imageElement of root.querySelectorAll("img")) {
       if (
-        isExcludedTopicImage(
-          imageElement,
-          commentsBoundary,
-          isOutsideTopicBody,
-        )
+        isExcludedTopicImage(imageElement, commentsBoundary, isOutsideTopicBody)
       ) {
         continue;
       }

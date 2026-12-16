@@ -1,4 +1,7 @@
-import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../security/external-values.ts";
 import {
   sortHlsQualityOptions,
   type VideoQualityOption,

@@ -84,9 +84,9 @@ function isDestructiveCommandSegment(segment: string): boolean {
   return words.some((word, wordIndex) => {
     const commandName = word.toLowerCase();
 
-    const argumentsList = words.slice(wordIndex + 1).map((argument) =>
-      argument.replace(/^['"]|['"]$/gu, "").toLowerCase(),
-    );
+    const argumentsList = words
+      .slice(wordIndex + 1)
+      .map((argument) => argument.replace(/^['"]|['"]$/gu, "").toLowerCase());
 
     return (
       isDestructiveGitCommand(commandName, argumentsList) ||
@@ -132,7 +132,9 @@ function isDestructiveFileCommand(
 
   if (commandName === "remove-item") {
     return (
-      argumentsList.some((argument) => isPowerShellSwitch(argument, "-recurse")) &&
+      argumentsList.some((argument) =>
+        isPowerShellSwitch(argument, "-recurse"),
+      ) &&
       argumentsList.some((argument) => isPowerShellSwitch(argument, "-force"))
     );
   }
@@ -141,9 +143,11 @@ function isDestructiveFileCommand(
     return argumentsList[0] === "/s" && argumentsList[1] === "/q";
   }
 
-  return commandName === "del" &&
+  return (
+    commandName === "del" &&
     argumentsList[0] === "/s" &&
-    argumentsList[1] === "/q";
+    argumentsList[1] === "/q"
+  );
 }
 
 function isPowerShellSwitch(argument: string, switchName: string): boolean {
@@ -151,13 +155,11 @@ function isPowerShellSwitch(argument: string, switchName: string): boolean {
 }
 
 function hasRecursiveForceArguments(argumentsList: readonly string[]): boolean {
-  const hasCombinedFlag = argumentsList.some(
-    (argument) => {
-      const optionLetters = shortOptionLetters(argument);
+  const hasCombinedFlag = argumentsList.some((argument) => {
+    const optionLetters = shortOptionLetters(argument);
 
-      return optionLetters.includes("r") && optionLetters.includes("f");
-    },
-  );
+    return optionLetters.includes("r") && optionLetters.includes("f");
+  });
 
   const hasLongOptions =
     argumentsList.includes("--recursive") && argumentsList.includes("--force");

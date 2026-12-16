@@ -20,13 +20,10 @@ type TerminalDownloadState = "cancelled" | "failed" | "interrupted";
 
 type ActiveDownloadLifecycleState = "running" | "completed";
 
-type DownloadJobState =
-  | ActiveDownloadLifecycleState
-  | TerminalDownloadState;
+type DownloadJobState = ActiveDownloadLifecycleState | TerminalDownloadState;
 
 export interface ActiveDownloadJob {
-  readonly state:
-    DownloadJobState;
+  readonly state: DownloadJobState;
   readonly filename: string;
   readonly completedSegments: number;
   readonly totalSegments: number;

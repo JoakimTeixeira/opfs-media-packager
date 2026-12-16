@@ -1,4 +1,3 @@
-
 import { test, assert } from "vitest";
 import { harness, extSender } from "./__mocks__/headless-track-scan-setup.ts";
 import {

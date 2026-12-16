@@ -20,7 +20,6 @@ import {
 import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
 import type { MasterManifestAnalysis } from "../hls-parser.ts";
 
-
 interface DownloadRequestHandoffState {
   activeTrackDownload: TrackDownloadPlan | null;
   trackCompletedIndices: Set<number>;
@@ -314,7 +313,5 @@ export function initializeDownloadRequestHandoffs(
     .then(({ trackDownload }: { trackDownload?: TrackDownloadPlan }) =>
       handleTrackDownloadHandoff(dependencies, trackDownload),
     )
-    .catch((error: unknown) =>
-      setFailure("Track download unavailable", error),
-    );
+    .catch((error: unknown) => setFailure("Track download unavailable", error));
 }

@@ -313,9 +313,13 @@ export function isSectionHeadingText(value: string): boolean {
     return false;
   }
 
-  if (/^(concluir|conclu[ií]d[oa]s?|completed|marcar|desmarcar)\b/i.test(value)) {
+  if (
+    /^(concluir|conclu[ií]d[oa]s?|completed|marcar|desmarcar)\b/i.test(value)
+  ) {
     return false;
   }
 
-  return !/^(?:(?:aula|sess[aã]o)\s+bloqueada|(?:locked|blocked)\s+(?:lesson|session))$/i.test(value);
+  return !/^(?:(?:aula|sess[aã]o)\s+bloqueada|(?:locked|blocked)\s+(?:lesson|session))$/i.test(
+    value,
+  );
 }

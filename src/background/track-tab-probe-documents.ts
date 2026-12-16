@@ -40,19 +40,17 @@ export function handleDocumentsOnlyProbeTopic(
     : dependencies.storeDiscoveredTopicAndAdvance;
 
   storeTopic(
-      runtime.scanId,
+    runtime.scanId,
+    topicIndex,
+    dependencies.documentsOnlyStream(
       topicIndex,
-      dependencies.documentsOnlyStream(
-        topicIndex,
-        safeMediaUrl(stream?.sourceUrl) || runtime.tabUrl,
-        documents,
-        linkedTitle,
-      ),
-    )
+      safeMediaUrl(stream?.sourceUrl) || runtime.tabUrl,
+      documents,
+      linkedTitle,
+    ),
+  )
     .catch(() =>
-      partial
-        ? null
-        : dependencies.incrementCheckedTopicCount(runtime.scanId),
+      partial ? null : dependencies.incrementCheckedTopicCount(runtime.scanId),
     )
     .finally(() => {
       progress.activeWorkers -= 1;

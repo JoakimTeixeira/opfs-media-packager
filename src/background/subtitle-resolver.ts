@@ -39,11 +39,16 @@ function candidateSubtitleRawUrl(candidate: SubtitleCandidate): unknown {
 }
 
 function candidateSubtitleLanguage(candidate: SubtitleCandidate): string {
-  if (typeof candidate !== "object" || typeof candidate?.language !== "string") {
+  if (
+    typeof candidate !== "object" ||
+    typeof candidate?.language !== "string"
+  ) {
     return "";
   }
 
-  return languageLabel(candidate.language) || languageInName(candidate.language);
+  return (
+    languageLabel(candidate.language) || languageInName(candidate.language)
+  );
 }
 
 function candidateSubtitleLabel(candidate: SubtitleCandidate): string {
@@ -60,7 +65,9 @@ function knownSubtitleLanguage(
   safeUrl: string,
 ): string {
   return (
-    candidateLanguage || languageInName(candidateLabel) || languageInUrl(safeUrl)
+    candidateLanguage ||
+    languageInName(candidateLabel) ||
+    languageInUrl(safeUrl)
   );
 }
 

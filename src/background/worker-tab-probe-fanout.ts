@@ -30,9 +30,7 @@ export async function fanoutDistinctUrlWorkers(
   const parallelCount = Math.min(workerTabConcurrency, remaining.length);
 
   const buckets = Array.from({ length: parallelCount }, (_slot, shard) =>
-    remaining.filter(
-      (_entry, position) => position % parallelCount === shard,
-    ),
+    remaining.filter((_entry, position) => position % parallelCount === shard),
   );
 
   const tabsSet = activeScanWorkerTabs.get(probe.scanId) || new Set([tabId]);

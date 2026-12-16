@@ -1,4 +1,3 @@
-
 import { test, assert } from "vitest";
 import { fromVmRealm } from "./__mocks__/page-track-probe-environment.ts";
 import { createProbeSandbox } from "./__mocks__/page-track-probe-sandbox.ts";

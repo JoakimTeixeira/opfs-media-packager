@@ -1,4 +1,3 @@
-
 import { assert, test, vi } from "vitest";
 import { EXT_ID, TRACK_ORIGIN } from "./__mocks__/headless-track-scan-types.ts";
 import { extSender, harness } from "./__mocks__/headless-track-scan-setup.ts";

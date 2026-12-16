@@ -1,4 +1,3 @@
-
 import { safeMediaUrl } from "../security/security.ts";
 import type { TopicFileAsset, TopicLinkAsset } from "./topic-assets.ts";
 import { trimTrailingCharacters } from "../shared/text-normalization.ts";
@@ -269,10 +268,7 @@ export function stringField(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-export function resolveSafeUrl(
-  raw: unknown,
-  pageUrl: string,
-): string | null {
+export function resolveSafeUrl(raw: unknown, pageUrl: string): string | null {
   const trimmed = stringField(raw);
 
   if (!trimmed) {

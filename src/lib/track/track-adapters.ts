@@ -1,5 +1,3 @@
-
-
 type TrackAdapterId = "api-track" | "sidebar-track";
 
 function pageUrl(value: unknown): URL | null {

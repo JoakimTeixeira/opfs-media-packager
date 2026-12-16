@@ -137,17 +137,17 @@ function createDiscoveredTopicEntry(
 export function createTrackTopicDiscoveryService({
   updateTrackScan,
 }: TrackTopicDiscoveryDependencies) {
-function scanWithTopicCursor(
-  scan: TrackScan,
-  nextTopicIndex: (scan: TrackScan) => number,
-): TrackScan | null {
-  const updatedNextTopicIndex = nextTopicIndex(scan);
+  function scanWithTopicCursor(
+    scan: TrackScan,
+    nextTopicIndex: (scan: TrackScan) => number,
+  ): TrackScan | null {
+    const updatedNextTopicIndex = nextTopicIndex(scan);
 
-  if (updatedNextTopicIndex === scan.nextTopicIndex) {
-    return null;
-}
+    if (updatedNextTopicIndex === scan.nextTopicIndex) {
+      return null;
+    }
 
-  return Object.freeze({ ...scan, nextTopicIndex: updatedNextTopicIndex });
+    return Object.freeze({ ...scan, nextTopicIndex: updatedNextTopicIndex });
   }
 
   /**
@@ -234,8 +234,8 @@ function scanWithTopicCursor(
     (scan) => scan.nextTopicIndex,
   );
 
-  const storeDiscoveredTopicAndAdvance = createTopicStorageMethod(
-    (scan) => Math.min(scan.topics.length, scan.nextTopicIndex + 1),
+  const storeDiscoveredTopicAndAdvance = createTopicStorageMethod((scan) =>
+    Math.min(scan.topics.length, scan.nextTopicIndex + 1),
   );
 
   return Object.freeze({

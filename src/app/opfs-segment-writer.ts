@@ -135,18 +135,16 @@ export function createOpfsSegmentWriter({
         parallel,
         signal,
         (segmentGroup, bytes, start) =>
-          writeGroupChunksToOpfs(
-            {
-              directory,
-              totalSegments: media.segments.length,
-              partLimit,
-              segmentGroup,
-              bytes,
-              start,
-              writerState,
-              sealedParts,
-            },
-          ),
+          writeGroupChunksToOpfs({
+            directory,
+            totalSegments: media.segments.length,
+            partLimit,
+            segmentGroup,
+            bytes,
+            start,
+            writerState,
+            sealedParts,
+          }),
         startSegmentIndex,
       );
 

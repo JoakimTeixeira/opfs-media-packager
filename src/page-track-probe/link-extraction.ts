@@ -1,4 +1,3 @@
-
 import { scoreLinkedVideoUrl as scoreSharedLinkedVideoUrl } from "../lib/materials/linked-video.ts";
 import {
   removeHtmlTags,
@@ -268,9 +267,7 @@ export function extractTitleFromHtml(html: string): string {
   return "";
 }
 
-export function extractPropsTitle(
-  parsed: Record<string, unknown>,
-): string {
+export function extractPropsTitle(parsed: Record<string, unknown>): string {
   const post = isObjectRecord(parsed.post) ? parsed.post : null;
   const item = isObjectRecord(parsed.lesson) ? parsed.lesson : null;
 

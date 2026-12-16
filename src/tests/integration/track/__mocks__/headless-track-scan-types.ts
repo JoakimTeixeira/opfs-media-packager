@@ -1,4 +1,3 @@
-
 import { type TopicCompanionDocuments } from "../../../../lib/materials/topic-assets.ts";
 
 export const EXT_ID = "abcdefghijklmnopqrstuvwxzyabcdef";

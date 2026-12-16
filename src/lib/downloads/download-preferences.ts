@@ -1,6 +1,5 @@
 import { DEFAULT_SEGMENT_CONCURRENCY, clampConcurrency } from "./segments.ts";
 
-
 export type OutputFormat = "mp4" | "mkv";
 
 export type TrackDownloadMode = "all" | "videos" | "documents";
@@ -63,9 +62,7 @@ const VALID_TRACK_DOWNLOAD_MODES: ReadonlySet<unknown> =
   new Set<TrackDownloadMode>(["all", "videos", "documents"]);
 
 /** Selects what a track batch download includes from a saved value. */
-export function trackDownloadModeOrDefault(
-  value: unknown,
-): TrackDownloadMode {
+export function trackDownloadModeOrDefault(value: unknown): TrackDownloadMode {
   return VALID_TRACK_DOWNLOAD_MODES.has(value)
     ? (value as TrackDownloadMode)
     : DEFAULT_TRACK_DOWNLOAD_MODE;

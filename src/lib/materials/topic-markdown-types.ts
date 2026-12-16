@@ -1,5 +1,3 @@
-
-
 export const BLOCK_TIPTAP_TYPES = new Set([
   "heading",
   "paragraph",

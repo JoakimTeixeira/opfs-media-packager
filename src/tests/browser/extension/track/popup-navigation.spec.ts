@@ -118,9 +118,9 @@ test("should refresh the popup's Track and video lists when navigating away and 
       });
 
       await source.evaluate(() =>
-        (
-          window as unknown as { navigateTo(path: string): void }
-        ).navigateTo("/c/two"),
+        (window as unknown as { navigateTo(path: string): void }).navigateTo(
+          "/c/two",
+        ),
       );
 
       await expect(trackTitle).toHaveText("Second Track", {
@@ -132,9 +132,9 @@ test("should refresh the popup's Track and video lists when navigating away and 
       });
 
       await source.evaluate(() =>
-        (
-          window as unknown as { navigateTo(path: string): void }
-        ).navigateTo("/home"),
+        (window as unknown as { navigateTo(path: string): void }).navigateTo(
+          "/home",
+        ),
       );
 
       await expect(trackTitle).toHaveCount(0);

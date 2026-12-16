@@ -1,5 +1,3 @@
-
-
 interface SourcePageFetchResponse {
   readonly handled: boolean;
   readonly status: number;

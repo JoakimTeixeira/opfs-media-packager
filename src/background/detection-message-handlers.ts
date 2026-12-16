@@ -132,8 +132,7 @@ function upgradeDetectedStreams(
     : "";
 
   const resolvedPageHeading =
-    pageHeading &&
-    !dependencies.isGenericStreamTitle(pageHeading, tabTitle)
+    pageHeading && !dependencies.isGenericStreamTitle(pageHeading, tabTitle)
       ? pageHeading
       : "";
 
@@ -177,7 +176,10 @@ function verifiedDocumentsForDetection(
   if (
     mergedDocuments &&
     activePageTitle &&
-    dependencies.isMismatchedTopicMarkdownTitle(activePageTitle, mergedDocuments)
+    dependencies.isMismatchedTopicMarkdownTitle(
+      activePageTitle,
+      mergedDocuments,
+    )
   ) {
     return undefined;
   }
@@ -329,8 +331,8 @@ export function createDetectionMessageHandlers({
 
       const hasMatchingOrigin = Boolean(
         safeUrl &&
-          sender.url &&
-          originOfUrl(safeUrl) === originOfUrl(sender.url),
+        sender.url &&
+        originOfUrl(safeUrl) === originOfUrl(sender.url),
       );
 
       if (

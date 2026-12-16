@@ -1,4 +1,3 @@
-
 import { test, assert } from "vitest";
 import { syntheticOpaqueAssetUrl } from "../../support/fixtures/attachment-tokens.ts";
 import { fromVmRealm } from "./__mocks__/page-track-probe-environment.ts";

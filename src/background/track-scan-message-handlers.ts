@@ -146,9 +146,8 @@ export function createTrackScanMessageHandlers({
         startedAt: Date.now(),
       };
 
-      startTrackScan(scan, sourceTabId, sendResponse).catch(
-        (error: unknown) =>
-          sendResponse({ error: errorMessage(error) }),
+      startTrackScan(scan, sourceTabId, sendResponse).catch((error: unknown) =>
+        sendResponse({ error: errorMessage(error) }),
       );
 
       return true;

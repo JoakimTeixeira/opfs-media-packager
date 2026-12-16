@@ -67,9 +67,10 @@ export function languageLabel(code: string): string {
 export function languageInUrl(url: string): string {
   const text = decodeURIComponent(new URL(url).pathname).toLowerCase();
 
-  const match = /(?:^|[._/-])(pt-br|pt-pt|en-us|en-gb|zh-cn|zh-tw|pt|en|es|fr|de|it|ja|ko|zh)(?:[._/-]|$)/.exec(
-    text,
-  );
+  const match =
+    /(?:^|[._/-])(pt-br|pt-pt|en-us|en-gb|zh-cn|zh-tw|pt|en|es|fr|de|it|ja|ko|zh)(?:[._/-]|$)/.exec(
+      text,
+    );
 
   return match ? languageLabel(match[1]) : "";
 }

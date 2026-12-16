@@ -9,7 +9,10 @@ import {
 } from "../lib/materials/topic-assets.ts";
 import { recoverPdfSlideLinks } from "../lib/materials/topic-pdf-recovery.ts";
 import { boundedText, safeMediaUrl } from "../lib/security/security.ts";
-import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../lib/security/external-values.ts";
 
 const MAX_FILE_ASSET_COUNT = 100;
 const MAX_FILENAME_LENGTH = 200;
@@ -46,7 +49,8 @@ function validatedFileAssetEntries(
       const sourceUrl = safeMediaUrl(record.sourceUrl);
 
       const filename =
-        boundedText(record.filename, MAX_FILENAME_LENGTH).trim() || defaultFilename;
+        boundedText(record.filename, MAX_FILENAME_LENGTH).trim() ||
+        defaultFilename;
 
       const contentType = boundedText(
         record.contentType,
@@ -129,35 +133,40 @@ function validatedLinkAssets(
   );
 }
 
-function validatedExtraNotes(
-  value: unknown,
-): readonly TopicMarkdownNote[] {
+function validatedExtraNotes(value: unknown): readonly TopicMarkdownNote[] {
   if (!Array.isArray(value)) {
     return Object.freeze([]);
   }
 
   return Object.freeze(
-    value.slice(0, MAX_EXTRA_NOTE_COUNT).flatMap((entry): TopicMarkdownNote[] => {
-      const record = externalRecord(entry);
+    value
+      .slice(0, MAX_EXTRA_NOTE_COUNT)
+      .flatMap((entry): TopicMarkdownNote[] => {
+        const record = externalRecord(entry);
 
-      const markdown =
-        typeof record?.markdown === "string" && record.markdown.trim()
-          ? boundedText(record.markdown, MAX_NOTE_MARKDOWN_LENGTH)
-          : "";
+        const markdown =
+          typeof record?.markdown === "string" && record.markdown.trim()
+            ? boundedText(record.markdown, MAX_NOTE_MARKDOWN_LENGTH)
+            : "";
 
-      if (!record || !markdown) {
-        return [];
-      }
+        if (!record || !markdown) {
+          return [];
+        }
 
-      const title =
-        boundedText(record.title, MAX_NOTE_TITLE_LENGTH).trim() || "Linked note";
+        const title =
+          boundedText(record.title, MAX_NOTE_TITLE_LENGTH).trim() ||
+          "Linked note";
 
-      const sourceUrl = safeMediaUrl(record.sourceUrl);
+        const sourceUrl = safeMediaUrl(record.sourceUrl);
 
-      return [
-        Object.freeze({ title, markdown, ...(sourceUrl ? { sourceUrl } : {}) }),
-      ];
-    }),
+        return [
+          Object.freeze({
+            title,
+            markdown,
+            ...(sourceUrl ? { sourceUrl } : {}),
+          }),
+        ];
+      }),
   );
 }
 

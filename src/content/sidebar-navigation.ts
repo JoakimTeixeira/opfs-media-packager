@@ -243,9 +243,7 @@ export function createSidebarNavigationService(
       return { ok: true };
     };
 
-    function tryClick(
-      allowIndexFallback = false,
-    ): SidebarClickResult | null {
+    function tryClick(allowIndexFallback = false): SidebarClickResult | null {
       const expanded = expandSidebarSections();
       const buttons = sidebarTopicButtons();
 

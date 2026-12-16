@@ -5,7 +5,6 @@ import {
 import { sanitizeFilenameStem } from "../lib/shared/filename.ts";
 import { isAbortError } from "../download-display.ts";
 
-
 interface SingleDocumentHandoff {
   readonly title?: string;
   readonly documents?: TopicCompanionDocuments | null;

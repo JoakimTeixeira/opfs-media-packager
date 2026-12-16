@@ -1,4 +1,7 @@
-import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../lib/security/external-values.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { isTrustedTrackFrameSender } from "../lib/security/extension-messages.ts";
 import type {

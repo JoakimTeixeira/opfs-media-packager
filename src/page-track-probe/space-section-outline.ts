@@ -1,5 +1,3 @@
-
-
 export interface SpaceSectionTopicOutline {
   readonly id: string;
   readonly url: string;
@@ -106,18 +104,16 @@ export function buildSpaceSectionOutlineTopics(
       `Section ${sectionCounter.number}`;
 
     topics.push(
-      ...buildSpaceSectionTopicEntries(
-        {
-          slug,
-          rootFolder,
-          sectionId,
-          sectionTitle,
-          sectionNumber: sectionCounter.number,
-          rawTopics,
-          seenIds,
-          dependencies,
-        },
-      ),
+      ...buildSpaceSectionTopicEntries({
+        slug,
+        rootFolder,
+        sectionId,
+        sectionTitle,
+        sectionNumber: sectionCounter.number,
+        rawTopics,
+        seenIds,
+        dependencies,
+      }),
     );
   }
 

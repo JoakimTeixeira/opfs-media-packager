@@ -1,4 +1,3 @@
-
 import { mediaReferrerPolicy } from "./player-adapters.ts";
 import { safeMediaUrl } from "../security/security.ts";
 

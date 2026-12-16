@@ -1,4 +1,3 @@
-
 import { test, expect } from "../../support/extension.ts";
 import { contentScript, type MockChromeWindow } from "./support/track-page.ts";
 
@@ -202,10 +201,9 @@ test("should carry the source Topic URL with each page bridge message", async ({
     await expect
       .poll(() =>
         page.evaluate(() => {
-          const extensionWindow =
-            window as unknown as MockChromeWindow & {
-              __messages: { type?: string; pageUrl?: string }[];
-            };
+          const extensionWindow = window as unknown as MockChromeWindow & {
+            __messages: { type?: string; pageUrl?: string }[];
+          };
 
           return extensionWindow.__messages.map(({ type, pageUrl }) => ({
             type,

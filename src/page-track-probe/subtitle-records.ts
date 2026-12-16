@@ -1,4 +1,3 @@
-
 import { isStoryboardSubtitleUrl } from "../lib/subtitles/subtitle-tracks.ts";
 import type { ProbeSubtitleTrack } from "./types.ts";
 
@@ -54,9 +53,7 @@ function subtitleMetadataFromRecord(record: Record<string, unknown>): {
   return { language, label };
 }
 
-function mediaTranscriptUrlFromRecord(
-  record: Record<string, unknown>,
-): string {
+function mediaTranscriptUrlFromRecord(record: Record<string, unknown>): string {
   const rawId = record.media_transcript_id;
 
   if (isPositiveSafeTranscriptId(rawId) || isNumericTranscriptId(rawId)) {

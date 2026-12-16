@@ -113,12 +113,10 @@ const {
   markTrackScanReady,
 } = createTrackScanStore();
 
-const {
-  storeDiscoveredTopic,
-  storeDiscoveredTopicAndAdvance,
-} = createTrackTopicDiscoveryService({
-  updateTrackScan,
-});
+const { storeDiscoveredTopic, storeDiscoveredTopicAndAdvance } =
+  createTrackTopicDiscoveryService({
+    updateTrackScan,
+  });
 
 const INSPECT_CONCURRENCY = 10;
 const WORKER_TAB_CONCURRENCY = 4;

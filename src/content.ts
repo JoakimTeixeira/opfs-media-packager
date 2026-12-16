@@ -118,9 +118,7 @@ const offscreenOutlineState: {
   attemptedUrls: new Set<string>(),
 };
 
-function isObjectRecord(
-  value: unknown,
-): value is Record<string, unknown> {
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object");
 }
 
@@ -268,9 +266,7 @@ function findLinkedVideoInPage(): LinkedVideoResult {
 }
 
 /** Reports the track tree in DOM order; the worker probes stream capability. */
-function reportTrackOutline(
-  force = false,
-): Promise<unknown> | undefined {
+function reportTrackOutline(force = false): Promise<unknown> | undefined {
   return trackOutlinePublisher.reportTrackOutline(force, contentState);
 }
 

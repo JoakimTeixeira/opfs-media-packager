@@ -208,9 +208,7 @@ export function createSidebarOutlineService(
 
     if (
       !label ||
-      /^(?:fechar|abrir|barra|sidebar|menu|close|toggle|mostrar)\b/i.test(
-        label,
-      )
+      /^(?:fechar|abrir|barra|sidebar|menu|close|toggle|mostrar)\b/i.test(label)
     ) {
       return false;
     }

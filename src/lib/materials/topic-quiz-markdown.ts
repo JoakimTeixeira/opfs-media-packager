@@ -1,4 +1,7 @@
-import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../security/external-values.ts";
 import { sanitizeMarkdownText } from "./topic-markdown.ts";
 
 export interface QuizQuestionInput {

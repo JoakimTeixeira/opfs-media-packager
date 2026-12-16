@@ -1,4 +1,7 @@
-import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../lib/security/external-values.ts";
 import type { RuntimeMessageHandler, RuntimeMessageResponse } from "./types.ts";
 
 interface TrackDownloadMessageDependencies {

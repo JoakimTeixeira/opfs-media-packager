@@ -150,7 +150,9 @@ export function createTrackRuntime(dependencies: TrackRuntimeDependencies) {
 
     workerRuntime.nextAuthorizationSlot += 1;
 
-    return mediaAuthorizationRuleId + 1 + (authorizationSlot % inspectConcurrency);
+    return (
+      mediaAuthorizationRuleId + 1 + (authorizationSlot % inspectConcurrency)
+    );
   }
 
   observerFactory.create = createHiddenFrameObserverService({

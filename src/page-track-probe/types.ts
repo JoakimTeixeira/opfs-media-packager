@@ -1,6 +1,5 @@
 import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
 
-
 export interface ProbeWindow extends Window {
   __opfsMediaPackagerProbeLoaded?: boolean;
 }

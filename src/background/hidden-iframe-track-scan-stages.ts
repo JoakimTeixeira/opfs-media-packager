@@ -135,7 +135,10 @@ function initialHiddenIframeSeed(
   scan: TrackScan,
   latestScan: TrackScan,
   firstLinkedUrl: string,
-): Pick<InitialHiddenIframeRun, "isSidebarButtons" | "seededTrackKey" | "initialSeededKey"> {
+): Pick<
+  InitialHiddenIframeRun,
+  "isSidebarButtons" | "seededTrackKey" | "initialSeededKey"
+> {
   const isSidebarButtons = scan.topics.some((item) =>
     Number.isSafeInteger(item.navigationIndex),
   );

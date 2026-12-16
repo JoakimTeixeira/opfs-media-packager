@@ -59,10 +59,7 @@ function configureDocumentsOnlyProgress(
   progress: HTMLProgressElement,
   setStatus: (title: string, details?: string) => void,
 ): void {
-  const totalSteps = Math.max(
-    countCompanionDocuments(item.documents),
-    1,
-  );
+  const totalSteps = Math.max(countCompanionDocuments(item.documents), 1);
 
   setStatus("Downloading companion documents…", topicTitle);
   progress.max = totalSteps;
@@ -87,7 +84,10 @@ function setDocumentsOnlyCompletionStatus(
   const savedFileLabel = savedCount === 1 ? "file" : "files";
   const savedFilesDetails = `${savedCount} ${savedFileLabel} saved to ${downloadFolder}.`;
   const existingFilesDetails = `All companion documents already exist in ${downloadFolder}.`;
-  const statusDetails = hasSavedFiles ? savedFilesDetails : existingFilesDetails;
+
+  const statusDetails = hasSavedFiles
+    ? savedFilesDetails
+    : existingFilesDetails;
 
   setStatus(statusTitle, statusDetails);
 }

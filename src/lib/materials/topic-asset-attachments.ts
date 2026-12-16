@@ -1,4 +1,7 @@
-import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../security/external-values.ts";
 import {
   activeStorageBlobUrl,
   basenameFromString,
@@ -15,9 +18,7 @@ import {
   createDocumentCollector,
   type DocumentCollector,
 } from "./topic-asset-collector.ts";
-import {
-  inferAttachedDocumentKind,
-} from "./topic-attachment-kind.ts";
+import { inferAttachedDocumentKind } from "./topic-attachment-kind.ts";
 
 export {
   inferAttachedDocumentKind,
@@ -294,9 +295,7 @@ export function collectAttachments(
   }
 }
 
-function attachmentEntriesFromPayload(
-  payload: unknown,
-): readonly unknown[] {
+function attachmentEntriesFromPayload(payload: unknown): readonly unknown[] {
   if (Array.isArray(payload)) {
     return payload;
   }

@@ -1,4 +1,3 @@
-
 import { test, expect } from "../../support/extension.ts";
 import {
   contentScript,
@@ -68,8 +67,7 @@ test("extracts ordered sections/topics with stripped durations from /c/<slug> ov
 
           for (const listener of listeners) {
             if (
-              listener(message as Record<string, unknown>, {}, reply) ===
-              true
+              listener(message as Record<string, unknown>, {}, reply) === true
             ) {
               return;
             }

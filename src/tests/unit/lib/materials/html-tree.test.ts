@@ -20,7 +20,7 @@ test("should decode text and discard script and file-card content", () => {
 test("should parse quoted, unquoted, and boolean HTML attributes", () => {
   expect(
     parseHtmlToElements(
-      '<a DATA-label="First &amp; second" href=relative-path disabled title=\'a value\'>Link</a>',
+      "<a DATA-label=\"First &amp; second\" href=relative-path disabled title='a value'>Link</a>",
     ),
   ).toEqual([
     {

@@ -61,12 +61,10 @@ export function peekUniqueDocumentFilename(
   const stem = dotIndex > 0 ? candidate.slice(0, dotIndex) : candidate;
   const extension = dotIndex > 0 ? candidate.slice(dotIndex) : "";
 
-  for (
-    const suffix of Array.from(
-      { length: MAX_DOCUMENT_NAME_COLLISION_SUFFIX },
-      (_, offset) => offset + FIRST_DOCUMENT_NAME_COLLISION_SUFFIX,
-    )
-  ) {
+  for (const suffix of Array.from(
+    { length: MAX_DOCUMENT_NAME_COLLISION_SUFFIX },
+    (_, offset) => offset + FIRST_DOCUMENT_NAME_COLLISION_SUFFIX,
+  )) {
     const next = `${stem} (${suffix})${extension}`;
 
     if (!usedFilenames.has(next.toLowerCase())) {

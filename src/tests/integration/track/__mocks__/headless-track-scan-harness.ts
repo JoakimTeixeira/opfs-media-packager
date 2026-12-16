@@ -1,4 +1,3 @@
-
 import {
   type MockTab,
   type MockWindow,

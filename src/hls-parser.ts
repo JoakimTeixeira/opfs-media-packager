@@ -219,10 +219,7 @@ function applyMapLine(
   };
 }
 
-function applyByteRangeLine(
-  line: string,
-  mediaState: MediaParseState,
-): void {
+function applyByteRangeLine(line: string, mediaState: MediaParseState): void {
   mediaState.pendingRange = parseByteRange(
     line.slice("#EXT-X-BYTERANGE:".length),
     mediaState.previousRange,

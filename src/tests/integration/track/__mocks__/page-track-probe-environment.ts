@@ -160,9 +160,7 @@ export function encodeDeflatedEnvelope(
   return JSON.stringify({ content: compressed.toString("base64") });
 }
 
-export function asProbeMessage(
-  data: unknown,
-): ProbeIncomingMessage | null {
+export function asProbeMessage(data: unknown): ProbeIncomingMessage | null {
   return data && typeof data === "object"
     ? (data as ProbeIncomingMessage)
     : null;
