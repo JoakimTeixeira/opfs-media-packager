@@ -171,6 +171,6 @@ Use the Node.js version pinned in `.github/workflows/ci.yml`, install dependenci
 
 The hook checks formatting, lint, code quality, types, the Playwright version, and harness maturity first. It then builds the extension and produces coverage and ESLint reports. At most two independent checks run at once. After coverage is collected, the hook verifies the combined `src/lib` results against the shared objectives of 100% lines, 96% branches, and 97% functions. The generated badge shows line coverage when all objectives pass and shows `coverage gate failed` in red when any objective fails. GitHub CI publishes badges only after successful checks, so a failed run leaves the previous published badge visible. The GitHub CI status badge shows the run result.
 
-Browser tests run after the build, followed by SonarQube analysis after its reports are ready. The SonarQube check requires a passing quality gate, zero unresolved issues, and zero security hotspots awaiting review. Check logs are written to `reports/pre-commit/`.
+Browser tests and SonarQube analysis run concurrently after the build and coverage reports are ready. The SonarQube check requires a passing quality gate, zero unresolved issues, and zero security hotspots awaiting review. Check logs are written to `reports/pre-commit/`.
 
 Run `npm run check:precommit` to check the current working tree without committing. GitHub CI still runs its own checks in its Linux environment. Local checks cannot guarantee identical results on every CI runner.
