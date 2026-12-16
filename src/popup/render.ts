@@ -30,6 +30,40 @@ const COPY_STREAM_URL_LABEL = "Copy M3U8 URL";
 const ARIA_LABEL_ATTRIBUTE = "aria-label";
 const COPY_FEEDBACK_RESET_DELAY_MS = 1600;
 
+function createCopyStreamUrlButton(
+  streamUrl: string,
+  announce: PopupRenderContext["announce"],
+): HTMLButtonElement {
+  const copyUrl = node("button", "", "icon-button");
+
+  copyUrl.type = "button";
+  copyUrl.title = COPY_STREAM_URL_LABEL;
+  copyUrl.setAttribute(ARIA_LABEL_ATTRIBUTE, COPY_STREAM_URL_LABEL);
+  copyUrl.append(icon("copy", ["icon"]));
+
+  copyUrl.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(streamUrl);
+      copyUrl.classList.add("copied");
+      copyUrl.title = "Copied";
+      copyUrl.setAttribute(ARIA_LABEL_ATTRIBUTE, "M3U8 URL copied");
+      copyUrl.replaceChildren(icon("check", ["icon"]));
+      announce("M3U8 URL copied.");
+
+      setTimeout(() => {
+        copyUrl.classList.remove("copied");
+        copyUrl.title = COPY_STREAM_URL_LABEL;
+        copyUrl.setAttribute(ARIA_LABEL_ATTRIBUTE, COPY_STREAM_URL_LABEL);
+        copyUrl.replaceChildren(icon("copy", ["icon"]));
+      }, COPY_FEEDBACK_RESET_DELAY_MS);
+    } catch {
+      announce("Could not copy the M3U8 URL. Try again.");
+    }
+  });
+
+  return copyUrl;
+}
+
 function renderStreamRow(
   stream: DetectedStream,
   state: PopupState,
@@ -62,34 +96,7 @@ function renderStreamRow(
   );
 
   header.append(copy);
-  const copyUrl = node("button", "", "icon-button");
-
-  copyUrl.type = "button";
-  copyUrl.title = COPY_STREAM_URL_LABEL;
-  copyUrl.setAttribute(ARIA_LABEL_ATTRIBUTE, COPY_STREAM_URL_LABEL);
-  copyUrl.append(icon("copy", ["icon"]));
-
-  copyUrl.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(stream.url);
-      copyUrl.classList.add("copied");
-      copyUrl.title = "Copied";
-      copyUrl.setAttribute(ARIA_LABEL_ATTRIBUTE, "M3U8 URL copied");
-      copyUrl.replaceChildren(icon("check", ["icon"]));
-      announce("M3U8 URL copied.");
-
-      setTimeout(() => {
-        copyUrl.classList.remove("copied");
-        copyUrl.title = COPY_STREAM_URL_LABEL;
-        copyUrl.setAttribute(ARIA_LABEL_ATTRIBUTE, COPY_STREAM_URL_LABEL);
-        copyUrl.replaceChildren(icon("copy", ["icon"]));
-      }, COPY_FEEDBACK_RESET_DELAY_MS);
-    } catch {
-      announce("Could not copy the M3U8 URL. Try again.");
-    }
-  });
-
-  header.append(copyUrl);
+  header.append(createCopyStreamUrlButton(stream.url, announce));
   row.append(header);
 
   const qualityOptions = (stream.qualityOptions || []).filter((qualityOption) =>
@@ -215,7 +222,6 @@ function renderStreamRow(
   }
 
   controls.append(quality, subtitle, output, concurrency, button);
-  row.append(header);
   row.append(controls);
 
   return row;
