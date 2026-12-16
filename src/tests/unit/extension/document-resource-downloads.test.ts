@@ -1,0 +1,205 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDocumentExportService } from "../../../app/document-export.ts";
+import { createDocumentResourceDownloads } from "../../../app/document-resource-downloads.ts";
+import type { DocumentBatchContext } from "../../../app/document-types.ts";
+
+function createBatch() {
+  const context: DocumentBatchContext = {
+    topicTitle: "Introduction",
+    topicOrder: 1,
+    extraNoteOrdinals: [],
+    ordinalBySource: new Map(),
+    signal: new AbortController().signal,
+    usedFilenames: new Set(),
+    downloadedDocumentsByKey: new Map(),
+    topicArtifacts: [],
+    currentFolderPath: ["Course"],
+    warnings: [],
+    resourceIdFor: (kind, ordinal) => `${kind}-${ordinal}`,
+    onResourceState: vi.fn(),
+    activeResourceId: null,
+    onStepDone: vi.fn(),
+  };
+
+  const saveBrowserDownload = vi.fn(
+    async (_contents: string | Uint8Array, filename: string) => filename,
+  );
+
+  const isAlreadyDownloadedFile = vi.fn(() => false);
+  const currentDownloadSubfolder = () => "Course";
+
+  const documentExport = createDocumentExportService({
+    currentDownloadSubfolder,
+    existingDownloads: () => null,
+    isAlreadyDownloadedFile,
+  });
+
+  const downloads = createDocumentResourceDownloads({
+    documentExport: {
+      ...documentExport,
+      exportLinkPayload: vi.fn(async () => ({
+        contents: "<svg/>",
+        extension: "svg",
+        mime: "image/svg+xml",
+      })),
+    },
+    saveBrowserDownload,
+    isAlreadyDownloadedFile,
+    currentDownloadSubfolder,
+  });
+
+  return { context, downloads, saveBrowserDownload, isAlreadyDownloadedFile };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("companion resource downloads", () => {
+  it("saves a PDF once and reuses the saved artifact for duplicate URLs", async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response("%PDF-1.7\ncontent", {
+          headers: { "content-type": "application/pdf" },
+        }),
+    );
+
+    vi.stubGlobal("fetch", fetch);
+    const { context, downloads, saveBrowserDownload } = createBatch();
+
+    const asset = {
+      kind: "pdf" as const,
+      filename: "Handout.pdf",
+      url: "https://files.example/handout.pdf",
+    };
+
+    expect(
+      await downloads.downloadDocumentFiles([asset, asset], context, "pdf"),
+    ).toBe(1);
+
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(saveBrowserDownload).toHaveBeenCalledOnce();
+    expect(context.topicArtifacts).toHaveLength(2);
+
+    expect(context.topicArtifacts[1]).toMatchObject({
+      alreadyDownloaded: true,
+    });
+
+    expect(context.activeResourceId).toBeNull();
+  });
+
+  it("records failed files and continues to the next resource", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("Not found", { status: 404 })),
+    );
+
+    const { context, downloads, saveBrowserDownload } = createBatch();
+
+    const assets = [
+      {
+        kind: "pdf" as const,
+        filename: "One.pdf",
+        url: "https://files.example/one.pdf",
+      },
+      {
+        kind: "pdf" as const,
+        filename: "Two.pdf",
+        url: "https://files.example/two.pdf",
+      },
+    ];
+
+    expect(await downloads.downloadDocumentFiles(assets, context, "pdf")).toBe(
+      0,
+    );
+
+    expect(context.warnings).toEqual(["One.pdf", "Two.pdf"]);
+
+    expect(
+      [...context.downloadedDocumentsByKey.values()].every(
+        (record) => record.status === "failed",
+      ),
+    ).toBe(true);
+
+    expect(saveBrowserDownload).not.toHaveBeenCalled();
+  });
+
+  it("exports diagrams and skips links already present on disk", async () => {
+    const { context, downloads, saveBrowserDownload, isAlreadyDownloadedFile } =
+      createBatch();
+
+    const link = {
+      kind: "diagram" as const,
+      title: "Flow",
+      url: "https://diagram.example/flow",
+    };
+
+    expect(await downloads.downloadDocumentLinks([link, link], context)).toBe(
+      1,
+    );
+
+    expect(saveBrowserDownload).toHaveBeenCalledWith(
+      "<svg/>",
+      expect.stringMatching(/\.svg$/),
+      "image/svg+xml",
+    );
+
+    isAlreadyDownloadedFile.mockReturnValue(true);
+
+    expect(
+      await downloads.downloadDocumentLinks(
+        [{ ...link, url: "https://diagram.example/other", title: "Other" }],
+        context,
+      ),
+    ).toBe(0);
+  });
+
+  it("cleans notes, skips empty notes and reuses duplicate note URLs", async () => {
+    const { context, downloads, saveBrowserDownload } = createBatch();
+
+    const note = {
+      title: "Notes",
+      markdown: "# Notes\n\nUseful content",
+      sourceUrl: "https://training.example/notes",
+    };
+
+    expect(
+      await downloads.downloadDocumentNotes(
+        [note, note, { title: "Empty", markdown: "  " }],
+        context,
+        [],
+      ),
+    ).toBe(1);
+
+    expect(saveBrowserDownload).toHaveBeenCalledOnce();
+
+    expect(saveBrowserDownload).toHaveBeenCalledWith(
+      expect.stringContaining("Useful content"),
+      expect.stringMatching(/\.md$/),
+      "text/markdown;charset=utf-8",
+    );
+
+    expect(context.topicArtifacts).toHaveLength(2);
+  });
+
+  it("propagates cancellation before downloading any resources", async () => {
+    const { context, downloads, saveBrowserDownload } = createBatch();
+    const controller = new AbortController();
+
+    controller.abort();
+    const cancelled = { ...context, signal: controller.signal };
+
+    await expect(
+      downloads.downloadDocumentNotes(
+        [{ title: "Notes", markdown: "Text" }],
+        cancelled,
+        [],
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+
+    expect(saveBrowserDownload).not.toHaveBeenCalled();
+  });
+});

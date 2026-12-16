@@ -30,6 +30,7 @@ export const preCommitPhases: readonly (readonly PreCommitCheck[])[] = [
     { name: "test:browser", arguments: ["--", "--workers=2"] },
     { name: "sonar:analyze", arguments: [] },
   ],
+  [{ name: "check:test-pyramid", arguments: [] }],
 ];
 
 export async function runCheckPhase(

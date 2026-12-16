@@ -81,6 +81,31 @@ function runBadgeGenerator(
 }
 
 describe("CI badge data", () => {
+  it("marks product coverage below 80% red even when domain objectives pass", () => {
+    const result = runBadgeGenerator({
+      harness: { level: { index: 4 }, score: { earned: 105, max: 105 } },
+      tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
+      coverage: {
+        ...coverageFixture(100, 100),
+        "src/background.ts": {
+          lines: { total: 10000, covered: 950 },
+          branches: { total: 100, covered: 0 },
+          functions: { total: 100, covered: 0 },
+        },
+      },
+    });
+
+    try {
+      expect(result.readBadge("coverage.json")).toMatchObject({
+        label: "test coverage",
+        message: "54.75%",
+        color: "red",
+      });
+    } finally {
+      rmSync(result.temporaryDirectory, { recursive: true, force: true });
+    }
+  });
+
   it("should publish a failed SonarQube gate in red", () => {
     const result = runBadgeGenerator(
       {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   coveragePercentage,
   failedCoverageObjectives,
+  meetsProductLineCoverage,
   summarizeSourceCoverage,
 } from "../../../scripts/coverage-objectives.ts";
 
@@ -15,6 +16,20 @@ const file = (lines: number, branches: number, functions: number) => ({
 });
 
 describe("domain coverage objectives", () => {
+  it("requires at least 80% of product lines without rounding up", () => {
+    const summary = summarizeSourceCoverage(
+      { "src/lib/example.ts": file(80, 100, 100) },
+      root,
+      "product",
+    );
+
+    expect(meetsProductLineCoverage(summary)).toBe(true);
+
+    expect(
+      meetsProductLineCoverage({ ...summary, lines: count(7999, 10000) }),
+    ).toBe(false);
+  });
+
   it("includes browser entry points in product coverage and excludes tooling", () => {
     const report = {
       "src/lib/example.ts": file(100, 100, 100),

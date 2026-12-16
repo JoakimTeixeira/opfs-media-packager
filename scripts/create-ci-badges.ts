@@ -4,6 +4,7 @@ import process from "node:process";
 import {
   coveragePercentage,
   failedCoverageObjectives,
+  meetsProductLineCoverage,
   summarizeSourceCoverage,
 } from "./coverage-objectives.ts";
 
@@ -192,6 +193,10 @@ function formatPercentage(percentage: number): string {
 const typeScriptPercentage = await measureTypeScriptPercentage(sourceRoot);
 const coverageFailures = failedCoverageObjectives(coverage);
 
+const coverageColor = meetsProductLineCoverage(productCoverage)
+  ? "brightgreen"
+  : "red";
+
 const badges = {
   "harness.json": badge(
     "harness",
@@ -205,7 +210,7 @@ const badges = {
   ),
   "coverage.json": coverageFailures.length
     ? badge("coverage gate", "failed", "red")
-    : badge("test coverage", `${lineCoverage}%`, "brightgreen"),
+    : badge("test coverage", `${lineCoverage}%`, coverageColor),
   "sonar-quality-gate.json":
     sonarBadge.status === "OK"
       ? badge("quality gate", "passed", "brightgreen")

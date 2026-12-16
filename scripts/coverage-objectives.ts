@@ -1,6 +1,7 @@
 import path from "node:path";
 
 export const DOMAIN_COVERAGE_PATTERN = "src/lib/**/*.ts";
+export const PRODUCT_LINE_COVERAGE_THRESHOLD = 80;
 export const DOMAIN_COVERAGE_THRESHOLDS = {
   lines: 100,
   branches: 96,
@@ -20,7 +21,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function isNonnegativeInteger(value: unknown): value is number {
+export function isNonnegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
@@ -108,4 +109,11 @@ export function failedCoverageObjectives(
 
     return covered * 100 < DOMAIN_COVERAGE_THRESHOLDS[metric] * total;
   });
+}
+
+export function meetsProductLineCoverage(summary: CoverageSummary): boolean {
+  return (
+    summary.lines.covered * 100 >=
+    PRODUCT_LINE_COVERAGE_THRESHOLD * summary.lines.total
+  );
 }

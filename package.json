@@ -22,6 +22,7 @@
     "coverage": "vitest run --coverage",
     "coverage:check": "vitest run --coverage",
     "coverage:objectives": "node scripts/check-coverage-objectives.ts",
+    "check:test-pyramid": "node scripts/check-test-pyramid.ts reports/ci-metrics/vitest-results.json reports/ci-metrics/playwright-results.json",
     "sonar:server:start": "node scripts/sonar-local.ts start",
     "sonar:server:stop": "node scripts/sonar-local.ts stop",
     "sonar:server:status": "node scripts/sonar-local.ts status",
@@ -42,7 +43,7 @@
     "check:language": "node scripts/check-ubiquitous-language.ts",
     "check:quality": "npm run check:duplication && npm run check:dead-code && npm run check:language",
     "harness:score": "harness-score",
-    "verify": "npm run build && npm run format:check && npm run lint && npm run check:quality && npm run typecheck && npm test && npm run coverage:check && npm run test:e2e",
+    "verify": "npm run build && npm run format:check && npm run lint && npm run check:quality && npm run typecheck && npm run coverage:check -- --reporter=default --reporter=json --outputFile.json=reports/ci-metrics/vitest-results.json && npm run coverage:objectives && npm run test:e2e && npm run check:test-pyramid",
     "test:watch": "vitest"
   },
   "overrides": {
