@@ -113,3 +113,128 @@ describe("existing Chrome downloads", () => {
     expect(appState.trackExistingDownloadPathsById.size).toBe(0);
   });
 });
+
+describe("existing download index recovery", () => {
+  it("retries searches without query terms when Chrome rejects a scoped search", async () => {
+    vi.useFakeTimers();
+
+    const search = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Unsupported query"))
+      .mockResolvedValue([
+        {
+          id: 8,
+          filename: "C:/Downloads/Course/Video.mp4",
+          state: "complete",
+          exists: true,
+        },
+      ]);
+
+    vi.stubGlobal("chrome", { downloads: { search } });
+
+    const appState = {
+      downloadSubfolder: "Course",
+      trackExistingDownloads: null as Set<string> | null,
+      trackExistingDownloadPathsById: new Map<number, string>(),
+    };
+
+    const service = createExistingDownloadIndexService({
+      appState,
+      currentDownloadSubfolder: () => "Course",
+      setStatus: vi.fn(),
+    });
+
+    const pending = service.loadExistingDownloadsIndex();
+
+    await vi.runAllTimersAsync();
+    expect((await pending).size).toBe(1);
+
+    expect(search).toHaveBeenNthCalledWith(2, {
+      state: "complete",
+      exists: true,
+      limit: 0,
+    });
+
+    expect(search).toHaveBeenCalledTimes(3);
+  });
+
+  it("removes invalidated downloads and ignores unrelated changes", async () => {
+    vi.useFakeTimers();
+
+    const events: {
+      listener?: (delta: { id: number; state?: { current: string } }) => void;
+    } = {};
+
+    const removeListener = vi.fn();
+
+    vi.stubGlobal("chrome", {
+      downloads: {
+        search: async () => [
+          {
+            id: 8,
+            filename: "C:/Downloads/Course/Video.mp4",
+            state: "complete",
+            exists: true,
+          },
+        ],
+        onChanged: {
+          addListener: (callback: NonNullable<typeof events.listener>) => {
+            events.listener = callback;
+          },
+          removeListener,
+        },
+      },
+    });
+
+    const appState = {
+      downloadSubfolder: "Course",
+      trackExistingDownloads: null as Set<string> | null,
+      trackExistingDownloadPathsById: new Map<number, string>(),
+    };
+
+    const status = vi.fn();
+
+    const service = createExistingDownloadIndexService({
+      appState,
+      currentDownloadSubfolder: () => "Course",
+      setStatus: status,
+    });
+
+    const pending = service.loadExistingDownloadsIndex([], {});
+
+    await vi.runAllTimersAsync();
+    appState.trackExistingDownloads = await pending;
+    const unsubscribe = service.subscribeExistingDownloadEvictions();
+
+    removeListener.mockClear();
+    events.listener?.({ id: 99, state: { current: "interrupted" } });
+    events.listener?.({ id: 8, state: { current: "complete" } });
+    expect(service.isAlreadyDownloadedFile("Video.mp4")).toBe(true);
+    events.listener?.({ id: 8, state: { current: "interrupted" } });
+    expect(service.isAlreadyDownloadedFile("Video.mp4")).toBe(false);
+    expect(status).toHaveBeenCalledOnce();
+    unsubscribe();
+    expect(removeListener).toHaveBeenCalledOnce();
+  });
+
+  it("handles absent Chrome download events and empty searches", async () => {
+    vi.stubGlobal("chrome", { downloads: { search: async () => [] } });
+
+    const appState = {
+      downloadSubfolder: "",
+      trackExistingDownloads: null,
+      trackExistingDownloadPathsById: new Map<number, string>(),
+    };
+
+    const service = createExistingDownloadIndexService({
+      appState,
+      currentDownloadSubfolder: () => "",
+      setStatus: vi.fn(),
+    });
+
+    expect(await service.loadExistingDownloadsIndex()).toEqual(new Set());
+    expect(service.isAlreadyDownloadedFile("missing.mp4")).toBe(false);
+    expect(() => service.subscribeExistingDownloadEvictions()()).not.toThrow();
+    expect(() => service.recordDownloadedRelativePath("")).not.toThrow();
+  });
+});

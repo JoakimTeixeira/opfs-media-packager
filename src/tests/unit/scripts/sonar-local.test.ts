@@ -125,7 +125,10 @@ describe("local SonarQube server bootstrap", () => {
           });
         }
 
-        if (requestUrl.pathname === "/api/qualitygates/update_condition") {
+        if (
+          requestUrl.pathname === "/api/qualitygates/update_condition" ||
+          requestUrl.pathname === "/api/qualitygates/create_condition"
+        ) {
           return new Response(null, { status: 204 });
         }
 
@@ -174,6 +177,7 @@ describe("local SonarQube server bootstrap", () => {
       "/api/qualitygates/list",
       "/api/qualitygates/show",
       "/api/qualitygates/update_condition",
+      "/api/qualitygates/create_condition",
       "/api/qualitygates/select",
     ]);
 
@@ -182,6 +186,8 @@ describe("local SonarQube server bootstrap", () => {
     expect(requests[7]?.body).toContain("typescript%3AS6746");
     expect(requests[11]?.body).toContain("id=violation-condition");
     expect(requests[11]?.body).toContain("error=0");
+    expect(requests[12]?.body).toContain("metric=coverage");
+    expect(requests[12]?.body).toContain("error=80");
 
     expect(logger.log).toHaveBeenCalledWith(
       expect.stringContaining("user token was stored"),

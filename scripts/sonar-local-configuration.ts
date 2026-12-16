@@ -90,6 +90,7 @@ async function ensureQualityGate({
   const requiredConditions = [
     { metric: "new_violations", op: "GT", error: "0" },
     { metric: "new_coverage", op: "LT", error: "80" },
+    { metric: "coverage", op: "LT", error: "80" },
     { metric: "new_duplicated_lines_density", op: "GT", error: "3" },
   ];
 

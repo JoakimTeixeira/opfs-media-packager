@@ -1,7 +1,9 @@
 import { scan } from "@sonar/scan";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { coverageInputFingerprint } from "./coverage-input-fingerprint.ts";
 import { readOptionalSecret } from "./sonar-local-credentials.ts";
+import { readSonarCoverage, validSonarCoverage } from "./sonar-coverage.ts";
 import {
   hasMatchingScanCache,
   saveScanCache,
@@ -105,6 +107,8 @@ export async function recordSonarBadge(
   badgePath: string,
   scanError: unknown,
   resultsError: unknown,
+  coverage?: number,
+  inputFingerprint?: string,
 ): Promise<void> {
   const status = badgeStatus(scanError, resultsError);
 
@@ -112,7 +116,17 @@ export async function recordSonarBadge(
     return;
   }
 
-  const content = `${JSON.stringify({ status }, null, 2)}\n`;
+  const content = `${JSON.stringify(
+    {
+      status,
+      coverage:
+        coverage === undefined ? undefined : validSonarCoverage(coverage),
+      inputFingerprint,
+    },
+    null,
+    2,
+  )}\n`;
+
   const previous = await readFile(badgePath, "utf8").catch(() => "");
 
   if (previous !== content) {
@@ -203,10 +217,19 @@ if (basename(process.argv[1] ?? "") === "sonar-scan.ts") {
     process.exitCode = 1;
   }
 
+  const coverage =
+    badgeStatus(scanError, resultsError) && projectKey && token
+      ? await readSonarCoverage(serverUrl, token, projectKey)
+      : undefined;
+
   await recordSonarBadge(
     join(process.cwd(), "sonar", "quality-gate-badge.json"),
     scanError,
     resultsError,
+    coverage,
+    coverage === undefined
+      ? undefined
+      : await coverageInputFingerprint(process.cwd()),
   );
 
   if (!scanError && !resultsError) {

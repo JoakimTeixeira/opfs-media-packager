@@ -9,8 +9,10 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { coverageInputFingerprint } from "../../../scripts/coverage-input-fingerprint.ts";
 
 const generatorPath = path.resolve("scripts/create-ci-badges.ts");
+const inputFingerprint = await coverageInputFingerprint(process.cwd());
 
 function coverageFixture(
   lines: number | null,
@@ -39,6 +41,8 @@ function runBadgeGenerator(
   },
   sourceRoot?: string,
   sonarStatus = "OK",
+  sonarCoverage = 100,
+  fingerprint = inputFingerprint,
 ) {
   const temporaryDirectory = mkdtempSync(path.join(tmpdir(), "ci-badges-"));
 
@@ -49,7 +53,14 @@ function runBadgeGenerator(
   const outputDirectory = path.join(temporaryDirectory, "badges");
   const sonarBadgePath = path.join(temporaryDirectory, "sonar.json");
 
-  writeFileSync(sonarBadgePath, JSON.stringify({ status: sonarStatus }));
+  writeFileSync(
+    sonarBadgePath,
+    JSON.stringify({
+      status: sonarStatus,
+      coverage: sonarCoverage,
+      inputFingerprint: fingerprint,
+    }),
+  );
 
   [reports.harness, reports.tests, reports.coverage].forEach(
     (report, index) => {
@@ -81,19 +92,40 @@ function runBadgeGenerator(
 }
 
 describe("CI badge data", () => {
+  it("rejects a stale SonarQube coverage record", () => {
+    expect(() =>
+      runBadgeGenerator(
+        {
+          harness: { level: { index: 4 }, score: { earned: 105, max: 105 } },
+          tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
+          coverage: coverageFixture(100, 100),
+        },
+        undefined,
+        "OK",
+        85,
+        "stale",
+      ),
+    ).toThrow("coverage record is stale");
+  });
+
   it("marks product coverage below 80% red even when domain objectives pass", () => {
-    const result = runBadgeGenerator({
-      harness: { level: { index: 4 }, score: { earned: 105, max: 105 } },
-      tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
-      coverage: {
-        ...coverageFixture(100, 100),
-        "src/background.ts": {
-          lines: { total: 10000, covered: 950 },
-          branches: { total: 100, covered: 0 },
-          functions: { total: 100, covered: 0 },
+    const result = runBadgeGenerator(
+      {
+        harness: { level: { index: 4 }, score: { earned: 105, max: 105 } },
+        tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
+        coverage: {
+          ...coverageFixture(100, 100),
+          "src/background.ts": {
+            lines: { total: 10000, covered: 950 },
+            branches: { total: 100, covered: 0 },
+            functions: { total: 100, covered: 0 },
+          },
         },
       },
-    });
+      undefined,
+      "OK",
+      54.75,
+    );
 
     try {
       expect(result.readBadge("coverage.json")).toMatchObject({

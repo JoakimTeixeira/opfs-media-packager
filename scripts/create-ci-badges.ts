@@ -1,12 +1,15 @@
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { coverageInputFingerprint } from "./coverage-input-fingerprint.ts";
 import {
   coveragePercentage,
   failedCoverageObjectives,
-  meetsProductLineCoverage,
+  meetsProductCoverage,
+  PRODUCT_COVERAGE_THRESHOLD,
   summarizeSourceCoverage,
 } from "./coverage-objectives.ts";
+import { validSonarCoverage } from "./sonar-coverage.ts";
 
 const [
   harnessPath,
@@ -71,7 +74,20 @@ const sonarBadgePath = sonarBadgeArgument || "sonar/quality-gate-badge.json";
 
 const sonarBadge = JSON.parse(await readFile(sonarBadgePath, "utf8")) as {
   readonly status?: string;
+  readonly coverage?: unknown;
+  readonly inputFingerprint?: unknown;
 };
+
+const sonarCoverage = validSonarCoverage(sonarBadge.coverage);
+
+if (
+  sonarBadge.inputFingerprint !==
+  (await coverageInputFingerprint(process.cwd()))
+) {
+  throw new Error(
+    "The SonarQube coverage record is stale. Run the local SonarQube analysis and commit its result.",
+  );
+}
 
 if (sonarBadge.status !== "OK" && sonarBadge.status !== "ERROR") {
   throw new Error("The committed SonarQube quality gate status is invalid.");
@@ -193,9 +209,11 @@ function formatPercentage(percentage: number): string {
 const typeScriptPercentage = await measureTypeScriptPercentage(sourceRoot);
 const coverageFailures = failedCoverageObjectives(coverage);
 
-const coverageColor = meetsProductLineCoverage(productCoverage)
-  ? "brightgreen"
-  : "red";
+const coverageColor =
+  meetsProductCoverage(productCoverage) &&
+  sonarCoverage >= PRODUCT_COVERAGE_THRESHOLD
+    ? "brightgreen"
+    : "red";
 
 const badges = {
   "harness.json": badge(
@@ -210,7 +228,7 @@ const badges = {
   ),
   "coverage.json": coverageFailures.length
     ? badge("coverage gate", "failed", "red")
-    : badge("test coverage", `${lineCoverage}%`, coverageColor),
+    : badge("test coverage", `${sonarCoverage}%`, coverageColor),
   "sonar-quality-gate.json":
     sonarBadge.status === "OK"
       ? badge("quality gate", "passed", "brightgreen")

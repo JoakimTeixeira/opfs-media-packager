@@ -3,6 +3,8 @@ import {
   coveragePercentage,
   failedCoverageObjectives,
   meetsProductLineCoverage,
+  meetsProductCoverage,
+  productCoverageCount,
   summarizeSourceCoverage,
 } from "../../../scripts/coverage-objectives.ts";
 
@@ -16,6 +18,21 @@ const file = (lines: number, branches: number, functions: number) => ({
 });
 
 describe("domain coverage objectives", () => {
+  it("requires 80% combined line and condition coverage", () => {
+    const summary = summarizeSourceCoverage(
+      { "src/lib/example.ts": file(90, 70, 100) },
+      root,
+      "product",
+    );
+
+    expect(productCoverageCount(summary)).toEqual(count(160, 200));
+    expect(meetsProductCoverage(summary)).toBe(true);
+
+    expect(meetsProductCoverage({ ...summary, branches: count(69, 100) })).toBe(
+      false,
+    );
+  });
+
   it("requires at least 80% of product lines without rounding up", () => {
     const summary = summarizeSourceCoverage(
       { "src/lib/example.ts": file(80, 100, 100) },
