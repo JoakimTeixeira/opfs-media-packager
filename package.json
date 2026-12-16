@@ -20,6 +20,7 @@
     "test:contract": "vitest run src/tests/contract",
     "coverage": "vitest run --coverage",
     "coverage:check": "vitest run --coverage",
+    "coverage:objectives": "node scripts/check-coverage-objectives.ts",
     "sonar:server:start": "node scripts/sonar-local.ts start",
     "sonar:server:stop": "node scripts/sonar-local.ts stop",
     "sonar:server:status": "node scripts/sonar-local.ts status",

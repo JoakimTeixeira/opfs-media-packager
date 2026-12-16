@@ -1,6 +1,6 @@
 # SonarQube analysis
 
-The README quality gate badge is published by GitHub CI from `sonar/quality-gate-badge.json`. The pre-commit hook updates this record after a successful local scan with zero unresolved issues and no pending security hotspots. The badge describes the last committed local scan. It does not show the current state of a running local server. Coverage values come from the GitHub CI test run.
+The README quality gate badge is published by GitHub CI from `sonar/quality-gate-badge.json`. A confirmed local gate result updates the record to `OK` or `ERROR`. Scanner and connection errors without a confirmed gate result leave the previous record unchanged. The pre-commit hook also requires zero unresolved issues and no pending security hotspots. The published badge describes the committed local result. GitHub CI publishes badges after successful checks, so a failed run leaves the previous published badge visible. Coverage values come from the GitHub CI test run.
 
 SonarQube scans the extension source for code defects, security risks, and maintainability issues. ESLint runs the project's SonarJS rules during `npm run lint`. The full scan imports ESLint's JSON report, so both analyzers' findings appear in the same SonarQube project.
 

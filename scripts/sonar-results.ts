@@ -1,6 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { externalRecord } from "../src/lib/security/external-values.ts";
+import {
+  SonarFindingsError,
+  SonarQualityGateFailedError,
+} from "./sonar-result-errors.ts";
 
 interface SonarIssue {
   readonly component: string;
@@ -132,6 +136,10 @@ export async function reportSonarResults({
     );
   }
 
+  if (qualityGateStatus === "ERROR") {
+    throw new SonarQualityGateFailedError();
+  }
+
   if (qualityGateStatus !== "OK") {
     throw new Error(
       `SonarQube quality gate status is ${String(qualityGateStatus)}.`,
@@ -139,9 +147,7 @@ export async function reportSonarResults({
   }
 
   if (requireZeroFindings && (issues.length || hotspots.length)) {
-    throw new Error(
-      "Resolve SonarQube issues and review security hotspots before committing.",
-    );
+    throw new SonarFindingsError();
   }
 }
 
