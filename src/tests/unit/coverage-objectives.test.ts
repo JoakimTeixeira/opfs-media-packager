@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   coveragePercentage,
   failedCoverageObjectives,
-  summarizeDomainCoverage,
+  summarizeSourceCoverage,
 } from "../../../scripts/coverage-objectives.ts";
 
 const root = process.cwd();
@@ -15,8 +15,23 @@ const file = (lines: number, branches: number, functions: number) => ({
 });
 
 describe("domain coverage objectives", () => {
+  it("includes browser entry points in product coverage and excludes tooling", () => {
+    const report = {
+      "src/lib/example.ts": file(100, 100, 100),
+      "src/background.ts": file(0, 0, 0),
+      "src/tests/example.test.ts": file(100, 100, 100),
+      "scripts/tool.ts": file(0, 0, 0),
+    };
+
+    const product = summarizeSourceCoverage(report, root, "product");
+    const domain = summarizeSourceCoverage(report, root);
+
+    expect(coveragePercentage(product.lines)).toBe(50);
+    expect(coveragePercentage(domain.lines)).toBe(100);
+  });
+
   it("aggregates only domain files and checks every objective", () => {
-    const summary = summarizeDomainCoverage(
+    const summary = summarizeSourceCoverage(
       {
         "src/lib/first.ts": file(100, 96, 97),
         "src/lib/nested/second.ts": file(100, 98, 99),
@@ -33,7 +48,7 @@ describe("domain coverage objectives", () => {
   });
 
   it("reports each objective below its threshold without rounding up", () => {
-    const summary = summarizeDomainCoverage(
+    const summary = summarizeSourceCoverage(
       { "src/lib/example.ts": file(99, 95, 96) },
       root,
     );
@@ -49,15 +64,15 @@ describe("domain coverage objectives", () => {
   });
 
   it("rejects missing, empty, and invalid domain metrics", () => {
-    expect(() => summarizeDomainCoverage(null, root)).toThrow("file metrics");
-    expect(() => summarizeDomainCoverage({}, root)).toThrow("no src/lib");
+    expect(() => summarizeSourceCoverage(null, root)).toThrow("file metrics");
+    expect(() => summarizeSourceCoverage({}, root)).toThrow("no src/lib");
 
     expect(() =>
-      summarizeDomainCoverage({ "src/lib/example.ts": null }, root),
+      summarizeSourceCoverage({ "src/lib/example.ts": null }, root),
     ).toThrow("invalid file metrics");
 
     expect(() =>
-      summarizeDomainCoverage(
+      summarizeSourceCoverage(
         {
           "src/lib/example.ts": { ...file(100, 100, 100), lines: count(2, 1) },
         },
@@ -66,7 +81,7 @@ describe("domain coverage objectives", () => {
     ).toThrow("invalid metric counts");
 
     expect(() =>
-      summarizeDomainCoverage(
+      summarizeSourceCoverage(
         {
           "src/lib/example.ts": { ...file(100, 100, 100), lines: count(0, 0) },
         },

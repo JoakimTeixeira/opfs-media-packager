@@ -163,7 +163,20 @@ jobs:
           path: ci-metrics
       - name: Generate CI metric badge data
         run: node scripts/create-ci-badges.ts ci-metrics/harness-score.json ci-metrics/reports/ci-metrics/vitest-results.json ci-metrics/coverage/coverage-summary.json ci-badges . sonar/quality-gate-badge.json
+      - name: Check that badge results belong to the current main commit
+        id: current-main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          current_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [ "$current_sha" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping badge publication for an older commit."
+          fi
       - name: Publish CI metric badges
+        if: steps.current-main.outputs.current == 'true'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
