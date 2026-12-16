@@ -1,4 +1,7 @@
-import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../security/external-values.ts";
 import { resolveSafeUrl, stringField } from "./topic-asset-urls.ts";
 import { scoreLinkedVideoUrl } from "./linked-video.ts";
 import { firstMarkdownMarkHref } from "./markdown-mark-href.ts";
@@ -90,8 +93,8 @@ function collectNodePlainText(
   }
 
   if (SGID_LINK_NODE_TYPES.has(stringField(node.type))) {
-    const attrs = externalRecord(node.attrs);
-    const sgid = stringField(attrs?.sgid);
+    const attributes = externalRecord(node.attrs);
+    const sgid = stringField(attributes?.sgid);
     const entityReference = sgid ? entitiesBySgid.get(sgid) : undefined;
 
     if (entityReference?.title) {
@@ -115,16 +118,16 @@ export const SGID_LINK_NODE_TYPES = new Set(["entity", "embed"]);
 export const EMBED_LINK_NODE_TYPES = new Set(["embed", "iframe", "cta"]);
 
 export function firstNonEmptyAttr(
-  attrs: ExternalRecord | null,
+  attributes: ExternalRecord | null,
   keys: readonly string[],
 ): string {
-  if (!attrs) {
+  if (!attributes) {
     return "";
   }
 
-  const found = keys.find((key) => Boolean(stringField(attrs[key])));
+  const found = keys.find((key) => Boolean(stringField(attributes[key])));
 
-  return found ? stringField(attrs[found]) : "";
+  return found ? stringField(attributes[found]) : "";
 }
 
 function resolveDirectNodeUrl(
@@ -132,10 +135,10 @@ function resolveDirectNodeUrl(
   entitiesBySgid: ReadonlyMap<string, TiptapEntityRef>,
 ): string {
   const type = typeof node.type === "string" ? node.type : "";
-  const attrs = externalRecord(node.attrs);
+  const attributes = externalRecord(node.attrs);
 
   if (SGID_LINK_NODE_TYPES.has(type)) {
-    const entityReference = entitiesBySgid.get(stringField(attrs?.sgid));
+    const entityReference = entitiesBySgid.get(stringField(attributes?.sgid));
 
     if (entityReference) {
       return entityReference.url;
@@ -143,7 +146,7 @@ function resolveDirectNodeUrl(
   }
 
   if (SGID_LINK_NODE_TYPES.has(type) || EMBED_LINK_NODE_TYPES.has(type)) {
-    return firstNonEmptyAttr(attrs, ["url", "href", "src"]);
+    return firstNonEmptyAttr(attributes, ["url", "href", "src"]);
   }
 
   return "";
@@ -247,8 +250,10 @@ function shouldSkipBlockForRelatedLinks(
   skipState: { headingLevel: number; boldList: boolean },
 ): boolean {
   if (block.type === "heading") {
-    const attrs = externalRecord(block.attrs);
-    const rawLevel = typeof attrs?.level === "number" ? attrs.level : 1;
+    const attributes = externalRecord(block.attrs);
+
+    const rawLevel =
+      typeof attributes?.level === "number" ? attributes.level : 1;
 
     const level = Math.min(
       MAX_MARKDOWN_HEADING_LEVEL,
@@ -345,7 +350,5 @@ export function extractBodyChildren(
     return bodyRecord.content as readonly TiptapNode[];
   }
 
-  return typeof bodyRecord.type === "string"
-    ? [bodyRecord]
-    : undefined;
+  return typeof bodyRecord.type === "string" ? [bodyRecord] : undefined;
 }

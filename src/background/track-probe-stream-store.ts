@@ -39,10 +39,12 @@ function shouldIgnoreProbedStream(
   scan: TrackScan | null,
 ): boolean {
   return (
-    Boolean(probe.previousStreamKey && stream.key === probe.previousStreamKey) ||
+    Boolean(
+      probe.previousStreamKey && stream.key === probe.previousStreamKey,
+    ) ||
     Boolean(
       scan &&
-        isDuplicateStreamForOtherTopic(scan.discovered, probe.topicIndex, stream),
+      isDuplicateStreamForOtherTopic(scan.discovered, probe.topicIndex, stream),
     )
   );
 }
@@ -146,18 +148,18 @@ export function createTrackProbeStreamStore({
       return;
     }
 
-    const result = { attached: false };
+    const attachment = { attached: false };
 
     await updateTrackScan(probe.scanId, (scan) => {
-      const exists = scan.discovered.some(
+      const hasDiscoveredTopic = scan.discovered.some(
         (item) => item.topicIndex === probe.topicIndex,
       );
 
-      if (!exists) {
+      if (!hasDiscoveredTopic) {
         return null;
       }
 
-      result.attached = true;
+      attachment.attached = true;
 
       return Object.freeze({
         ...scan,
@@ -172,8 +174,8 @@ export function createTrackProbeStreamStore({
       });
     });
 
-    if (!result.attached) {
-      const buffered = uniqueSubtitles([
+    if (!attachment.attached) {
+      const bufferedSubtitles = uniqueSubtitles([
         ...(probe.pendingSubtitles || []),
         ...subtitles,
       ]);
@@ -181,7 +183,7 @@ export function createTrackProbeStreamStore({
       await chrome.storage.session.set({
         [probeKey(tabId)]: Object.freeze({
           ...probe,
-          pendingSubtitles: buffered,
+          pendingSubtitles: bufferedSubtitles,
         }),
       });
 

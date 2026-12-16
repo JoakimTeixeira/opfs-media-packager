@@ -42,10 +42,10 @@ export function createTrackScanStore() {
     scanId: string,
     transform: (scan: TrackScan) => TrackScan | null,
   ): Promise<TrackScan | null> {
-    const previous =
+    const previousWrite =
       scanWriteQueues.get(scanId) || Promise.resolve<TrackScan | null>(null);
 
-    const next = previous
+    const nextWrite = previousWrite
       .catch(() => null)
       .then(async (): Promise<TrackScan | null> => {
         const scan = await getTrackScan(scanId);
@@ -54,20 +54,20 @@ export function createTrackScanStore() {
           return null;
         }
 
-        const updated = transform(scan);
+        const updatedScan = transform(scan);
 
-        if (!updated) {
+        if (!updatedScan) {
           return scan;
         }
 
-        await setTrackScan(updated);
+        await setTrackScan(updatedScan);
 
-        return updated;
+        return updatedScan;
       });
 
-    scanWriteQueues.set(scanId, next);
+    scanWriteQueues.set(scanId, nextWrite);
 
-    return next;
+    return nextWrite;
   }
 
   function incrementCheckedTopicCount(

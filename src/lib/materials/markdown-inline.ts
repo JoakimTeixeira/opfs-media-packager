@@ -1,4 +1,7 @@
-import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../security/external-values.ts";
 import { safeMarkdownHref } from "./markdown-links.ts";
 import { firstMarkdownMarkHref } from "./markdown-mark-href.ts";
 import { sanitizeMarkdownText } from "./markdown-text.ts";
@@ -126,14 +129,14 @@ export function extractMediaCaptionLink(
   node: TiptapNode,
   context: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
 ): string {
-  const attrs = externalRecord(node.attrs);
+  const attributes = externalRecord(node.attrs);
 
   const caption = sanitizeMarkdownText(
-    stringAttr(attrs, "caption", "title", "alt"),
+    stringAttr(attributes, "caption", "title", "alt"),
   );
 
   const attrHref = safeMarkdownHref(
-    attrs?.href ?? attrs?.link,
+    attributes?.href ?? attributes?.link,
     context.pageUrl,
   );
 
@@ -154,11 +157,11 @@ export function extractMediaCaptionLink(
 }
 
 function extractEntityLabel(node: TiptapNode): string {
-  const attrs = externalRecord(node.attrs);
+  const attributes = externalRecord(node.attrs);
 
   return sanitizeMarkdownText(
     stringAttr(
-      attrs,
+      attributes,
       "label",
       "title",
       "name",
@@ -170,12 +173,12 @@ function extractEntityLabel(node: TiptapNode): string {
 }
 
 function rawNodeLinkCandidate(
-  attrs: ExternalRecord | null,
+  attributes: ExternalRecord | null,
   entityReference: TiptapEntityRef | undefined,
 ): unknown {
   return entityReference
     ? entityReference.url
-    : (attrs?.url ?? attrs?.href ?? attrs?.src);
+    : (attributes?.url ?? attributes?.href ?? attributes?.src);
 }
 
 function resolveEntityOrLinkTarget(
@@ -183,8 +186,8 @@ function resolveEntityOrLinkTarget(
   type: string,
   context: Pick<RenderContext, "pageUrl" | "entitiesBySgid">,
 ): { readonly label: string; readonly href: string | null } {
-  const attrs = externalRecord(node.attrs);
-  const sgid = typeof attrs?.sgid === "string" ? attrs.sgid : "";
+  const attributes = externalRecord(node.attrs);
+  const sgid = typeof attributes?.sgid === "string" ? attributes.sgid : "";
 
   const entityReference =
     (type === "entity" || type === "embed") && sgid
@@ -196,7 +199,7 @@ function resolveEntityOrLinkTarget(
     extractEntityLabel(node);
 
   const href = safeMarkdownHref(
-    rawNodeLinkCandidate(attrs, entityReference),
+    rawNodeLinkCandidate(attributes, entityReference),
     context.pageUrl,
   );
 

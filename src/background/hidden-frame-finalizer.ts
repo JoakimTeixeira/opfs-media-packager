@@ -198,7 +198,7 @@ export function createHiddenFrameFinalizer(
       return directVideoOutcome;
     }
 
-    const effectiveDocuments = await validFrameDocuments(context);
+    const validatedDocuments = await validFrameDocuments(context);
 
     const linkedTitle = await fetchFramePageHeading(
       context.sourceTabId,
@@ -206,10 +206,10 @@ export function createHiddenFrameFinalizer(
       context.isLinkedVideo,
     );
 
-    if (effectiveDocuments) {
+    if (validatedDocuments) {
       await storeFrameDocumentsOnlyStream(
         context,
-        effectiveDocuments,
+        validatedDocuments,
         linkedTitle,
       );
     }
@@ -229,7 +229,7 @@ export function createHiddenFrameFinalizer(
     }
 
     return Object.freeze({
-      captured: Boolean(effectiveDocuments),
+      captured: Boolean(validatedDocuments),
       streamKey: context.previousStreamKey,
     });
   }

@@ -8,18 +8,18 @@ export interface TrackQueueState {
 
 /** Records a failed topic and returns whether the track queue must pause. */
 export function shouldHaltTrackQueue(
-  kind: RemuxErrorKind,
+  errorKind: RemuxErrorKind,
   queueState: TrackQueueState,
 ): boolean {
   queueState.consecutiveAuthFailures =
-    kind === "unauthorized" ? queueState.consecutiveAuthFailures + 1 : 0;
+    errorKind === "unauthorized" ? queueState.consecutiveAuthFailures + 1 : 0;
 
   if (
-    kind === "rate-limited" ||
-    kind === "engine" ||
+    errorKind === "rate-limited" ||
+    errorKind === "engine" ||
     queueState.consecutiveAuthFailures >= 2
   ) {
-    queueState.haltedKind = kind;
+    queueState.haltedKind = errorKind;
 
     return true;
   }

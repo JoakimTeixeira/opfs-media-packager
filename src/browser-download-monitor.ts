@@ -1,4 +1,4 @@
-
+type BrowserDownloadChange = chrome.downloads.DownloadDelta;
 
 interface DownloadByteProgressDelta {
   readonly id: number;
@@ -16,41 +16,41 @@ export function waitForBrowserDownload(
   onProgress?: (bytesReceived: number, totalBytes: number) => void,
 ): Promise<chrome.downloads.DownloadItem | chrome.downloads.DownloadDelta> {
   return new Promise((resolve, reject) => {
-    const state = { settled: false };
+    const downloadState = { settled: false };
 
-    const settle = (finish: () => void): void => {
-      if (state.settled) {
+    const settleDownload = (finish: () => void): void => {
+      if (downloadState.settled) {
         return;
       }
 
-      state.settled = true;
-      chrome.downloads.onChanged.removeListener(listener);
-      signal?.removeEventListener("abort", onAbort);
+      downloadState.settled = true;
+      chrome.downloads.onChanged.removeListener(handleDownloadChange);
+      signal?.removeEventListener("abort", cancelDownload);
       finish();
     };
 
-    const onAbort = (): void => {
+    const cancelDownload = (): void => {
       chrome.downloads.cancel(downloadId).catch(() => {});
 
-      settle(() =>
+      settleDownload(() =>
         reject(new DOMException("Download cancelled", "AbortError")),
       );
     };
 
-    const listener = (delta: chrome.downloads.DownloadDelta): void => {
+    const handleDownloadChange = (delta: BrowserDownloadChange): void => {
       if (delta.id !== downloadId) {
         return;
       }
 
-      const progressDelta = delta as DownloadByteProgressDelta;
+      const downloadProgressDelta = delta as DownloadByteProgressDelta;
 
       if (
-        progressDelta.bytesReceived?.current !== undefined ||
-        progressDelta.totalBytes?.current !== undefined
+        downloadProgressDelta.bytesReceived?.current !== undefined ||
+        downloadProgressDelta.totalBytes?.current !== undefined
       ) {
         onProgress?.(
-          progressDelta.bytesReceived?.current || 0,
-          progressDelta.totalBytes?.current || 0,
+          downloadProgressDelta.bytesReceived?.current || 0,
+          downloadProgressDelta.totalBytes?.current || 0,
         );
       }
 
@@ -63,44 +63,49 @@ export function waitForBrowserDownload(
       }
 
       if (delta.state.current === "complete") {
-        settle(() => resolve(delta));
+        settleDownload(() => resolve(delta));
 
         return;
       }
 
-      settle(() => reject(new Error("Chrome interrupted the file download.")));
+      settleDownload(() =>
+        reject(new Error("Chrome interrupted the file download.")),
+      );
     };
 
-    chrome.downloads.onChanged.addListener(listener);
-    signal?.addEventListener("abort", onAbort, { once: true });
+    chrome.downloads.onChanged.addListener(handleDownloadChange);
+    signal?.addEventListener("abort", cancelDownload, { once: true });
 
     if (signal?.aborted) {
-      onAbort();
+      cancelDownload();
 
       return;
     }
 
     chrome.downloads.search({ id: downloadId }).then(
-      ([existing]) => {
+      ([existingDownload]) => {
         if (
-          existing &&
-          (existing.bytesReceived !== undefined ||
-            existing.totalBytes !== undefined)
+          existingDownload &&
+          (existingDownload.bytesReceived !== undefined ||
+            existingDownload.totalBytes !== undefined)
         ) {
-          onProgress?.(existing.bytesReceived, existing.totalBytes);
+          onProgress?.(
+            existingDownload.bytesReceived,
+            existingDownload.totalBytes,
+          );
         }
 
-        if (existing?.state === "complete") {
-          settle(() => resolve(existing));
+        if (existingDownload?.state === "complete") {
+          settleDownload(() => resolve(existingDownload));
         }
 
-        if (existing?.state === "interrupted") {
-          settle(() =>
+        if (existingDownload?.state === "interrupted") {
+          settleDownload(() =>
             reject(new Error("Chrome interrupted the file download.")),
           );
         }
       },
-      (error: unknown) => settle(() => reject(error)),
+      (error: unknown) => settleDownload(() => reject(error)),
     );
   });
 }
