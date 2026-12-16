@@ -64,7 +64,13 @@ async function listRepositoryTextFiles(directory: string): Promise<string[]> {
   const pathFromRoot = relative(rootPath, directory).replaceAll("\\", "/");
 
   if (
-    [".agents/skills", ".github/skills", ".stryker-tmp", "test-results"].some(
+    [
+      ".agents/skills",
+      ".github/skills",
+      ".scannerwork",
+      ".stryker-tmp",
+      "test-results",
+    ].some(
       (directoryName) =>
         pathFromRoot === directoryName ||
         pathFromRoot.startsWith(`${directoryName}/`),
