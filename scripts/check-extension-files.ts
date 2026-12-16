@@ -67,6 +67,7 @@ const bundles = [
   "background",
   "content",
   "page-track-probe",
+  "slides-capture-page",
   "track",
   "popup",
 ];
@@ -95,16 +96,16 @@ for (const bundle of bundles) {
 }
 
 if (missing.length > 0) {
-  console.error(`Missing extension files:\n${missing.join("\n")}`);
+  process.stderr.write(`Missing extension files:\n${missing.join("\n")}\n`);
   process.exit(1);
 }
 
 if (testSources.length > 0) {
-  console.error(
-    `Test sources included in extension bundles:\n${testSources.join("\n")}`,
+  process.stderr.write(
+    `Test sources included in extension bundles:\n${testSources.join("\n")}\n`,
   );
 
   process.exit(1);
 }
 
-console.log("All extension scripts exist.");
+process.stdout.write("All extension scripts exist.\n");

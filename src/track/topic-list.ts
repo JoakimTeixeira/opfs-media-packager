@@ -17,6 +17,9 @@ import {
 } from "../track-view.ts";
 import type { TrackDownloadMode } from "../lib/downloads/download-preferences.ts";
 
+const DOCUMENT_ICON_OUTLINE_PATH = "M5 3h10l4 4v14H5z";
+const ARIA_LABEL_ATTRIBUTE = "aria-label";
+
 export interface TrackTopicListContext {
   readonly activeDownloadMode: () => TrackDownloadMode;
   readonly deselectedTopicIndices: Set<number>;
@@ -40,16 +43,16 @@ const resourceIconPaths: Readonly<
   ],
   subtitle: ["M4 4h16v13H11l-5 3v-3H4z", "M7 9h10", "M7 12.5h7"],
   markdown: [
-    "M5 3h10l4 4v14H5z",
+    DOCUMENT_ICON_OUTLINE_PATH,
     "M15 3v5h4",
     "M8 12h8",
     "M8 17h8",
     "M10 10v5",
     "M14 10v5",
   ],
-  pdf: ["M5 3h10l4 4v14H5z", "M15 3v5h4", "M8 15h8", "M8 18h5"],
+  pdf: [DOCUMENT_ICON_OUTLINE_PATH, "M15 3v5h4", "M8 15h8", "M8 18h5"],
   image: ["M4 4h16v16H4z", "m5 17 5-5 3 3 3-4 4 5", "M15.5 8.5h.01"],
-  file: ["M5 3h10l4 4v14H5z", "M15 3v5h4", "M8 13h8", "M8 17h8"],
+  file: [DOCUMENT_ICON_OUTLINE_PATH, "M15 3v5h4", "M8 13h8", "M8 17h8"],
   diagram: [
     "M5 6h4v4H5z",
     "M15 14h4v4h-4z",
@@ -185,7 +188,7 @@ export function buildTopicRow(
   checkbox.disabled = !applicable;
   checkbox.checked = isSelected;
   checkbox.dataset.topicIndex = String(topic.topicIndex);
-  checkbox.setAttribute("aria-label", `Select ${topic.title}`);
+  checkbox.setAttribute(ARIA_LABEL_ATTRIBUTE, `Select ${topic.title}`);
 
   checkbox.addEventListener("change", () => {
     setTopicSelected(
@@ -216,7 +219,7 @@ export function buildTopicRow(
   const resources = document.createElement("div");
 
   resources.className = "topic-resources";
-  resources.setAttribute("aria-label", "Available resources");
+  resources.setAttribute(ARIA_LABEL_ATTRIBUTE, "Available resources");
 
   for (const resource of topicResourceCounts(topic)) {
     const resourceCount = document.createElement("span");
@@ -235,7 +238,7 @@ export function buildTopicRow(
     resourceCount.className = `topic-resource resource-${resource.kind}`;
     resourceCount.classList.toggle("is-empty", resource.count === 0);
     resourceCount.setAttribute("role", "img");
-    resourceCount.setAttribute("aria-label", countLabel);
+    resourceCount.setAttribute(ARIA_LABEL_ATTRIBUTE, countLabel);
     resourceCount.title = countLabel;
     resourceCount.append(resourceIcon(resource.kind));
 

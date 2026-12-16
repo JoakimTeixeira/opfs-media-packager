@@ -1,4 +1,4 @@
-import type { ThrownValue } from "../../../../lib/security/external-values.ts";
+
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import {
@@ -102,7 +102,7 @@ test("fetchDirectMedia retries without credentials on wildcard-CORS failure and 
           throw new DOMException("Aborted", "AbortError");
         },
       ),
-    (error: ThrownValue) =>
+    (error: unknown) =>
       error instanceof DOMException && error.name === "AbortError",
   );
 

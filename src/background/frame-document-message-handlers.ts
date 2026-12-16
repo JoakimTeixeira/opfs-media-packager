@@ -5,10 +5,7 @@ import {
 } from "../lib/materials/topic-assets.ts";
 import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 import { isTrustedTrackFrameSender } from "../lib/security/extension-messages.ts";
-import type {
-  ExternalRecord,
-  ExternalValue,
-} from "../lib/security/external-values.ts";
+import type { ExternalRecord } from "../lib/security/external-values.ts";
 import type {
   HiddenFrameProbe,
   PendingHiddenFrame,
@@ -22,7 +19,7 @@ interface FrameDocumentMessageDependencies {
   readonly hiddenFrameKey: (tabId: number, frameId: number) => string;
   readonly recordPageSubtitles: (
     tabId: number,
-    tracks: ExternalValue,
+    tracks: unknown,
     frameId?: number,
   ) => Promise<void>;
   readonly pendingHiddenFrameReady: Map<string, PendingHiddenFrame>;
@@ -76,12 +73,11 @@ export function createFrameDocumentMessageHandlers({
           ? hiddenFrameProbes.get(hiddenFrameKey(tabId, frameId))
           : null;
 
-      if (
-        !validTabId(tabId) ||
-        !pageUrl ||
-        sender.url !== pageUrl ||
-        (frameProbe && frameProbe.sourceUrl !== pageUrl)
-      ) {
+      if (!validTabId(tabId) || !pageUrl || sender.url !== pageUrl) {
+        return false;
+      }
+
+      if (frameProbe && frameProbe.sourceUrl !== pageUrl) {
         return false;
       }
 
@@ -127,22 +123,32 @@ export function createFrameDocumentMessageHandlers({
       const pending = pendingHiddenFrameReady.get(probeId);
       const senderOrigin = originOfUrl(sender.url || "");
 
-      if (
-        pending?.tabId !== undefined &&
-        pending.tabId === sender.tab.id &&
-        pending.origin &&
-        senderOrigin === pending.origin &&
-        typeof sender.frameId === "number" &&
-        Number.isSafeInteger(sender.frameId) &&
-        sender.frameId > 0
-      ) {
-        pending.resolve(sender.frameId);
-        sendResponse({ ok: true });
+      if (pending?.tabId !== sender.tab.id || !pending.origin) {
+        sendResponse({ ok: false });
 
         return;
       }
 
-      sendResponse({ ok: false });
+      if (senderOrigin !== pending.origin) {
+        sendResponse({ ok: false });
+
+        return;
+      }
+
+      const frameId = sender.frameId;
+
+      if (
+        typeof frameId !== "number" ||
+        !Number.isSafeInteger(frameId) ||
+        frameId <= 0
+      ) {
+        sendResponse({ ok: false });
+
+        return;
+      }
+
+      pending.resolve(frameId);
+      sendResponse({ ok: true });
     },
     "diagram-frame-ready"(message, sender, sendResponse) {
       return handleExportFrameReady(

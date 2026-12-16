@@ -1,7 +1,7 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 
 export async function sendOpenDownload(
-  downloadPayload: Record<string, ExternalValue>,
+  downloadPayload: Record<string, unknown>,
   button: HTMLButtonElement,
   failureMessage: string,
   announce: (message: string) => void,

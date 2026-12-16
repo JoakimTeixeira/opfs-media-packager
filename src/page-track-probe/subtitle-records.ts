@@ -1,9 +1,9 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import { isStoryboardSubtitleUrl } from "../lib/subtitles/subtitle-tracks.ts";
 import type { ProbeSubtitleTrack } from "./types.ts";
 
 export function firstStringField(
-  record: Record<string, ExternalValue>,
+  record: Record<string, unknown>,
   keys: readonly string[],
 ): string {
   const key = keys.find((candidate) => typeof record[candidate] === "string");
@@ -20,7 +20,7 @@ const EXPLICIT_SUBTITLE_URL_KEYS: readonly string[] = [
 ];
 
 function isSkippedSubtitleRecord(
-  record: Record<string, ExternalValue>,
+  record: Record<string, unknown>,
   trackKind: string,
 ): boolean {
   if (
@@ -38,7 +38,7 @@ function isSkippedSubtitleRecord(
   return record.enabled === false && !hasExplicitUrl;
 }
 
-function subtitleMetadataFromRecord(record: Record<string, ExternalValue>): {
+function subtitleMetadataFromRecord(record: Record<string, unknown>): {
   readonly language: string;
   readonly label: string;
 } {
@@ -55,22 +55,27 @@ function subtitleMetadataFromRecord(record: Record<string, ExternalValue>): {
 }
 
 function mediaTranscriptUrlFromRecord(
-  record: Record<string, ExternalValue>,
+  record: Record<string, unknown>,
 ): string {
   const rawId = record.media_transcript_id;
 
-  if (
-    (typeof rawId === "number" && Number.isSafeInteger(rawId) && rawId > 0) ||
-    (typeof rawId === "string" && /^\d+$/.test(rawId))
-  ) {
+  if (isPositiveSafeTranscriptId(rawId) || isNumericTranscriptId(rawId)) {
     return new URL(`/media_transcripts/${rawId}.vtt`, location.origin).href;
   }
 
   return "";
 }
 
+function isPositiveSafeTranscriptId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function isNumericTranscriptId(value: unknown): value is string {
+  return typeof value === "string" && /^\d+$/.test(value);
+}
+
 function subtitleTrackFromRecord(
-  record: Record<string, ExternalValue>,
+  record: Record<string, unknown>,
 ): ProbeSubtitleTrack | null {
   const trackKind = firstStringField(record, ["kind"]).toLowerCase();
 
@@ -109,7 +114,7 @@ function subtitleTrackFromRecord(
 }
 
 export function subtitleTracksFromRecord(
-  record: Record<string, ExternalValue>,
+  record: Record<string, unknown>,
 ): readonly ProbeSubtitleTrack[] {
   const trackKind = firstStringField(record, ["kind"]).toLowerCase();
 

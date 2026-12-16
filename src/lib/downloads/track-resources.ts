@@ -63,7 +63,7 @@ interface TrackResourcePlanOptions {
 interface TrackVideoResourceInput {
   readonly title?: string;
   readonly url?: string;
-  readonly qualityOptions?: readonly { readonly url?: string }[];
+  readonly qualityOptions?: readonly { readonly url?: string }[] | null;
   readonly subtitles?: readonly {
     readonly url?: string;
     readonly language?: string;
@@ -107,7 +107,7 @@ function addTopicVideos(
     ...(topic.extraVideos || []).map((videoEntry) => ({
       title: videoEntry.title,
       url: videoEntry.url,
-      qualityOptions: undefined,
+      qualityOptions: null,
       subtitles: videoEntry.subtitles,
     })),
   ].filter((videoEntry) => videoEntry.url || videoEntry.qualityOptions?.length);

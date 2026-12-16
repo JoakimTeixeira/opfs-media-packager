@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../security/external-values.ts";
+
 import type { AttachedDocumentKind } from "./topic-asset-types.ts";
 
 const ATTACHED_DOCUMENT_EXTENSION_KINDS: Readonly<
@@ -50,7 +50,7 @@ const VALID_ATTACHED_DOCUMENT_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 export function isAttachedDocumentKind(
-  value: ExternalValue,
+  value: unknown,
 ): value is AttachedDocumentKind {
   return typeof value === "string" && VALID_ATTACHED_DOCUMENT_KINDS.has(value);
 }

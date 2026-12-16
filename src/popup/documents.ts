@@ -3,6 +3,19 @@ import { node } from "./dom.ts";
 import { sendOpenDownload } from "./download.ts";
 import type { PopupRenderContext, PopupState } from "./types.ts";
 
+function documentSummaryText(
+  documentSummary: readonly string[],
+  documentsCount: number,
+): string {
+  if (documentSummary.length > 0) {
+    return documentSummary.join(" · ");
+  }
+
+  const noun = documentsCount === 1 ? "document" : "documents";
+
+  return `${documentsCount} companion ${noun}`;
+}
+
 export function renderDocumentsOnlyRow(
   state: PopupState,
   documentsCount: number,
@@ -26,9 +39,7 @@ export function renderDocumentsOnlyRow(
     node("div", titleText, "title"),
     node(
       "div",
-      documentSummary.length
-        ? documentSummary.join(" · ")
-        : `${documentsCount} companion document${documentsCount === 1 ? "" : "s"}`,
+      documentSummaryText(documentSummary, documentsCount),
       "host",
     ),
   );

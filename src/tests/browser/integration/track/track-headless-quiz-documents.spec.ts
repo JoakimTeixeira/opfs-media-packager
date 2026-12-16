@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import { test, expect } from "../../support/extension.ts";
 import { contentScript, type MockChromeWindow } from "./support/track-page.ts";
 
@@ -22,11 +22,11 @@ test("should extract single-page quiz radiogroup questions as markdown companion
 
     const extracted = await page.evaluate(
       async ({ scriptSource }: { readonly scriptSource: string }) => {
-        const mockWindow = window as ExternalValue as MockChromeWindow & {
+        const mockWindow = window as unknown as MockChromeWindow & {
           __documentListener?: (
             message: { type: string },
-            sender: ExternalValue,
-            sendResponse: (response: ExternalValue) => void,
+            sender: unknown,
+            sendResponse: (response: unknown) => void,
           ) => void;
         };
 
@@ -36,7 +36,7 @@ test("should extract single-page quiz radiogroup questions as markdown companion
               return Promise.resolve({ ok: true });
             },
             onMessage: {
-              addListener(listener: ExternalValue) {
+              addListener(listener: unknown) {
                 mockWindow.__documentListener =
                   listener as typeof mockWindow.__documentListener;
               },

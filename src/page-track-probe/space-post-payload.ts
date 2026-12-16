@@ -1,6 +1,6 @@
 import { extractDocumentsFromPayload } from "./topic-payload.ts";
 import { extractMediaFromJson } from "./media-extraction.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type { HeadlessProbeResult, ProbedStream } from "./types.ts";
 import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
 
@@ -8,7 +8,7 @@ interface SpacePostPayloadDependencies {
   readonly cachedStreamsById: Map<string, ProbedStream>;
   readonly resolveEmbedTopicProbeResult: (
     topicId: string,
-    payload: ExternalValue,
+    payload: unknown,
     media: ReturnType<typeof extractMediaFromJson>,
     documents: TopicCompanionDocuments | null,
     fallbackPageUrl: string,
@@ -37,7 +37,7 @@ export function createSpacePostPayload({
 
   function resolveSpacePostPayload(
     cacheKeys: readonly string[],
-    payload: ExternalValue,
+    payload: unknown,
     topicTitle: string,
     fallbackPageUrl: string,
     includeEmptyResult: boolean,

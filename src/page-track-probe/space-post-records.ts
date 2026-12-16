@@ -2,22 +2,59 @@ import { extractFeaturedMediaEmbed } from "../lib/materials/topic-assets.ts";
 import { extractMediaFromJson } from "./media-extraction.ts";
 import { firstStringField } from "./subtitle-records.ts";
 import { isObjectRecord } from "./link-extraction.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type { ObservedState, SpaceMetadata, SpacePostsState } from "./types.ts";
 
 interface SpacePostRecordsDependencies {
   readonly state: SpacePostsState;
   readonly observedState: ObservedState;
   readonly getSpaceMetadata: () => SpaceMetadata | null;
-  readonly validIdentifierString: (rawValue: ExternalValue) => string;
+  readonly validIdentifierString: (rawValue: unknown) => string;
   readonly resolveSpacePostPayload: (
     cacheKeys: readonly string[],
-    payload: ExternalValue,
+    payload: unknown,
     topicTitle: string,
     fallbackPageUrl: string,
     includeEmptyResult: boolean,
   ) => void;
   readonly publishSpacePostsOutline: () => void;
+}
+
+interface SpacePostsListResponse {
+  readonly spaceId: string;
+  readonly records: readonly unknown[];
+  readonly record: Record<string, unknown>;
+}
+
+const SPACE_POSTS_LIST_PATH_PATTERN =
+  /^\/internal_api\/spaces\/(\d+)\/posts\/?$/i;
+
+function spacePostsListResponse(
+  resolved: URL,
+  parsed: unknown,
+): SpacePostsListResponse | null {
+  const postsListMatch = SPACE_POSTS_LIST_PATH_PATTERN.exec(resolved.pathname);
+
+  if (
+    !postsListMatch ||
+    !isObjectRecord(parsed) ||
+    !Array.isArray(parsed.records)
+  ) {
+    return null;
+  }
+
+  if (
+    resolved.searchParams.get("only_pinned") === "true" ||
+    resolved.searchParams.get("used_on") === "pinned_post_sidebar"
+  ) {
+    return null;
+  }
+
+  return {
+    spaceId: postsListMatch[1],
+    records: parsed.records,
+    record: parsed,
+  };
 }
 
 export function createSpacePostRecords({
@@ -50,7 +87,7 @@ export function createSpacePostRecords({
   }
 
   function ingestSpacePostRecords(
-    records: readonly ExternalValue[],
+    records: readonly unknown[],
     spaceSlug: string,
   ): void {
     for (const rawRecord of records) {
@@ -108,7 +145,7 @@ export function createSpacePostRecords({
 
   function isEligibleSpacePostsPayload(
     resolved: URL,
-    records: readonly ExternalValue[],
+    records: readonly unknown[],
   ): boolean {
     if (state.eligible) {
       return true;
@@ -150,36 +187,23 @@ export function createSpacePostRecords({
 
   function observeSpacePostsList(
     resolved: URL,
-    parsed: ExternalValue,
+    parsed: unknown,
     headers: Readonly<Record<string, string>>,
     withCredentials: boolean,
   ): void {
-    const postsListMatch = /^\/internal_api\/spaces\/(\d+)\/posts\/?$/i.exec(
-      resolved.pathname,
-    );
+    const listResponse = spacePostsListResponse(resolved, parsed);
 
-    if (
-      !postsListMatch ||
-      !isObjectRecord(parsed) ||
-      !Array.isArray(parsed.records)
-    ) {
+    if (!listResponse) {
       return;
     }
 
-    if (
-      resolved.searchParams.get("only_pinned") === "true" ||
-      resolved.searchParams.get("used_on") === "pinned_post_sidebar"
-    ) {
-      return;
-    }
+    const { spaceId: listSpaceId, records, record } = listResponse;
 
     const overviewRoute = spaceOverviewPath.exec(location.pathname);
 
     if (!overviewRoute) {
       return;
     }
-
-    const listSpaceId = postsListMatch[1];
 
     const metadata = getSpaceMetadata();
 
@@ -193,7 +217,7 @@ export function createSpacePostRecords({
     observedState.spaceId = listSpaceId;
     resetSpacePostsStateIfNeeded(`${location.pathname}${location.search}`);
 
-    if (!isEligibleSpacePostsPayload(resolved, parsed.records)) {
+    if (!isEligibleSpacePostsPayload(resolved, records)) {
       return;
     }
 
@@ -208,11 +232,11 @@ export function createSpacePostRecords({
     state.headers = Object.freeze({ ...headers });
     state.withCredentials = withCredentials;
 
-    ingestSpacePostRecords(parsed.records, overviewRoute[1]);
+    ingestSpacePostRecords(records, overviewRoute[1]);
 
-    const currentPage = Number(parsed.page) || 1;
+    const currentPage = Number(record.page) || 1;
 
-    state.hasNextPage = parsed.has_next_page === true;
+    state.hasNextPage = record.has_next_page === true;
 
     state.nextPage = Math.max(state.nextPage, currentPage + 1);
 

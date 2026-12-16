@@ -1,7 +1,9 @@
-import type { ExternalValue } from "../security/external-values.ts";
+
 import { safeMediaUrl } from "../security/security.ts";
 import type { TopicFileAsset, TopicLinkAsset } from "./topic-assets.ts";
 import { trimTrailingCharacters } from "../shared/text-normalization.ts";
+
+const ACTIVE_STORAGE_BLOB_KEY_CAPTURE_INDEX = 3;
 
 const ACTIVE_STORAGE_REPR_PATTERN =
   /^(.*)\/rails\/active_storage\/representations\/(redirect|proxy)\/([^/]+)\/[^/]+\/([^/]+)$/;
@@ -22,6 +24,12 @@ const EXCLUDED_SLIDES_HOST_PATTERN =
 
 const SLIDES_ANCHOR_TITLE_PATTERN = /\b(?:slides?|apresenta[cç][aã]o|deck)\b/i;
 
+type TopicAssetKind = TopicFileAsset["kind"] | TopicLinkAsset["kind"];
+
+type AdditionalTopicAssetKind = "note" | "video";
+
+type CanonicalTopicAssetKind = TopicAssetKind | AdditionalTopicAssetKind;
+
 /**
  * Rewrites an ActiveStorage representation URL to its original blob URL while
  * preserving origin and mode, or returns null for non-representation URLs.
@@ -37,13 +45,13 @@ export function activeStorageBlobUrl(rawUrl: string): string | null {
   const direct = ACTIVE_STORAGE_REPR_PATTERN.exec(parsed.pathname);
 
   if (direct) {
-    return `${parsed.origin}${direct[1]}/rails/active_storage/blobs/${direct[2]}/${direct[3]}/${direct[4]}`;
+    return `${parsed.origin}${direct[1]}/rails/active_storage/blobs/${direct[2]}/${direct[ACTIVE_STORAGE_BLOB_KEY_CAPTURE_INDEX]}/${direct[4]}`;
   }
 
   const legacy = ACTIVE_STORAGE_LEGACY_REPR_PATTERN.exec(parsed.pathname);
 
   if (legacy) {
-    return `${parsed.origin}${legacy[1]}/rails/active_storage/blobs/redirect/${legacy[2]}/${legacy[3]}`;
+    return `${parsed.origin}${legacy[1]}/rails/active_storage/blobs/redirect/${legacy[2]}/${legacy[ACTIVE_STORAGE_BLOB_KEY_CAPTURE_INDEX]}`;
   }
 
   return null;
@@ -69,9 +77,15 @@ function isDeckLikePath(pathname: string): boolean {
 }
 
 function isExcludedSlidesTarget(parsed: URL): boolean {
+  if (parsed.protocol !== "https:") {
+    return true;
+  }
+
+  if (isExcalidrawUrl(parsed.href)) {
+    return true;
+  }
+
   return (
-    parsed.protocol !== "https:" ||
-    isExcalidrawUrl(parsed.href) ||
     NON_SLIDES_EXTENSION_PATTERN.test(parsed.pathname) ||
     TRACK_TOPIC_ROUTE_PATTERN.test(parsed.pathname) ||
     EXCLUDED_SLIDES_HOST_PATTERN.test(parsed.hostname)
@@ -210,7 +224,7 @@ function normalizeSlidesParams(parsed: URL): void {
  */
 export function canonicalDocumentUrlKey(
   rawUrl: string,
-  kind: TopicFileAsset["kind"] | TopicLinkAsset["kind"] | "note" | "video",
+  kind: CanonicalTopicAssetKind,
 ): string {
   const safe = safeMediaUrl(rawUrl);
 
@@ -251,12 +265,12 @@ export function canonicalDocumentUrlKey(
   return parsed.href;
 }
 
-export function stringField(value: ExternalValue): string {
+export function stringField(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
 export function resolveSafeUrl(
-  raw: ExternalValue,
+  raw: unknown,
   pageUrl: string,
 ): string | null {
   const trimmed = stringField(raw);

@@ -1,9 +1,4 @@
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-  type ThrownValue,
-} from "../lib/security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { isTrustedTrackFrameSender } from "../lib/security/extension-messages.ts";
 import type {
@@ -24,7 +19,7 @@ export function isPresent<Value>(
   return value !== null && value !== undefined;
 }
 
-export function errorMessage(error: ThrownValue, fallback = ""): string {
+export function errorMessage(error: unknown, fallback = ""): string {
   if (error instanceof Error && error.message) {
     return error.message;
   }
@@ -164,14 +159,14 @@ export function pauseMs(delayMs: number): Promise<void> {
 }
 
 function handleAsyncExport(
-  exporter: () => Promise<ExternalValue>,
+  exporter: () => Promise<unknown>,
   fallbackError: string,
   sendResponse: RuntimeMessageResponse,
-  toErrorMessage: (error: ThrownValue, fallback?: string) => string,
+  toErrorMessage: (error: unknown, fallback?: string) => string,
 ): boolean {
   exporter()
     .then((result) => sendResponse(result))
-    .catch((error: ThrownValue) =>
+    .catch((error: unknown) =>
       sendResponse({
         ok: false,
         error: toErrorMessage(error, fallbackError),
@@ -182,10 +177,10 @@ function handleAsyncExport(
 }
 
 export function createAsyncExportHandler(
-  toErrorMessage: (error: ThrownValue, fallback?: string) => string,
+  toErrorMessage: (error: unknown, fallback?: string) => string,
 ) {
   return (
-    exporter: () => Promise<ExternalValue>,
+    exporter: () => Promise<unknown>,
     fallbackError: string,
     sendResponse: RuntimeMessageResponse,
   ): boolean =>

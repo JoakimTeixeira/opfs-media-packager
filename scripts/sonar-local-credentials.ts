@@ -1,12 +1,13 @@
 import { randomBytes } from "node:crypto";
-import {
-  externalRecord,
-  type ExternalValue,
-  type ThrownValue,
-} from "../src/lib/security/external-values.ts";
+import { externalRecord } from "../src/lib/security/external-values.ts";
 import type { SonarLocalFs } from "./sonar-local.ts";
 
 const localTokenName = "opfs-media-packager-local";
+const LOCAL_ADMIN_USERNAME = "admin";
+const INITIAL_LOCAL_ADMIN_PASSWORD = "admin";
+const FORM_URL_ENCODED_CONTENT_TYPE = "application/x-www-form-urlencoded";
+const notFoundHttpStatus = 404;
+const privateSecretFilePermissions = 0o600;
 
 export async function createLocalToken({
   environment,
@@ -82,13 +83,16 @@ async function initializeAdminPassword({
   const response = await fetchImpl(`${serverUrl}/api/users/change_password`, {
     method: "POST",
     headers: {
-      Authorization: basicAuth("admin", "admin"),
-      "Content-Type": "application/x-www-form-urlencoded",
+      Authorization: basicAuth(
+        LOCAL_ADMIN_USERNAME,
+        INITIAL_LOCAL_ADMIN_PASSWORD,
+      ),
+      "Content-Type": FORM_URL_ENCODED_CONTENT_TYPE,
     },
     body: new URLSearchParams({
-      login: "admin",
+      login: LOCAL_ADMIN_USERNAME,
       password: generatedPassword,
-      previousPassword: "admin",
+      previousPassword: INITIAL_LOCAL_ADMIN_PASSWORD,
     }),
   });
 
@@ -111,13 +115,13 @@ async function revokePreviousToken(
   const response = await fetchImpl(`${serverUrl}/api/user_tokens/revoke`, {
     method: "POST",
     headers: {
-      Authorization: basicAuth("admin", adminPassword),
-      "Content-Type": "application/x-www-form-urlencoded",
+      Authorization: basicAuth(LOCAL_ADMIN_USERNAME, adminPassword),
+      "Content-Type": FORM_URL_ENCODED_CONTENT_TYPE,
     },
     body: new URLSearchParams({ name: localTokenName }),
   });
 
-  if (response.ok || response.status === 404) {
+  if (response.ok || response.status === notFoundHttpStatus) {
     return;
   }
 
@@ -144,8 +148,8 @@ async function generateLocalToken({
   const response = await fetchImpl(`${serverUrl}/api/user_tokens/generate`, {
     method: "POST",
     headers: {
-      Authorization: basicAuth("admin", adminPassword),
-      "Content-Type": "application/x-www-form-urlencoded",
+      Authorization: basicAuth(LOCAL_ADMIN_USERNAME, adminPassword),
+      "Content-Type": FORM_URL_ENCODED_CONTENT_TYPE,
     },
     body: new URLSearchParams({ name: localTokenName, type: "USER_TOKEN" }),
   });
@@ -156,7 +160,7 @@ async function generateLocalToken({
     );
   }
 
-  const responseBody = externalRecord((await response.json()) as ExternalValue);
+  const responseBody = externalRecord((await response.json()) as unknown);
   const token = responseBody?.token;
 
   if (typeof token !== "string" || token.length === 0) {
@@ -186,7 +190,7 @@ async function isValidAdminPassword(
   fetchImpl: typeof fetch,
 ): Promise<boolean> {
   const response = await fetchImpl(`${serverUrl}/api/authentication/validate`, {
-    headers: { Authorization: basicAuth("admin", password) },
+    headers: { Authorization: basicAuth(LOCAL_ADMIN_USERNAME, password) },
   });
 
   return readAuthenticationResult(response);
@@ -197,7 +201,7 @@ async function readAuthenticationResult(response: Response): Promise<boolean> {
     return false;
   }
 
-  const result = externalRecord((await response.json()) as ExternalValue);
+  const result = externalRecord((await response.json()) as unknown);
 
   return result?.valid === true;
 }
@@ -207,9 +211,11 @@ export async function readOptionalSecret(
   fsImpl: Pick<SonarLocalFs, "readFile">,
 ): Promise<string | undefined> {
   try {
-    return (await fsImpl.readFile(path, "utf8")).trim() || undefined;
+    const secret = await fsImpl.readFile(path, "utf8");
+
+    return secret.trim() || undefined;
   } catch (error) {
-    if (isMissingFile(error as ThrownValue)) {
+    if (isMissingFile(error)) {
       return undefined;
     }
 
@@ -217,7 +223,7 @@ export async function readOptionalSecret(
   }
 }
 
-function isMissingFile(error: ThrownValue): boolean {
+function isMissingFile(error: unknown): boolean {
   return externalRecord(error)?.code === "ENOENT";
 }
 
@@ -229,17 +235,20 @@ async function writeSecret(
 ): Promise<void> {
   await fsImpl.writeFile(path, `${value}\n`, {
     encoding: "utf8",
-    mode: 0o600,
+    mode: privateSecretFilePermissions,
   });
 
   if (platform !== "win32") {
-    await fsImpl.chmod(path, 0o600);
+    await fsImpl.chmod(path, privateSecretFilePermissions);
   }
 }
 
 function basicAuth(username: string, password: string): string {
   const credentials = `${username}:${password}`;
-  const encodedCredentials = Buffer.from(credentials, "utf8").toString("base64");
+
+  const encodedCredentials = Buffer.from(credentials, "utf8").toString(
+    "base64",
+  );
 
   return `Basic ${encodedCredentials}`;
 }

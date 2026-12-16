@@ -2,7 +2,7 @@ import { extractDocumentsFromPayload } from "./topic-payload.ts";
 import { extractMediaFromJson } from "./media-extraction.ts";
 import { firstStringField } from "./subtitle-records.ts";
 import { isObjectRecord } from "./link-extraction.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type {
   HeadlessProbeResult,
   ObservedState,
@@ -12,10 +12,10 @@ import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
 
 interface SpacePostDetailDependencies {
   readonly observedState: ObservedState;
-  readonly validIdentifierString: (rawValue: ExternalValue) => string;
+  readonly validIdentifierString: (rawValue: unknown) => string;
   readonly resolveSpacePostPayload: (
     cacheKeys: readonly string[],
-    payload: ExternalValue,
+    payload: unknown,
     title: string,
     pageUrl: string,
     includeEmptyResult: boolean,
@@ -37,7 +37,7 @@ export function createSpacePostDetailObserver({
 
   function observeCurrentSpacePostDetail(
     resolved: URL,
-    parsed: ExternalValue,
+    parsed: unknown,
   ): void {
     const postDetailMatch =
       /^\/internal_api\/spaces\/(\d+)\/posts\/([^/]+)\/?$/i.exec(

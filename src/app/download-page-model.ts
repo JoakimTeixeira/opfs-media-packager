@@ -16,9 +16,17 @@ import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
 import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
 import { sweepStaleOpfsJobs } from "./opfs-workspace.ts";
 
+type TerminalDownloadState = "cancelled" | "failed" | "interrupted";
+
+type ActiveDownloadLifecycleState = "running" | "completed";
+
+type DownloadJobState =
+  | ActiveDownloadLifecycleState
+  | TerminalDownloadState;
+
 export interface ActiveDownloadJob {
   readonly state:
-    "running" | "completed" | "cancelled" | "failed" | "interrupted";
+    DownloadJobState;
   readonly filename: string;
   readonly completedSegments: number;
   readonly totalSegments: number;

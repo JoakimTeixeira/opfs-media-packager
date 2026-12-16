@@ -1,6 +1,6 @@
-import type { ThrownValue } from "./lib/security/external-values.ts";
 
-export function errorMessageOf(error: ThrownValue): string {
+
+export function errorMessageOf(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
   }
@@ -16,17 +16,17 @@ export function errorMessageOf(error: ThrownValue): string {
   return "";
 }
 
-export function isAbortError(error: ThrownValue): boolean {
+export function isAbortError(error: unknown): boolean {
   return (
     (error instanceof DOMException || error instanceof Error) &&
     error.name === "AbortError"
   );
 }
 
-export function userError(error: ThrownValue): string {
+export function userError(error: unknown): string {
   const technical = errorMessageOf(error);
 
-  console.error("OPFS Media Packager", error);
+  console.info("OPFS Media Packager", error);
 
   if (/\b(?:401|403)\b/.test(technical)) {
     return "This video host could not confirm access. Keep the source page open and signed in, refresh it, then try again.";

@@ -1,5 +1,5 @@
 import { repositoryRoot as root } from "../support/repository.ts";
-import type { ExternalValue } from "../../lib/security/external-values.ts";
+
 import { test, assert } from "vitest";
 import { readFile } from "node:fs/promises";
 import tsCompiler from "typescript";
@@ -16,7 +16,7 @@ interface ExtensionManifest {
   readonly action: { readonly default_popup: string };
   readonly background: { readonly service_worker: string };
   readonly content_scripts: readonly ManifestContentScript[];
-  readonly web_accessible_resources?: readonly ExternalValue[];
+  readonly web_accessible_resources?: readonly unknown[];
 }
 
 test("should schedule downloads without a per-download picker", async () => {

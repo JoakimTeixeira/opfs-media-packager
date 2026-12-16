@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import {
   type MockTab,
   type MockWindow,
@@ -25,7 +25,7 @@ import {
 } from "./headless-track-scan-types.ts";
 
 export function createHarness() {
-  const sessionStore = new Map<string, ExternalValue>();
+  const sessionStore = new Map<string, unknown>();
   const tabs = new Map<number, MockTab>();
   const windows = new Map<number, MockWindow>();
   const messageListeners: RuntimeMessageListener[] = [];
@@ -39,7 +39,7 @@ export function createHarness() {
     scriptingExecuted: [] as ExecuteScriptDetails[],
     tabMessages: [] as RecordedTabMessage[],
     dnrRemoved: [] as number[],
-    dnrAdded: [] as Record<string, ExternalValue>[],
+    dnrAdded: [] as Record<string, unknown>[],
     fetchCalls: [] as RecordedFetchCall[],
     badgeTexts: [] as RecordedBadgeText[],
   };
@@ -75,7 +75,7 @@ export function createHarness() {
       session: {
         async get(
           keys?: string | readonly string[] | null,
-        ): Promise<Record<string, ExternalValue>> {
+        ): Promise<Record<string, unknown>> {
           if (typeof keys === "string") {
             return sessionStore.has(keys)
               ? { [keys]: sessionStore.get(keys) }
@@ -83,7 +83,7 @@ export function createHarness() {
           }
 
           if (Array.isArray(keys)) {
-            const entries: Record<string, ExternalValue> = {};
+            const entries: Record<string, unknown> = {};
 
             for (const key of keys) {
               if (sessionStore.has(key)) {
@@ -96,7 +96,7 @@ export function createHarness() {
 
           return Object.fromEntries(sessionStore.entries());
         },
-        async set(values: Record<string, ExternalValue>): Promise<void> {
+        async set(values: Record<string, unknown>): Promise<void> {
           for (const [key, value] of Object.entries(values)) {
             sessionStore.set(key, value);
           }
@@ -157,9 +157,9 @@ export function createHarness() {
       },
       async sendMessage(
         tabId: number,
-        message: Record<string, ExternalValue>,
+        message: Record<string, unknown>,
         options: TabMessageOptions = {},
-      ): Promise<Record<string, ExternalValue>> {
+      ): Promise<Record<string, unknown>> {
         calls.tabMessages.push({ tabId, message, options });
 
         return harnessState.tabMessageHandler(tabId, message, options);
@@ -240,7 +240,7 @@ export function createHarness() {
         addRules = [],
       }: {
         readonly removeRuleIds?: readonly number[];
-        readonly addRules?: readonly Record<string, ExternalValue>[];
+        readonly addRules?: readonly Record<string, unknown>[];
       }): Promise<void> {
         for (const id of removeRuleIds) {
           calls.dnrRemoved.push(id);
@@ -275,13 +275,13 @@ export function createHarness() {
   };
 
   function sendRuntimeMessage(
-    message: Record<string, ExternalValue>,
+    message: Record<string, unknown>,
     sender: MessageSender,
   ): Promise<RuntimeResponse | undefined> {
     return new Promise((resolve) => {
       const state = { responded: false };
 
-      const sendResponse = (value?: ExternalValue): void => {
+      const sendResponse = (value?: unknown): void => {
         state.responded = true;
         resolve(value as RuntimeResponse | undefined);
       };

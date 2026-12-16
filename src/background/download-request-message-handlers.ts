@@ -1,9 +1,5 @@
 import { validatedDocumentsRecord } from "./document-validation.ts";
-import {
-  externalRecord,
-  type ExternalValue,
-  type ThrownValue,
-} from "../lib/security/external-values.ts";
+import { externalRecord } from "../lib/security/external-values.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import {
   validatedDownloadRequest,
@@ -13,22 +9,22 @@ import type { PageMediaResponse, RuntimeMessageHandler } from "./types.ts";
 
 interface DownloadRequestMessageDependencies {
   readonly isAllowedDownloadTargetUrl: (
-    url: ExternalValue,
+    url: unknown,
     extensionOrigin: string,
   ) => url is string;
-  readonly isSafeDownloadTarget: (value: ExternalValue) => value is string;
+  readonly isSafeDownloadTarget: (value: unknown) => value is string;
   readonly pendingDownloadTargets: Map<string, string>;
   readonly extensionOrigin: string;
   readonly authorizeDownloadMedia: (
     download: ValidatedDownloadRequest,
   ) => Promise<void>;
-  readonly validTabId: (value: ExternalValue) => value is number;
+  readonly validTabId: (value: unknown) => value is number;
   readonly fetchFromTrackPage: (
     tabId: number,
     mediaUrl: string,
     responseType: "text" | "bytes",
   ) => Promise<PageMediaResponse>;
-  readonly errorMessage: (error: ThrownValue, fallback?: string) => string;
+  readonly errorMessage: (error: unknown, fallback?: string) => string;
   readonly handlePageMediaResult: RuntimeMessageHandler;
 }
 
@@ -80,7 +76,7 @@ export function createDownloadRequestHandlers({
 
           sendResponse({ ok: true });
         })
-        .catch((error: ThrownValue) =>
+        .catch((error: unknown) =>
           sendResponse({
             error: errorMessage(error, "Could not open download."),
           }),
@@ -89,8 +85,7 @@ export function createDownloadRequestHandlers({
       return true;
     },
     "register-download-target"(message, _sender, sendResponse) {
-      const url = message.url;
-      const filename = message.filename;
+      const { url, filename } = message;
 
       if (
         !isAllowedDownloadTargetUrl(url, extensionOrigin) ||
@@ -142,9 +137,8 @@ export function createDownloadRequestHandlers({
       return true;
     },
     "fetch-source-media"(message, _sender, sendResponse) {
-      const sourceTabId = message.sourceTabId;
-      const mediaUrl = safeMediaUrl(message.url);
-      const responseType = message.responseType;
+      const { sourceTabId, url, responseType } = message;
+      const mediaUrl = safeMediaUrl(url);
 
       if (
         !validTabId(sourceTabId) ||
@@ -158,7 +152,7 @@ export function createDownloadRequestHandlers({
 
       fetchFromTrackPage(sourceTabId, mediaUrl, responseType)
         .then((response) => sendResponse({ ...response, handled: true }))
-        .catch((error: ThrownValue) =>
+        .catch((error: unknown) =>
           sendResponse({
             error: errorMessage(
               error,

@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import {
   type MessageSender,
   EXT_ID,
@@ -13,22 +13,22 @@ import {
 } from "./headless-track-scan-harness.ts";
 
 globalThis.setTimeout = ((
-  callback: (...args: ExternalValue[]) => void,
+  callback: (...args: unknown[]) => void,
   delayMs = 0,
-  ...args: ExternalValue[]
+  ...args: unknown[]
 ) =>
   realSetTimeout(
     callback,
     delayMs > 20 ? Math.min(15, Math.ceil(delayMs / 40)) : delayMs,
     ...args,
-  )) as ExternalValue as typeof globalThis.setTimeout;
+  )) as unknown as typeof globalThis.setTimeout;
 
 export const harness = createHarness();
 
-globalThis.chrome = harness.chromeMock as ExternalValue as typeof chrome;
+globalThis.chrome = harness.chromeMock as unknown as typeof chrome;
 
 globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
-  harness.mockFetch(url, init)) as ExternalValue as typeof fetch;
+  harness.mockFetch(url, init)) as unknown as typeof fetch;
 
 await import("../../../../background.ts");
 

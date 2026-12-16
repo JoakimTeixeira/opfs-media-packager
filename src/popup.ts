@@ -11,6 +11,9 @@ import {
 import { DEFAULT_SEGMENT_CONCURRENCY } from "./lib/downloads/segments.ts";
 import { externalString } from "./lib/security/external-values.ts";
 
+const FIRST_POPUP_REFRESH_DELAY_MS = 400;
+const SECOND_POPUP_REFRESH_DELAY_MS = 1500;
+
 const list = requireElement<HTMLElement>("#list");
 const site = requireElement<HTMLElement>("#site");
 const clear = requireElement<HTMLButtonElement>("#clear");
@@ -43,7 +46,9 @@ async function refreshPopup(): Promise<void> {
     return;
   }
 
-  const sequence = ++popupRefresh.sequence;
+  popupRefresh.sequence += 1;
+
+  const sequence = popupRefresh.sequence;
 
   const [state, settings] = await Promise.all([
     chrome.runtime.sendMessage({
@@ -115,11 +120,11 @@ if (tabId) {
 
   setTimeout(() => {
     refreshPopup().catch(() => {});
-  }, 400);
+  }, FIRST_POPUP_REFRESH_DELAY_MS);
 
   setTimeout(() => {
     refreshPopup().catch(() => {});
-  }, 1500);
+  }, SECOND_POPUP_REFRESH_DELAY_MS);
 }
 
 if (tabId && chrome.storage.onChanged?.addListener) {

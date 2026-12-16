@@ -33,6 +33,7 @@ type TrackRuntimeDependencies = Pick<
     | "buildProbedStream"
     | "extractFrameDocuments"
     | "storeDiscoveredTopic"
+    | "storeDiscoveredTopicAndAdvance"
     | "documentsOnlyStream"
   > &
   Pick<Parameters<typeof createHiddenFrameLinkedProbe>[0], "pauseMs"> &
@@ -42,6 +43,7 @@ type TrackRuntimeDependencies = Pick<
     | "buildProbedStream"
     | "resolveEmbedPlayerStream"
     | "storeDiscoveredTopic"
+    | "storeDiscoveredTopicAndAdvance"
     | "documentsOnlyStream"
     | "ensureMainWorldProbeInjected"
   > &
@@ -87,6 +89,7 @@ export function createTrackRuntime(dependencies: TrackRuntimeDependencies) {
     buildProbedStream,
     resolveEmbedPlayerStream,
     storeDiscoveredTopic,
+    storeDiscoveredTopicAndAdvance,
     documentsOnlyStream,
     ensureMainWorldProbeInjected,
     pauseMs,
@@ -134,6 +137,7 @@ export function createTrackRuntime(dependencies: TrackRuntimeDependencies) {
     extractFrameDocuments,
     getTrackScan,
     storeDiscoveredTopic,
+    storeDiscoveredTopicAndAdvance,
     documentsOnlyStream,
     fetchFramePageHeading,
     findLinkedVideoInFrame,
@@ -141,12 +145,17 @@ export function createTrackRuntime(dependencies: TrackRuntimeDependencies) {
     collectFrameDomSubtitles,
   });
 
+  function nextHiddenFrameAuthorizationRuleId(): number {
+    const authorizationSlot = workerRuntime.nextAuthorizationSlot;
+
+    workerRuntime.nextAuthorizationSlot += 1;
+
+    return mediaAuthorizationRuleId + 1 + (authorizationSlot % inspectConcurrency);
+  }
+
   observerFactory.create = createHiddenFrameObserverService({
     hiddenFrameKey,
-    nextAuthorizationRuleId: () =>
-      mediaAuthorizationRuleId +
-      1 +
-      (workerRuntime.nextAuthorizationSlot++ % inspectConcurrency),
+    nextAuthorizationRuleId: nextHiddenFrameAuthorizationRuleId,
     hiddenFrameProbes,
     finalizeHiddenFrameTopic,
   }).createHiddenFrameObserver;
@@ -193,6 +202,7 @@ export function createTrackRuntime(dependencies: TrackRuntimeDependencies) {
     resolveEmbedPlayerStream,
     incrementCheckedTopicCount,
     storeDiscoveredTopic,
+    storeDiscoveredTopicAndAdvance,
     documentsOnlyStream,
     inspectConcurrency,
     mediaAuthorizationRuleId,
@@ -254,6 +264,7 @@ export function createTrackRuntime(dependencies: TrackRuntimeDependencies) {
     uniqueSubtitles,
     extractFrameDocuments,
     storeDiscoveredTopic,
+    storeDiscoveredTopicAndAdvance,
   });
 
   const headlessTrackScan = createHeadlessTrackScan({

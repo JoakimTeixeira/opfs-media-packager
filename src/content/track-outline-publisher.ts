@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type { TrackOutline } from "../lib/track/track-plan.ts";
 
 interface OffscreenOutlineState {
@@ -20,19 +20,22 @@ interface TrackOutlinePublisherDependencies {
   readonly buildOverviewTrackOutline: () => TrackOutline | null;
   readonly buildSpacePostsDomOutline: () => TrackOutline | null;
   readonly buildTrackOutline: () => TrackOutline | null;
-  readonly sendTrackOutline: (outline: TrackOutline) => Promise<ExternalValue>;
+  readonly sendTrackOutline: (outline: TrackOutline) => Promise<unknown>;
 }
 
 const offscreenDesktopStyle =
   "position:fixed;width:1440px;height:900px;opacity:0;pointer-events:none;border:0;left:-9999px;top:-9999px;";
 
+const OFFSCREEN_OUTLINE_RESPONSE_TIMEOUT_MS = 4500;
+const MINIMUM_VISIBLE_SIDEBAR_TOPIC_COUNT = 3;
+
 function isObjectRecord(
-  value: ExternalValue,
-): value is Record<string, ExternalValue> {
+  value: unknown,
+): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object");
 }
 
-function isTrackOutlinePayload(value: ExternalValue): value is TrackOutline {
+function isTrackOutlinePayload(value: unknown): value is TrackOutline {
   return (
     isObjectRecord(value) &&
     typeof value.title === "string" &&
@@ -103,11 +106,19 @@ export function createTrackOutlinePublisher(
         resolve(outline);
       };
 
-      const onMessage = (event: MessageEvent<ExternalValue>): void => {
+      const onMessage = (event: MessageEvent<unknown>): void => {
         if (
           event.origin !== location.origin ||
-          event.source !== frame.contentWindow ||
-          !isObjectRecord(event.data) ||
+          event.source !== frame.contentWindow
+        ) {
+          return;
+        }
+
+        if (!isObjectRecord(event.data)) {
+          return;
+        }
+
+        if (
           event.data.source !== "opfs-media-packager" ||
           event.data.type !== "offscreen-track-outline" ||
           event.data.requestId !== requestId ||
@@ -122,7 +133,11 @@ export function createTrackOutlinePublisher(
       };
 
       pendingFrame.cancel = () => cleanup(null);
-      const timeout = setTimeout(pendingFrame.cancel, 4500);
+
+      const timeout = setTimeout(
+        pendingFrame.cancel,
+        OFFSCREEN_OUTLINE_RESPONSE_TIMEOUT_MS,
+      );
 
       globalThis.addEventListener("message", onMessage);
 
@@ -149,7 +164,7 @@ export function createTrackOutlinePublisher(
     outline: TrackOutline,
     force: boolean,
     state: { lastOutlineFingerprint: string },
-  ): Promise<ExternalValue> | undefined {
+  ): Promise<unknown> | undefined {
     const fingerprint = JSON.stringify(outline);
 
     if (!force && fingerprint === state.lastOutlineFingerprint) {
@@ -164,11 +179,11 @@ export function createTrackOutlinePublisher(
   function reportSidebarTrackOutline(
     force: boolean,
     state: { lastOutlineFingerprint: string },
-  ): Promise<ExternalValue> | undefined {
+  ): Promise<unknown> | undefined {
     if (
       !/^\/c\/[^/]+\/sections\/[^/]+\/lessons\/[^/]+/i.test(location.pathname)
     ) {
-      return;
+      return undefined;
     }
 
     const visibleOutline = buildSidebarTrackOutline();
@@ -179,7 +194,8 @@ export function createTrackOutlinePublisher(
 
     if (
       visibleOutline &&
-      (hasMountedSidebar || visibleOutline.topics.length >= 3)
+      (hasMountedSidebar ||
+        visibleOutline.topics.length >= MINIMUM_VISIBLE_SIDEBAR_TOPIC_COUNT)
     ) {
       return publishTrackOutline(visibleOutline, force, state);
     }
@@ -198,7 +214,7 @@ export function createTrackOutlinePublisher(
 
     return collectOffscreenDesktopOutline().then((desktopOutline) => {
       if (location.href !== pageUrl) {
-        return;
+        return undefined;
       }
 
       const chosen =
@@ -208,7 +224,7 @@ export function createTrackOutlinePublisher(
           : visibleOutline;
 
       if (!chosen) {
-        return;
+        return undefined;
       }
 
       return publishTrackOutline(chosen, force, state);
@@ -218,7 +234,7 @@ export function createTrackOutlinePublisher(
   function reportOverviewTrackOutline(
     force: boolean,
     state: { lastOutlineFingerprint: string },
-  ): Promise<ExternalValue> | undefined {
+  ): Promise<unknown> | undefined {
     const outline = buildOverviewTrackOutline() || buildSpacePostsDomOutline();
 
     return outline ? publishTrackOutline(outline, force, state) : undefined;
@@ -227,9 +243,9 @@ export function createTrackOutlinePublisher(
   function reportTrackOutline(
     force: boolean,
     state: { lastOutlineFingerprint: string },
-  ): Promise<ExternalValue> | undefined {
+  ): Promise<unknown> | undefined {
     if (hiddenFrame) {
-      return;
+      return undefined;
     }
 
     if (

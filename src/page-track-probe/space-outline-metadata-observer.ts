@@ -7,7 +7,7 @@ import {
 import { trackRootFolderName } from "../lib/track/track-plan.ts";
 import { firstStringField } from "./subtitle-records.ts";
 import { isObjectRecord } from "./link-extraction.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type {
   ObservedState,
   SpaceMetadata,
@@ -20,20 +20,20 @@ interface SpaceOutlineMetadataDependencies {
   readonly observedSpaceSectionOutline: { current: SpaceSectionOutline | null };
   readonly cachedFileAttachmentsByTopicId: Map<string, TopicCompanionDocuments>;
   readonly cachedTopicDocumentsByTopicId: Map<string, TopicCompanionDocuments>;
-  readonly validIdentifierString: (rawValue: ExternalValue) => string;
+  readonly validIdentifierString: (rawValue: unknown) => string;
   readonly buildSpaceSectionOutlineTopics: (
     spaceSlug: string,
     rootFolder: string,
-    sections: readonly ExternalValue[],
+    sections: readonly unknown[],
   ) => SpaceSectionOutline["topics"];
   readonly publishSpaceSectionOutline: () => void;
   readonly observeCurrentPageOutlineTopic: (
     resolved: URL | null,
-    parsed: ExternalValue,
+    parsed: unknown,
   ) => void;
   readonly observeSpacePostsList: (
     resolved: URL,
-    parsed: ExternalValue,
+    parsed: unknown,
     headers: Readonly<Record<string, string>>,
     withCredentials: boolean,
   ) => void;
@@ -59,7 +59,7 @@ export function createSpaceOutlineMetadataObserver({
   const spaceOverviewPath = /^\/c\/([^/]+)\/?$/i;
   const spacePostRoutePath = /^\/c\/([^/]+)\/(?!sections\/?$)([^/]+)\/?$/i;
 
-  function maybePublishSpaceOutline(parsed: ExternalValue): void {
+  function maybePublishSpaceOutline(parsed: unknown): void {
     if (!isObjectRecord(parsed)) {
       return;
     }
@@ -121,7 +121,7 @@ export function createSpaceOutlineMetadataObserver({
 
   function observeSpaceAndFilesMetadata(
     resolved: URL | null,
-    parsed: ExternalValue,
+    parsed: unknown,
     currentTopicId: string,
     headers: Readonly<Record<string, string>>,
     withCredentials: boolean,

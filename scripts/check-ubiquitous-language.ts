@@ -45,14 +45,17 @@ function isDocOrHtmlTarget(normalizedPath: string): boolean {
     return false;
   }
 
-  return (
-    normalizedPath === "README.md" ||
-    normalizedPath === "AGENTS.md" ||
-    normalizedPath === "SECURITY.md" ||
-    normalizedPath === "CONTRIBUTING.md" ||
-    /^docs\/.*\.md$/i.test(normalizedPath) ||
-    /^src\/[^/]+\.html$/i.test(normalizedPath)
-  );
+  const isRootGuide = [
+    "README.md",
+    "AGENTS.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
+  ].includes(normalizedPath);
+
+  const isDocumentationPage = /^docs\/.*\.md$/i.test(normalizedPath);
+  const isExtensionPage = /^src\/[^/]+\.html$/i.test(normalizedPath);
+
+  return isRootGuide || isDocumentationPage || isExtensionPage;
 }
 
 function isTypeScriptTarget(normalizedPath: string): boolean {
@@ -264,14 +267,14 @@ function runCli(): void {
   const violations = checkRepositoryUbiquitousLanguage(process.cwd());
 
   if (violations.length > 0) {
-    console.error(
-      `Ubiquitous language violations (${violations.length}):\n${violations.join("\n")}`,
+    process.stderr.write(
+      `Ubiquitous language violations (${violations.length}):\n${violations.join("\n")}\n`,
     );
 
     process.exit(1);
   }
 
-  console.log("Ubiquitous language check passed.");
+  process.stdout.write("Ubiquitous language check passed.\n");
 }
 
 if (

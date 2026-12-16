@@ -1,7 +1,4 @@
-import {
-  externalRecord,
-  type ExternalValue,
-} from "../security/external-values.ts";
+import { externalRecord } from "../security/external-values.ts";
 import { safeMediaUrl } from "../security/security.ts";
 import { sanitizeMarkdownText } from "./topic-markdown.ts";
 import { resolveSafeUrl, stringField } from "./topic-asset-urls.ts";
@@ -12,7 +9,7 @@ import type {
 
 const YOUTUBE_EMBED_HOST_PATTERN = /(?:^|\.)youtube(?:-nocookie)?\.com$/i;
 
-const YOUTUBE_EMBED_PATH_PATTERN = /^\/embed\/([A-Za-z0-9_-]{6,})/i;
+const YOUTUBE_EMBED_PATH_PATTERN = /^\/embed\/([\w-]{6,})/i;
 
 function extractYouTubeVideoId(url: string): string {
   const parsed = new URL(url);
@@ -119,7 +116,7 @@ function selectPreferredEmbedUrl(
  * on a topic or post payload, normalizing iframe/embed URLs when needed.
  */
 export function extractFeaturedMediaEmbed(
-  payload: ExternalValue,
+  payload: unknown,
   pageUrl: string,
 ): { readonly url: string; readonly title: string } | null {
   const root = externalRecord(payload);

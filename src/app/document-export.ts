@@ -18,6 +18,8 @@ import { safeMediaUrl } from "../lib/security/security.ts";
 import { bytesFromBase64 } from "../background-media.ts";
 import { peekUniqueDocumentFilename } from "./document-batch-state.ts";
 
+const HIDDEN_FRAME_LOAD_TIMEOUT_MS = 15_000;
+
 interface DocumentExportDependencies {
   readonly currentDownloadSubfolder: () => string;
   readonly existingDownloads: () => ReadonlySet<string> | null;
@@ -27,142 +29,142 @@ interface DocumentExportDependencies {
   ) => boolean;
 }
 
+function slidesStartUrl(safeUrl: string): string {
+  const parsed = new URL(safeUrl);
+  const slideParam = parsed.searchParams.get("slide");
+
+  if (slideParam !== null && /^\d+$/.test(slideParam)) {
+    parsed.searchParams.delete("slide");
+  }
+
+  return parsed.href;
+}
+
+async function waitForHiddenFrameLoad(
+  frame: HTMLIFrameElement,
+  signal: AbortSignal,
+): Promise<void> {
+  if (signal.aborted) {
+    throw new DOMException("Download cancelled", "AbortError");
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const state = { done: false };
+
+    const cleanup = (): void => {
+      clearTimeout(timer);
+      frame.removeEventListener("load", onLoad);
+      signal.removeEventListener("abort", onAbort);
+    };
+
+    const finishResolve = (): void => {
+      if (state.done) {
+        return;
+      }
+
+      state.done = true;
+      cleanup();
+      resolve();
+    };
+
+    const onLoad = (): void => finishResolve();
+
+    const onAbort = (): void => {
+      if (state.done) {
+        return;
+      }
+
+      state.done = true;
+      cleanup();
+      reject(new DOMException("Download cancelled", "AbortError"));
+    };
+
+    const timer = setTimeout(finishResolve, HIDDEN_FRAME_LOAD_TIMEOUT_MS);
+
+    frame.addEventListener("load", onLoad, { once: true });
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function resolvedBatchAssetName(
+  topicTitle: string,
+  rawName: string,
+  extension: string,
+  fallbackStem: string,
+  sourceUrl?: string,
+  ordinalBySource?: ReadonlyMap<string, number>,
+): string {
+  const formatted = formatTopicAssetStem({
+    topicTitle,
+    rawName: rawName || fallbackStem,
+    sourceUrl,
+    ordinalBySource,
+  });
+
+  return prefixedDocumentFilename(
+    formatted.prefixTitle,
+    formatted.rawName,
+    extension,
+    fallbackStem,
+  );
+}
+
+function collectDocumentSourceUrls(
+  documents: TopicCompanionDocuments | undefined,
+): readonly (string | undefined)[] {
+  if (!documents) {
+    return [];
+  }
+
+  return [
+    ...documents.pdfs.map((asset) => asset.sourceUrl),
+    ...(documents.files ?? []).map((asset) => asset.sourceUrl),
+    ...documents.images.map((asset) => asset.sourceUrl),
+    ...documents.diagrams.map((asset) => asset.sourceUrl),
+    ...documents.slides.map((asset) => asset.sourceUrl),
+  ];
+}
+
+async function exportViaHiddenFrame<Value>(options: {
+  readonly url: string;
+  readonly framePrefix: string;
+  readonly messageType: "export-diagram-svg" | "export-slides-pdf";
+  readonly width: number;
+  readonly height: number;
+  readonly signal: AbortSignal;
+}): Promise<Value | undefined> {
+  const safeUrl = safeMediaUrl(options.url);
+
+  if (!safeUrl) {
+    throw new Error("Unsafe export target URL.");
+  }
+
+  const frameToken = `${options.framePrefix}${crypto.randomUUID()}`;
+  const frame = document.createElement("iframe");
+
+  frame.name = frameToken;
+  frame.src = safeUrl;
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  frame.style.cssText = `position:fixed;left:-10000px;top:-10000px;width:${options.width}px;height:${options.height}px;opacity:0;pointer-events:none;border:0;`;
+  document.body.append(frame);
+
+  try {
+    await waitForHiddenFrameLoad(frame, options.signal);
+
+    return (await chrome.runtime.sendMessage({
+      type: options.messageType,
+      url: safeUrl,
+      frameToken,
+    }));
+  } finally {
+    frame.remove();
+  }
+}
+
 export function createDocumentExportService(
   dependencies: DocumentExportDependencies,
 ) {
-  async function waitForHiddenFrameLoad(
-    frame: HTMLIFrameElement,
-    signal: AbortSignal,
-  ): Promise<void> {
-    if (signal.aborted) {
-      throw new DOMException("Download cancelled", "AbortError");
-    }
-
-    await new Promise<void>((resolve, reject) => {
-      const state = { done: false };
-
-      const cleanup = (): void => {
-        clearTimeout(timer);
-        frame.removeEventListener("load", onLoad);
-        signal.removeEventListener("abort", onAbort);
-      };
-
-      const finishResolve = (): void => {
-        if (state.done) {
-          return;
-        }
-
-        state.done = true;
-        cleanup();
-        resolve();
-      };
-
-      const onLoad = (): void => finishResolve();
-
-      const onAbort = (): void => {
-        if (state.done) {
-          return;
-        }
-
-        state.done = true;
-        cleanup();
-        reject(new DOMException("Download cancelled", "AbortError"));
-      };
-
-      const timer = setTimeout(finishResolve, 15000);
-
-      frame.addEventListener("load", onLoad, { once: true });
-      signal.addEventListener("abort", onAbort, { once: true });
-    });
-  }
-
-  function slidesStartUrl(safeUrl: string): string {
-    const parsed = new URL(safeUrl);
-    const slideParam = parsed.searchParams.get("slide");
-
-    if (slideParam !== null && /^\d+$/.test(slideParam)) {
-      parsed.searchParams.delete("slide");
-    }
-
-    return parsed.href;
-  }
-
-  async function exportViaHiddenFrame<T>(options: {
-    readonly url: string;
-    readonly framePrefix: string;
-    readonly messageType: "export-diagram-svg" | "export-slides-pdf";
-    readonly width: number;
-    readonly height: number;
-    readonly signal: AbortSignal;
-  }): Promise<T | undefined> {
-    const safeUrl = safeMediaUrl(options.url);
-
-    if (!safeUrl) {
-      throw new Error("Unsafe export target URL.");
-    }
-
-    const frameToken = `${options.framePrefix}${crypto.randomUUID()}`;
-    const frame = document.createElement("iframe");
-
-    frame.name = frameToken;
-    frame.src = safeUrl;
-    frame.setAttribute("aria-hidden", "true");
-    frame.tabIndex = -1;
-    frame.style.cssText = `position:fixed;left:-10000px;top:-10000px;width:${options.width}px;height:${options.height}px;opacity:0;pointer-events:none;border:0;`;
-    document.body.append(frame);
-
-    try {
-      await waitForHiddenFrameLoad(frame, options.signal);
-
-      return (await chrome.runtime.sendMessage({
-        type: options.messageType,
-        url: safeUrl,
-        frameToken,
-      })) as T | undefined;
-    } finally {
-      frame.remove();
-    }
-  }
-
-  function resolvedBatchAssetName(
-    topicTitle: string,
-    rawName: string,
-    extension: string,
-    fallbackStem: string,
-    sourceUrl?: string,
-    ordinalBySource?: ReadonlyMap<string, number>,
-  ): string {
-    const formatted = formatTopicAssetStem({
-      topicTitle,
-      rawName: rawName || fallbackStem,
-      sourceUrl,
-      ordinalBySource,
-    });
-
-    return prefixedDocumentFilename(
-      formatted.prefixTitle,
-      formatted.rawName,
-      extension,
-      fallbackStem,
-    );
-  }
-
-  function collectDocumentSourceUrls(
-    documents: TopicCompanionDocuments | undefined,
-  ): readonly (string | undefined)[] {
-    if (!documents) {
-      return [];
-    }
-
-    return [
-      ...documents.pdfs.map((asset) => asset.sourceUrl),
-      ...(documents.files ?? []).map((asset) => asset.sourceUrl),
-      ...documents.images.map((asset) => asset.sourceUrl),
-      ...documents.diagrams.map((asset) => asset.sourceUrl),
-      ...documents.slides.map((asset) => asset.sourceUrl),
-    ];
-  }
-
   function existingDocumentFilenameOnDisk(
     asset: TopicFileAsset,
     topicTitle: string,
@@ -263,14 +265,16 @@ export function createDocumentExportService(
     readonly mime: string;
   }> {
     if (link.kind === "diagram") {
-      const diagramResponse = await exportViaHiddenFrame<ExportDiagramResponse>({
-        url: link.url,
-        framePrefix: "opfs-media-packager-diagram-frame:",
-        messageType: "export-diagram-svg",
-        width: 1280,
-        height: 800,
-        signal,
-      });
+      const diagramResponse = await exportViaHiddenFrame<ExportDiagramResponse>(
+        {
+          url: link.url,
+          framePrefix: "opfs-media-packager-diagram-frame:",
+          messageType: "export-diagram-svg",
+          width: 1280,
+          height: 800,
+          signal,
+        },
+      );
 
       if (!diagramResponse?.svg || diagramResponse.ok === false) {
         throw new Error(

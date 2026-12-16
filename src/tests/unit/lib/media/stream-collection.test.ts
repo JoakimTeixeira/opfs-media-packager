@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import {
@@ -111,7 +111,7 @@ test("should ignore incomplete observations and retain the richer non-master rec
       ],
       subtitles: [{ url: "https://cdn.example/en.vtt" }, {}, null],
     },
-  ] as ExternalValue as readonly MergeableStream[]);
+  ] as unknown as readonly MergeableStream[]);
 
   assert.equal(streams.length, 2);
   assert.equal(streams[1]?.kind, "media");

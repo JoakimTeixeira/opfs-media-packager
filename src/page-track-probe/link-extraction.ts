@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import { scoreLinkedVideoUrl as scoreSharedLinkedVideoUrl } from "../lib/materials/linked-video.ts";
 import {
   removeHtmlTags,
@@ -36,9 +36,14 @@ const ignoredLinkKeys = new Set([
   "sections",
 ]);
 
+const HLS_PATH_SCORE = 5;
+const QUALITY_PATH_PENALTY = -3;
+const MAX_LINKED_URL_CANDIDATES = 5;
+const MAX_JSON_LINK_SEARCH_VISITS = 5000;
+
 export function isObjectRecord(
-  value: ExternalValue,
-): value is Record<string, ExternalValue> {
+  value: unknown,
+): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object");
 }
 
@@ -50,7 +55,7 @@ export function tryParseUrl(value: string, base = location.href): URL | null {
   }
 }
 
-export function tryParseJson(value: string): ExternalValue {
+export function tryParseJson(value: string): unknown {
   try {
     return JSON.parse(value);
   } catch {
@@ -66,7 +71,7 @@ export function isSafeHttpsUrl(value: string): boolean {
   );
 }
 
-export function embeddedMediaUrl(value: ExternalValue): string {
+export function embeddedMediaUrl(value: unknown): string {
   if (!isObjectRecord(value)) {
     return "";
   }
@@ -84,8 +89,8 @@ export function embeddedMediaUrl(value: ExternalValue): string {
 export function scoreManifestUrl(url: string): number {
   return (
     (/playlist\.m3u8|master\.m3u8/i.test(url) ? 10 : 0) +
-    (/\/hls\//i.test(url) ? 5 : 0) +
-    (/\/\d{3,4}p\//i.test(url) ? -3 : 0)
+    (/\/hls\//i.test(url) ? HLS_PATH_SCORE : 0) +
+    (/\/\d{3,4}p\//i.test(url) ? QUALITY_PATH_PENALTY : 0)
   );
 }
 
@@ -159,15 +164,15 @@ function topScoredUrls(scored: ReadonlyMap<string, number>): string[] {
   return [...scored.entries()]
     .sort((left, right) => right[1] - left[1])
     .map(([url]) => url)
-    .slice(0, 5);
+    .slice(0, MAX_LINKED_URL_CANDIDATES);
 }
 
-function childValuesSkippingIgnoredKeys(node: object): ExternalValue[] {
+function childValuesSkippingIgnoredKeys(node: object): unknown[] {
   if (Array.isArray(node)) {
     return [...node].reverse();
   }
 
-  return Object.entries(node as Record<string, ExternalValue>)
+  return Object.entries(node as Record<string, unknown>)
     .filter(([key]) => !ignoredLinkKeys.has(key.toLowerCase()))
     .map(([, value]) => value);
 }
@@ -195,14 +200,14 @@ function scoreLinkedUrlsInString(
 }
 
 export function extractLinkedUrlsFromJson(
-  root: ExternalValue,
+  root: unknown,
   currentUrl: string,
 ): string[] {
   const scored = new Map<string, number>();
-  const stack: ExternalValue[] = [root];
+  const stack: unknown[] = [root];
   const cursor = { visited: 0 };
 
-  while (stack.length && cursor.visited < 5000) {
+  while (stack.length && cursor.visited < MAX_JSON_LINK_SEARCH_VISITS) {
     cursor.visited += 1;
     const current = stack.pop();
 
@@ -264,19 +269,20 @@ export function extractTitleFromHtml(html: string): string {
 }
 
 export function extractPropsTitle(
-  parsed: Record<string, ExternalValue>,
+  parsed: Record<string, unknown>,
 ): string {
   const post = isObjectRecord(parsed.post) ? parsed.post : null;
   const item = isObjectRecord(parsed.lesson) ? parsed.lesson : null;
 
   const candidate =
-    post?.name ||
-    post?.title ||
-    item?.name ||
-    item?.title ||
-    parsed.name ||
-    parsed.title ||
-    "";
+    [
+      post?.name,
+      post?.title,
+      item?.name,
+      item?.title,
+      parsed.name,
+      parsed.title,
+    ].find(Boolean) || "";
 
   return typeof candidate === "string" && candidate.trim()
     ? cleanLinkedPageTitle(candidate)

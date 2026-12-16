@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import nodeVm from "node:vm";
 import { expect } from "vitest";
 import {
@@ -23,7 +23,7 @@ export function createProbeSandbox({
   class ProbeHTMLElement {
     readonly dataset: Record<string, string>;
 
-    constructor(value: ExternalValue) {
+    constructor(value: unknown) {
       this.dataset = { props: JSON.stringify(value) };
     }
 
@@ -33,10 +33,10 @@ export function createProbeSandbox({
   }
 
   const listeners: MessageListener[] = [];
-  const postedMessages: { data: ExternalValue; origin: string }[] = [];
+  const postedMessages: { data: unknown; origin: string }[] = [];
   const scheduledDelays: number[] = [];
   const parsedLocation = new URL(pageUrl);
-  const frameRef: { vmWindow: ExternalValue } = { vmWindow: null };
+  const frameRef: { vmWindow: unknown } = { vmWindow: null };
 
   const windowObj: ProbeWindow = {
     location: parsedLocation,
@@ -45,7 +45,7 @@ export function createProbeSandbox({
         listeners.push(listener);
       }
     },
-    postMessage(data: ExternalValue, origin: string) {
+    postMessage(data: unknown, origin: string) {
       postedMessages.push({ data, origin });
 
       queueMicrotask(() => {
@@ -84,7 +84,7 @@ export function createProbeSandbox({
     Uint8Array,
     atob,
     btoa,
-    setTimeout(callback: (...args: ExternalValue[]) => void, delay = 0) {
+    setTimeout(callback: (...args: unknown[]) => void, delay = 0) {
       scheduledDelays.push(delay);
 
       return setTimeout(callback, 0);

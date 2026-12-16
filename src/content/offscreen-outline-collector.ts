@@ -1,5 +1,8 @@
 import type { TrackOutline } from "../lib/track/track-plan.ts";
 
+const OUTLINE_SETTLE_DELAY_MS = 250;
+const OUTLINE_COLLECTION_TIMEOUT_MS = 3800;
+
 export function collectOffscreenOutline(
   requestId: string,
   expandSidebarSections: () => void,
@@ -57,10 +60,10 @@ export function collectOffscreenOutline(
       clearTimeout(state.settleTimer);
     }
 
-    state.settleTimer = setTimeout(finish, 250);
+    state.settleTimer = setTimeout(finish, OUTLINE_SETTLE_DELAY_MS);
   }
 
-  const hardTimer = setTimeout(finish, 3800);
+  const hardTimer = setTimeout(finish, OUTLINE_COLLECTION_TIMEOUT_MS);
 
   observer.observe(document.documentElement || document, {
     childList: true,

@@ -23,10 +23,7 @@ export {
   annotateMarkdownWithDownloadedArtifacts,
   type DownloadedArtifactAnnotation,
 } from "./topic-markdown-artifacts.ts";
-import {
-  externalRecord,
-  type ExternalValue,
-} from "../security/external-values.ts";
+import { externalRecord } from "../security/external-values.ts";
 import {
   BLOCK_TIPTAP_TYPES,
   type TiptapEntityRef,
@@ -41,13 +38,14 @@ export type {
 
 function renderHeading(node: TiptapNode, context: RenderContext): string {
   const attrs = externalRecord(node.attrs);
+  const MAX_HEADING_LEVEL = 6;
 
   const rawLevel =
     typeof attrs?.level === "number" && Number.isFinite(attrs.level)
       ? Math.trunc(attrs.level)
       : 1;
 
-  const level = Math.min(6, Math.max(1, rawLevel));
+  const level = Math.min(MAX_HEADING_LEVEL, Math.max(1, rawLevel));
 
   const text = cleanInlineBlockText(renderInlineNodes(node.content, context));
 
@@ -212,6 +210,7 @@ function collectCodeText(nodes: readonly TiptapNode[] | undefined): string {
 
 function renderCodeBlock(node: TiptapNode): string {
   const attrs = externalRecord(node.attrs);
+  const MIN_CODE_FENCE_LENGTH = 3;
   const rawLang = stringAttr(attrs, "language", "lang");
   const lang = rawLang.replace(/[`\r\n]/g, "");
   const code = collectCodeText(node.content).replace(/\r?\n$/, "");
@@ -220,7 +219,9 @@ function renderCodeBlock(node: TiptapNode): string {
     return "";
   }
 
-  const fence = "`".repeat(Math.max(3, longestBacktickRun(code) + 1));
+  const fence = "`".repeat(
+    Math.max(MIN_CODE_FENCE_LENGTH, longestBacktickRun(code) + 1),
+  );
 
   return `${fence}${lang}\n${code}\n${fence}`;
 }
@@ -283,7 +284,7 @@ function renderBlocks(
   return nodes.map((node) => renderBlockNode(node, state)).filter(Boolean);
 }
 
-function extractTopLevelNodes(doc: ExternalValue): readonly TiptapNode[] {
+function extractTopLevelNodes(doc: unknown): readonly TiptapNode[] {
   const record = externalRecord(doc);
 
   if (!record) {
@@ -295,11 +296,11 @@ function extractTopLevelNodes(doc: ExternalValue): readonly TiptapNode[] {
     (!record.type && Array.isArray(record.content))
   ) {
     return Array.isArray(record.content)
-      ? (record.content as readonly TiptapNode[])
+      ? record.content
       : [];
   }
 
-  return typeof record.type === "string" ? [record as TiptapNode] : [];
+  return typeof record.type === "string" ? [record] : [];
 }
 
 function isConvertedBulletParagraph(
@@ -350,7 +351,7 @@ function renderBlocksWithTightBullets(
 }
 
 function renderTiptapWithContext(
-  doc: ExternalValue,
+  doc: unknown,
   options?: {
     readonly title?: string;
     readonly pageUrl?: string;

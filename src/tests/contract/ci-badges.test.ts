@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../lib/security/external-values.ts";
+
 import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
@@ -15,9 +15,9 @@ const generatorPath = path.resolve("scripts/create-ci-badges.ts");
 
 function runBadgeGenerator(
   reports: {
-    harness: Record<string, ExternalValue>;
-    tests: Record<string, ExternalValue>;
-    coverage: Record<string, ExternalValue>;
+    harness: Record<string, unknown>;
+    tests: Record<string, unknown>;
+    coverage: Record<string, unknown>;
   },
   sourceRoot?: string,
 ) {
@@ -52,7 +52,7 @@ function runBadgeGenerator(
   const readBadge = (fileName: string) =>
     JSON.parse(
       readFileSync(path.join(outputDirectory, fileName), "utf8"),
-    ) as Record<string, ExternalValue>;
+    ) as Record<string, unknown>;
 
   return { temporaryDirectory, readBadge };
 }

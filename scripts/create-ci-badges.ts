@@ -1,7 +1,9 @@
-import type { ExternalValue } from "../src/lib/security/external-values.ts";
+
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+
+const MIN_BRANCH_COVERAGE_PERCENT = 96;
 
 const [harnessPath, testPath, coveragePath, outputPath, sourceRootArg] =
   process.argv.slice(2);
@@ -21,26 +23,26 @@ const [harnessReport, testReport, coverageReport] = await Promise.all(
 );
 
 type HarnessReport = {
-  level?: { index?: ExternalValue };
-  score?: { earned?: ExternalValue; max?: ExternalValue };
+  level?: { index?: unknown };
+  score?: { earned?: unknown; max?: unknown };
 };
 
 type TestReport = {
-  numTotalTests?: ExternalValue;
-  numPassedTests?: ExternalValue;
-  numFailedTests?: ExternalValue;
+  numTotalTests?: unknown;
+  numPassedTests?: unknown;
+  numFailedTests?: unknown;
 };
 
 type CoverageReport = {
   total?: {
-    lines?: { pct?: ExternalValue };
-    branches?: { pct?: ExternalValue };
+    lines?: { pct?: unknown };
+    branches?: { pct?: unknown };
   };
 };
 
-function numericMetric(metric: ExternalValue): number {
+function numericMetric(metric: unknown): number {
   if (typeof metric !== "number" || !Number.isFinite(metric)) {
-    throw new Error("CI reports are missing a required numeric metric.");
+    throw new TypeError("CI reports are missing a required numeric metric.");
   }
 
   return metric;
@@ -192,7 +194,7 @@ const badges = {
   "branch-coverage.json": badge(
     "branch coverage",
     `${branchCoverage}%`,
-    branchCoverage >= 96 ? "brightgreen" : "red",
+    branchCoverage >= MIN_BRANCH_COVERAGE_PERCENT ? "brightgreen" : "red",
   ),
   "node.json": badge("node", `v${process.versions.node}`, "brightgreen"),
   "typescript.json": badge(

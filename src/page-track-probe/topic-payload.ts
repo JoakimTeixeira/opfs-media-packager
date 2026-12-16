@@ -9,14 +9,14 @@ import {
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
 import { isEmbeddedVideoPlayerUrl } from "../lib/media/embed-player.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import { firstStringField } from "./subtitle-records.ts";
 import { extractPropsTitle, isObjectRecord } from "./link-extraction.ts";
 
 export function nestedTopicField(
-  payload: ExternalValue,
+  payload: unknown,
   field: string,
-): ExternalValue {
+): unknown {
   if (!isObjectRecord(payload)) {
     return null;
   }
@@ -37,12 +37,12 @@ const GENERIC_ITEM_KEYS: readonly string[] = [
 ];
 
 function recordHasGenericTopicKey(
-  record: Record<string, ExternalValue>,
+  record: Record<string, unknown>,
 ): boolean {
   return GENERIC_ITEM_KEYS.some((key) => key in record);
 }
 
-export function looksLikeGenericTopicPayload(parsed: ExternalValue): boolean {
+export function looksLikeGenericTopicPayload(parsed: unknown): boolean {
   if (!isObjectRecord(parsed)) {
     return false;
   }
@@ -60,7 +60,7 @@ export function looksLikeGenericTopicPayload(parsed: ExternalValue): boolean {
   );
 }
 
-function hasUsableRichTextValue(value: ExternalValue): boolean {
+function hasUsableRichTextValue(value: unknown): boolean {
   if (typeof value === "string") {
     return value.trim().length > 0;
   }
@@ -68,7 +68,7 @@ function hasUsableRichTextValue(value: ExternalValue): boolean {
   return isObjectRecord(value) && Object.keys(value).length > 0;
 }
 
-export function extractRichTextField(payload: ExternalValue): ExternalValue {
+export function extractRichTextField(payload: unknown): unknown {
   for (const key of [
     "rich_text_body",
     "tiptap_body",
@@ -106,19 +106,32 @@ function withQuizMarkdown(
   return Object.freeze({ ...base, markdown: combinedMarkdown });
 }
 
-function extractBodyHtmlField(payload: Record<string, ExternalValue>): string {
+function extractBodyHtmlField(payload: Record<string, unknown>): string {
   const item = isObjectRecord(payload.lesson) ? payload.lesson : null;
   const post = isObjectRecord(payload.post) ? payload.post : null;
 
-  return (
-    firstStringField(payload, ["body_html", "body_trix_content"]) ||
-    (item ? firstStringField(item, ["body_html", "body_trix_content"]) : "") ||
-    (post ? firstStringField(post, ["body_html", "body_trix_content"]) : "")
-  );
+  const payloadBody = firstStringField(payload, [
+    "body_html",
+    "body_trix_content",
+  ]);
+
+  if (payloadBody) {
+    return payloadBody;
+  }
+
+  const itemBody = item
+    ? firstStringField(item, ["body_html", "body_trix_content"])
+    : "";
+
+  if (itemBody) {
+    return itemBody;
+  }
+
+  return post ? firstStringField(post, ["body_html", "body_trix_content"]) : "";
 }
 
 export function extractDocumentsFromPayload(
-  payload: ExternalValue,
+  payload: unknown,
   title: string,
   pageUrl: string,
 ): TopicCompanionDocuments | null {

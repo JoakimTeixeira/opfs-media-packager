@@ -1,4 +1,4 @@
-import type { ThrownValue } from "./lib/security/external-values.ts";
+
 
 interface DownloadByteProgressDelta {
   readonly id: number;
@@ -100,7 +100,7 @@ export function waitForBrowserDownload(
           );
         }
       },
-      (error: ThrownValue) => settle(() => reject(error)),
+      (error: unknown) => settle(() => reject(error)),
     );
   });
 }

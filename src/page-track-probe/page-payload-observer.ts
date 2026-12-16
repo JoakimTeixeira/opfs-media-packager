@@ -14,15 +14,22 @@ import {
   tryParseJson,
   tryParseUrl,
 } from "./link-extraction.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type { ExtractedMedia, ObservedState, ProbedStream } from "./types.ts";
+
+const MAX_GENERIC_JSON_RESPONSE_LENGTH = 4_000_000;
+const SIDEBAR_ROUTE_SECTION_ID_INDEX = 2;
+const SIDEBAR_ROUTE_TOPIC_ID_INDEX = 3;
+
+const SIDEBAR_ROUTE_PATH =
+  /^\/c\/([^/]+)\/sections\/([^/]+)\/lessons\/([^/]+)/i;
 
 interface PagePayloadObserverDependencies {
   readonly observedState: ObservedState;
   readonly cachedFileAttachmentsByTopicId: Map<string, TopicCompanionDocuments>;
   readonly cachedTopicDocumentsByTopicId: Map<string, TopicCompanionDocuments>;
   readonly knownTopicsById: Map<string, { readonly title: string }>;
-  readonly extractTopicsFromJson: (parsed: ExternalValue) => void;
+  readonly extractTopicsFromJson: (parsed: unknown) => void;
   readonly cacheExtractedStream: (
     topicId: string,
     media: ExtractedMedia,
@@ -30,19 +37,19 @@ interface PagePayloadObserverDependencies {
     linkedUrls: readonly string[],
   ) => ProbedStream;
   readonly collectSupplementaryLinkedPostUrls: (
-    payload: ExternalValue,
+    payload: unknown,
     pageUrl: string,
   ) => readonly string[];
   readonly observeSpaceAndFilesMetadata: (
     resolved: URL | null,
-    parsed: ExternalValue,
+    parsed: unknown,
     currentTopicId: string,
     headers: Readonly<Record<string, string>>,
     withCredentials: boolean,
   ) => void;
   readonly observeCurrentSpacePostDetail: (
     resolved: URL,
-    parsed: ExternalValue,
+    parsed: unknown,
   ) => void;
   readonly emitObservedMediaTracks: (media: ExtractedMedia) => void;
   readonly decodeApiTrackEnvelope: (
@@ -56,6 +63,185 @@ interface PagePayloadObserverDependencies {
   readonly emitCurrentTrackStream: (
     stream: Pick<ProbedStream, "url" | "mediaUrl" | "embedUrl">,
   ) => void;
+}
+
+function parseGenericJsonPayload(text: string): unknown {
+  if (!text || text.length > MAX_GENERIC_JSON_RESPONSE_LENGTH) {
+    return null;
+  }
+
+  const trimmed = text.trimStart();
+
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+    return null;
+  }
+
+  return tryParseJson(trimmed) || null;
+}
+
+function currentTopicRouteIdentifiers(): {
+  readonly topicId: string;
+  readonly sectionId: string;
+} {
+  const route = SIDEBAR_ROUTE_PATH.exec(location.pathname);
+  const queryTopicId = new URLSearchParams(location.search).get("conteudo");
+
+  return {
+    sectionId: route?.[SIDEBAR_ROUTE_SECTION_ID_INDEX] || "",
+    topicId: route?.[SIDEBAR_ROUTE_TOPIC_ID_INDEX] || queryTopicId || "",
+  };
+}
+
+function observeResponseMetadata(
+  dependencies: PagePayloadObserverDependencies,
+  resolved: URL | null,
+  parsed: unknown,
+  currentTopicId: string,
+  headers: Readonly<Record<string, string>>,
+  withCredentials: boolean,
+): void {
+  dependencies.observeSpaceAndFilesMetadata(
+    resolved,
+    parsed,
+    currentTopicId,
+    headers,
+    withCredentials,
+  );
+
+  if (
+    resolved &&
+    /\/internal_api\/(?:media_settings|media_transcripts|spaces\/\d+\/posts\/|post_details)\b/i.test(
+      resolved.pathname,
+    )
+  ) {
+    dependencies.emitObservedMediaTracks(extractMediaFromJson(parsed));
+  }
+
+  if (resolved) {
+    dependencies.observeCurrentSpacePostDetail(resolved, parsed);
+  }
+}
+
+function observeCurrentTopicPayload(
+  dependencies: PagePayloadObserverDependencies,
+  {
+    resolved,
+    parsed,
+    currentTopicId,
+    currentSectionId,
+    text,
+    headers,
+    withCredentials,
+  }: CurrentTopicPayloadInput,
+): void {
+  if (isObjectRecord(parsed) && typeof parsed.content === "string") {
+    dependencies
+      .decodeApiTrackEnvelope(text, currentTopicId)
+      .then(({ validEnvelope, stream }) => {
+        if (!validEnvelope) {
+          return;
+        }
+
+        dependencies.observedState.apiTrackTemplate = Object.freeze({
+          url: resolved.href,
+          headers: Object.freeze({ ...headers }),
+          withCredentials,
+          topicIdToken: currentTopicId,
+        });
+
+        if (stream) {
+          dependencies.emitCurrentTrackStream(stream);
+        }
+      })
+      .catch(() => {});
+
+    return;
+  }
+
+  observeGenericTopic(
+    dependencies,
+    resolved,
+    parsed,
+    currentTopicId,
+    currentSectionId,
+    headers,
+    withCredentials,
+  );
+}
+
+interface CurrentTopicPayloadInput {
+  readonly resolved: URL;
+  readonly parsed: unknown;
+  readonly currentTopicId: string;
+  readonly currentSectionId: string;
+  readonly text: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly withCredentials: boolean;
+}
+
+function observeGenericTopic(
+  dependencies: PagePayloadObserverDependencies,
+  resolved: URL,
+  parsed: unknown,
+  currentTopicId: string,
+  currentSectionId: string,
+  headers: Readonly<Record<string, string>>,
+  withCredentials: boolean,
+): void {
+  const media = extractMediaFromJson(parsed);
+  const embeddedVideo = extractFeaturedMediaEmbed(parsed, location.href);
+
+  const embedUrl = embeddedVideo
+    ? normalizeEmbedPlayerUrl(embeddedVideo.url)
+    : null;
+
+  if (!media.mediaUrl && !embedUrl && !looksLikeGenericTopicPayload(parsed)) {
+    return;
+  }
+
+  dependencies.observedState.genericTopicTemplate = Object.freeze({
+    url: resolved.href,
+    topicId: currentTopicId,
+    sectionId:
+      currentSectionId && resolved.href.includes(currentSectionId)
+        ? currentSectionId
+        : "",
+    headers: Object.freeze({ ...headers }),
+    withCredentials,
+  });
+
+  const cachedTitle =
+    dependencies.knownTopicsById.get(currentTopicId)?.title || "";
+
+  const combinedDocuments =
+    mergeTopicCompanionDocuments(
+      extractDocumentsFromPayload(parsed, cachedTitle, location.href),
+      dependencies.cachedFileAttachmentsByTopicId.get(currentTopicId),
+    ) ?? null;
+
+  if (combinedDocuments) {
+    dependencies.cachedTopicDocumentsByTopicId.set(
+      currentTopicId,
+      combinedDocuments,
+    );
+
+    dependencies.emitPageTopicDocuments(combinedDocuments);
+  }
+
+  if (media.mediaUrl) {
+    dependencies.cacheExtractedStream(
+      currentTopicId,
+      media,
+      combinedDocuments,
+      dependencies.collectSupplementaryLinkedPostUrls(parsed, location.href),
+    );
+
+    return;
+  }
+
+  if (embedUrl) {
+    dependencies.emitCurrentTrackStream({ url: "", mediaUrl: "", embedUrl });
+  }
 }
 
 export function createPagePayloadObserver({
@@ -73,67 +259,21 @@ export function createPagePayloadObserver({
   emitPageTopicDocuments,
   emitCurrentTrackStream,
 }: PagePayloadObserverDependencies) {
-  const sidebarRoutePath =
-    /^\/c\/([^/]+)\/sections\/([^/]+)\/lessons\/([^/]+)/i;
-
-  function observeCurrentGenericTopic(
-    resolved: URL,
-    parsed: ExternalValue,
-    currentTopicId: string,
-    currentSectionId: string,
-    headers: Readonly<Record<string, string>>,
-    withCredentials: boolean,
-  ): void {
-    const media = extractMediaFromJson(parsed);
-    const embeddedVideo = extractFeaturedMediaEmbed(parsed, location.href);
-
-    const embedUrl = embeddedVideo
-      ? normalizeEmbedPlayerUrl(embeddedVideo.url)
-      : null;
-
-    if (!media.mediaUrl && !embedUrl && !looksLikeGenericTopicPayload(parsed)) {
-      return;
-    }
-
-    observedState.genericTopicTemplate = Object.freeze({
-      url: resolved.href,
-      topicId: currentTopicId,
-      sectionId:
-        currentSectionId && resolved.href.includes(currentSectionId)
-          ? currentSectionId
-          : "",
-      headers: Object.freeze({ ...headers }),
-      withCredentials,
-    });
-
-    const cachedTitle = knownTopicsById.get(currentTopicId)?.title || "";
-
-    const combinedDocuments =
-      mergeTopicCompanionDocuments(
-        extractDocumentsFromPayload(parsed, cachedTitle, location.href),
-        cachedFileAttachmentsByTopicId.get(currentTopicId),
-      ) ?? null;
-
-    if (combinedDocuments) {
-      cachedTopicDocumentsByTopicId.set(currentTopicId, combinedDocuments);
-      emitPageTopicDocuments(combinedDocuments);
-    }
-
-    if (media.mediaUrl) {
-      cacheExtractedStream(
-        currentTopicId,
-        media,
-        combinedDocuments,
-        collectSupplementaryLinkedPostUrls(parsed, location.href),
-      );
-
-      return;
-    }
-
-    if (embedUrl) {
-      emitCurrentTrackStream({ url: "", mediaUrl: "", embedUrl });
-    }
-  }
+  const observerDependencies: PagePayloadObserverDependencies = {
+    observedState,
+    cachedFileAttachmentsByTopicId,
+    cachedTopicDocumentsByTopicId,
+    knownTopicsById,
+    extractTopicsFromJson,
+    cacheExtractedStream,
+    collectSupplementaryLinkedPostUrls,
+    observeSpaceAndFilesMetadata,
+    observeCurrentSpacePostDetail,
+    emitObservedMediaTracks,
+    decodeApiTrackEnvelope,
+    emitPageTopicDocuments,
+    emitCurrentTrackStream,
+  };
 
   function inspectGenericJsonResponse(
     requestUrl: string,
@@ -141,17 +281,7 @@ export function createPagePayloadObserver({
     headers: Readonly<Record<string, string>>,
     withCredentials = true,
   ): void {
-    if (!text || text.length > 4_000_000) {
-      return;
-    }
-
-    const trimmed = text.trimStart();
-
-    if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
-      return;
-    }
-
-    const parsed = tryParseJson(trimmed);
+    const parsed = parseGenericJsonPayload(text);
 
     if (!parsed) {
       return;
@@ -159,12 +289,12 @@ export function createPagePayloadObserver({
 
     extractTopicsFromJson(parsed);
     const resolved = tryParseUrl(requestUrl);
-    const route = sidebarRoutePath.exec(location.pathname);
-    const queryTopicId = new URLSearchParams(location.search).get("conteudo");
-    const currentSectionId = route?.[2] || "";
-    const currentTopicId = route?.[3] || queryTopicId || "";
 
-    observeSpaceAndFilesMetadata(
+    const { topicId: currentTopicId, sectionId: currentSectionId } =
+      currentTopicRouteIdentifiers();
+
+    observeResponseMetadata(
+      observerDependencies,
       resolved,
       parsed,
       currentTopicId,
@@ -172,53 +302,21 @@ export function createPagePayloadObserver({
       withCredentials,
     );
 
-    if (
-      resolved &&
-      /\/internal_api\/(?:media_settings|media_transcripts|spaces\/\d+\/posts\/|post_details)\b/i.test(
-        resolved.pathname,
-      )
-    ) {
-      emitObservedMediaTracks(extractMediaFromJson(parsed));
-    }
-
-    if (resolved) {
-      observeCurrentSpacePostDetail(resolved, parsed);
-    }
-
     if (!currentTopicId || !resolved?.href.includes(currentTopicId)) {
       return;
     }
 
-    if (isObjectRecord(parsed) && typeof parsed.content === "string") {
-      decodeApiTrackEnvelope(text, currentTopicId)
-        .then(({ validEnvelope, stream }) => {
-          if (!validEnvelope) {
-            return;
-          }
-
-          observedState.apiTrackTemplate = Object.freeze({
-            url: resolved.href,
-            headers: Object.freeze({ ...headers }),
-            withCredentials,
-            topicIdToken: currentTopicId,
-          });
-
-          if (stream) {
-            emitCurrentTrackStream(stream);
-          }
-        })
-        .catch(() => {});
-
-      return;
-    }
-
-    observeCurrentGenericTopic(
-      resolved,
-      parsed,
-      currentTopicId,
-      currentSectionId,
-      headers,
-      withCredentials,
+    observeCurrentTopicPayload(
+      observerDependencies,
+      {
+        resolved,
+        parsed,
+        currentTopicId,
+        currentSectionId,
+        text,
+        headers,
+        withCredentials,
+      },
     );
   }
 

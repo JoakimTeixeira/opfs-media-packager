@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import { test, expect } from "../../support/extension.ts";
 import {
   contentScript,
@@ -33,11 +33,11 @@ test("should extract past event links without main, strip event time prefixes, a
 
     await page.evaluate(
       ({ scriptSource }: { readonly scriptSource: string }) => {
-        const mockWindow = window as ExternalValue as MockChromeWindow;
+        const mockWindow = window as unknown as MockChromeWindow;
 
         mockWindow.chrome = {
           runtime: {
-            sendMessage(message: ExternalValue) {
+            sendMessage(message: unknown) {
               mockWindow.__recordMessage?.(message);
 
               return Promise.resolve({ ok: true });
@@ -121,23 +121,23 @@ test("should deduplicate card grid links, extract open dialog media and inline P
 
     const dialogProbeResult = await page.evaluate(
       async ({ scriptSource }: { readonly scriptSource: string }) => {
-        const mockWindow = window as ExternalValue as MockChromeWindow & {
+        const mockWindow = window as unknown as MockChromeWindow & {
           __documentListener?: (
             message: { type: string },
-            sender: ExternalValue,
-            sendResponse: (response: ExternalValue) => void,
+            sender: unknown,
+            sendResponse: (response: unknown) => void,
           ) => void;
         };
 
         mockWindow.chrome = {
           runtime: {
-            sendMessage(message: ExternalValue) {
+            sendMessage(message: unknown) {
               mockWindow.__recordMessage?.(message);
 
               return Promise.resolve({ ok: true });
             },
             onMessage: {
-              addListener(listener: ExternalValue) {
+              addListener(listener: unknown) {
                 mockWindow.__documentListener =
                   listener as typeof mockWindow.__documentListener;
               },
@@ -187,7 +187,7 @@ test("should deduplicate card grid links, extract open dialog media and inline P
 
         (0, eval)(scriptSource);
 
-        const callListener = (type: string): Promise<ExternalValue> =>
+        const callListener = (type: string): Promise<unknown> =>
           new Promise((resolve) => {
             mockWindow.__documentListener?.({ type }, {}, resolve);
           });
@@ -196,7 +196,7 @@ test("should deduplicate card grid links, extract open dialog media and inline P
         const directVideo = await callListener("collect-direct-video");
 
         const extracted = (await callListener("extract-topic-documents")) as {
-          readonly documents?: ExternalValue;
+          readonly documents?: unknown;
         };
 
         return { heading, directVideo, documents: extracted.documents };
@@ -228,7 +228,7 @@ test("should deduplicate card grid links, extract open dialog media and inline P
       readonly directVideo?: { readonly url?: string };
       readonly documents?: {
         readonly markdown?: string;
-        readonly images?: readonly ExternalValue[];
+        readonly images?: readonly unknown[];
         readonly pdfs?: readonly {
           readonly filename: string;
           readonly url: string;
@@ -271,12 +271,12 @@ test("should deduplicate card grid links, extract open dialog media and inline P
 
       const forumMessageTypes = await forumPage.evaluate(
         ({ scriptSource }: { readonly scriptSource: string }) => {
-          const mockWindow = window as ExternalValue as MockChromeWindow;
-          const messages: ExternalValue[] = [];
+          const mockWindow = window as unknown as MockChromeWindow;
+          const messages: unknown[] = [];
 
           mockWindow.chrome = {
             runtime: {
-              sendMessage(message: ExternalValue) {
+              sendMessage(message: unknown) {
                 messages.push(message);
 
                 return Promise.resolve({ ok: true });

@@ -7,6 +7,7 @@ import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
 import type {
   DiscoveredTopicStream,
   ProbedStream,
+  StoreDiscoveredTopicOptions,
   TrackScan,
 } from "./types.ts";
 import {
@@ -23,42 +24,130 @@ interface TrackTopicDiscoveryDependencies {
   ) => Promise<TrackScan | null>;
 }
 
+function hasInvalidPassiveDocuments(
+  scan: TrackScan,
+  topicIndex: number,
+  expectedTitle: string,
+  documents: TopicCompanionDocuments | undefined,
+  linkedPostMode = false,
+): boolean {
+  if (!documents) {
+    return false;
+  }
+
+  if (
+    isDuplicateDocumentsForOtherTopic(scan.discovered, topicIndex, documents)
+  ) {
+    return true;
+  }
+
+  return (
+    !linkedPostMode && isMismatchedTopicMarkdownTitle(expectedTitle, documents)
+  );
+}
+
+function withoutInvalidPassiveDocuments(
+  stream: ProbedStream,
+  invalidDocuments: boolean,
+): ProbedStream {
+  if (!invalidDocuments) {
+    return stream;
+  }
+
+  const { documents: _ignoredDocuments, ...streamWithoutDocuments } = stream;
+
+  return Object.freeze(streamWithoutDocuments);
+}
+
+function secondaryDocumentsAsExtraNote(
+  previous: DiscoveredTopicStream | undefined,
+  incoming: ProbedStream,
+  noteTitle: string,
+  linkedPostMode = false,
+): { readonly title: string; readonly sourceUrl?: string } | undefined {
+  if (!linkedPostMode || !previous?.documents || !incoming.documents) {
+    return undefined;
+  }
+
+  return {
+    title: noteTitle,
+    ...(incoming.sourceUrl ? { sourceUrl: incoming.sourceUrl } : {}),
+  };
+}
+
+function createDiscoveredTopicEntry(
+  scan: TrackScan,
+  topicIndex: number,
+  item: TrackScan["topics"][number],
+  stream: ProbedStream,
+  options: StoreDiscoveredTopicOptions | undefined,
+  invalidDocuments: boolean,
+): DiscoveredTopicStream {
+  const effectiveStream = withoutInvalidPassiveDocuments(
+    stream,
+    invalidDocuments,
+  );
+
+  const previous = scan.discovered.find(
+    (discovered) => discovered.topicIndex === topicIndex,
+  );
+
+  const noteTitle =
+    cleanLinkedTitle(effectiveStream.linkedTitle || "") || "Post";
+
+  const incomingVideoTitle = effectiveStream.linkedTitle
+    ? resolvedTopicTitle(item.fileTitle, effectiveStream.linkedTitle)
+    : item.fileTitle;
+
+  const secondaryAsExtraNote = secondaryDocumentsAsExtraNote(
+    previous,
+    effectiveStream,
+    noteTitle,
+    options?.linkedPostMode,
+  );
+
+  const merged = mergeCapturedStream(previous || null, effectiveStream, {
+    appendDistinctVideo: options?.appendDistinctVideo,
+    secondaryAsExtraNote,
+    primaryTitleForSplit: previous?.title || item.fileTitle,
+    incomingVideoTitle,
+  });
+
+  const title = resolvedEntryTitle(
+    item.fileTitle,
+    previous?.title,
+    effectiveStream.url ? effectiveStream.linkedTitle : undefined,
+    Boolean(merged.extraVideos?.length),
+  );
+
+  const sourceUrl =
+    (previous?.url ? previous.sourceUrl : effectiveStream.sourceUrl) ||
+    previous?.sourceUrl ||
+    item.url;
+
+  return Object.freeze({
+    ...merged,
+    title,
+    sourceUrl,
+    folderPath: item.folderPath,
+    topicIndex,
+  });
+}
+
 export function createTrackTopicDiscoveryService({
   updateTrackScan,
 }: TrackTopicDiscoveryDependencies) {
-  function scanWithCheckedAdvance(
-    scan: TrackScan,
-    countChecked: boolean,
-  ): TrackScan | null {
-    return countChecked
-      ? Object.freeze({
-          ...scan,
-          nextTopicIndex: Math.min(scan.topics.length, scan.nextTopicIndex + 1),
-        })
-      : null;
-  }
+function scanWithTopicCursor(
+  scan: TrackScan,
+  nextTopicIndex: (scan: TrackScan) => number,
+): TrackScan | null {
+  const updatedNextTopicIndex = nextTopicIndex(scan);
 
-  function hasInvalidPassiveDocuments(
-    scan: TrackScan,
-    topicIndex: number,
-    expectedTitle: string,
-    documents: TopicCompanionDocuments | undefined,
-    linkedPostMode: boolean | undefined,
-  ): boolean {
-    if (!documents) {
-      return false;
-    }
+  if (updatedNextTopicIndex === scan.nextTopicIndex) {
+    return null;
+}
 
-    if (
-      isDuplicateDocumentsForOtherTopic(scan.discovered, topicIndex, documents)
-    ) {
-      return true;
-    }
-
-    return (
-      !linkedPostMode &&
-      isMismatchedTopicMarkdownTitle(expectedTitle, documents)
-    );
+  return Object.freeze({ ...scan, nextTopicIndex: updatedNextTopicIndex });
   }
 
   /**
@@ -66,16 +155,12 @@ export function createTrackTopicDiscoveryService({
    * preserving previously discovered master URLs, subtitles, qualities, and
    * extra linked posts or videos on merge.
    */
-  async function storeDiscoveredTopic(
+  async function storeTopic(
     scanId: string,
     topicIndex: number,
     stream: ProbedStream,
-    countChecked = false,
-    options?: {
-      readonly appendDistinctVideo?: boolean;
-      readonly linkedPostMode?: boolean;
-      readonly rejectDuplicateFromOtherTopic?: boolean;
-    },
+    nextTopicIndex: (scan: TrackScan) => number,
+    options?: StoreDiscoveredTopicOptions,
   ): Promise<void> {
     await updateTrackScan(scanId, (scan) => {
       const item = scan.topics?.[topicIndex];
@@ -94,7 +179,7 @@ export function createTrackTopicDiscoveryService({
         isDuplicateStreamForOtherTopic(scan.discovered, topicIndex, stream);
 
       if (duplicateStream) {
-        return scanWithCheckedAdvance(scan, countChecked);
+        return scanWithTopicCursor(scan, nextTopicIndex);
       }
 
       const invalidDocuments =
@@ -108,65 +193,17 @@ export function createTrackTopicDiscoveryService({
         );
 
       if (invalidDocuments && !stream.url) {
-        return scanWithCheckedAdvance(scan, countChecked);
+        return scanWithTopicCursor(scan, nextTopicIndex);
       }
 
-      const { documents: _ignoredDocuments, ...streamWithoutDocuments } =
-        stream;
-
-      const effectiveStream: ProbedStream = invalidDocuments
-        ? Object.freeze(streamWithoutDocuments)
-        : stream;
-
-      const previous = scan.discovered.find(
-        (discovered) => discovered.topicIndex === topicIndex,
-      );
-
-      const noteTitle =
-        cleanLinkedTitle(effectiveStream.linkedTitle || "") || "Post";
-
-      const incomingVideoTitle = effectiveStream.linkedTitle
-        ? resolvedTopicTitle(item.fileTitle, effectiveStream.linkedTitle)
-        : item.fileTitle;
-
-      const secondaryAsExtraNote =
-        options?.linkedPostMode &&
-        previous?.documents &&
-        effectiveStream.documents
-          ? {
-              title: noteTitle,
-              ...(effectiveStream.sourceUrl
-                ? { sourceUrl: effectiveStream.sourceUrl }
-                : {}),
-            }
-          : undefined;
-
-      const merged = mergeCapturedStream(previous || null, effectiveStream, {
-        appendDistinctVideo: options?.appendDistinctVideo,
-        secondaryAsExtraNote,
-        primaryTitleForSplit: previous?.title || item.fileTitle,
-        incomingVideoTitle,
-      });
-
-      const title = resolvedEntryTitle(
-        item.fileTitle,
-        previous?.title,
-        effectiveStream.url ? effectiveStream.linkedTitle : undefined,
-        Boolean(merged.extraVideos?.length),
-      );
-
-      const sourceUrl =
-        (previous?.url ? previous.sourceUrl : effectiveStream.sourceUrl) ||
-        previous?.sourceUrl ||
-        item.url;
-
-      const entry: DiscoveredTopicStream = Object.freeze({
-        ...merged,
-        title,
-        sourceUrl,
-        folderPath: item.folderPath,
+      const entry = createDiscoveredTopicEntry(
+        scan,
         topicIndex,
-      });
+        item,
+        stream,
+        options,
+        invalidDocuments,
+      );
 
       return Object.freeze({
         ...scan,
@@ -176,12 +213,33 @@ export function createTrackTopicDiscoveryService({
           ),
           entry,
         ],
-        nextTopicIndex: countChecked
-          ? Math.min(scan.topics.length, scan.nextTopicIndex + 1)
-          : scan.nextTopicIndex,
+        nextTopicIndex: nextTopicIndex(scan),
       });
     });
   }
 
-  return Object.freeze({ storeDiscoveredTopic });
+  function createTopicStorageMethod(
+    nextTopicIndex: (scan: TrackScan) => number,
+  ): (
+    scanId: string,
+    topicIndex: number,
+    stream: ProbedStream,
+    options?: StoreDiscoveredTopicOptions,
+  ) => Promise<void> {
+    return (scanId, topicIndex, stream, options) =>
+      storeTopic(scanId, topicIndex, stream, nextTopicIndex, options);
+  }
+
+  const storeDiscoveredTopic = createTopicStorageMethod(
+    (scan) => scan.nextTopicIndex,
+  );
+
+  const storeDiscoveredTopicAndAdvance = createTopicStorageMethod(
+    (scan) => Math.min(scan.topics.length, scan.nextTopicIndex + 1),
+  );
+
+  return Object.freeze({
+    storeDiscoveredTopic,
+    storeDiscoveredTopicAndAdvance,
+  });
 }

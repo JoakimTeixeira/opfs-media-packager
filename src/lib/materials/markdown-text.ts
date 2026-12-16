@@ -10,11 +10,12 @@ const STRIP_MARKDOWN_CHARACTER_PATTERN =
 
 const UNICODE_PLANE_MASK = 0xffff;
 const NONCHARACTER_CODE_POINT_START = 0xfffe;
+const TAB_CHARACTER_CODE_POINT = 0x09;
 
 function mapMarkdownCodePoint(char: string, preserveTabs: boolean): string {
   const code = char.codePointAt(0) as number;
 
-  if (code === 0x09) {
+  if (code === TAB_CHARACTER_CODE_POINT) {
     return preserveTabs ? "\t" : " ";
   }
 

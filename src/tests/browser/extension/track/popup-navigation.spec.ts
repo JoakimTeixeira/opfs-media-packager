@@ -1,5 +1,5 @@
 import { openExtensionPopup } from "../../support/popup.ts";
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import { test, expect } from "../../support/extension.ts";
 
 test("should refresh the popup's Track and video lists when navigating away and returning", async ({
@@ -119,7 +119,7 @@ test("should refresh the popup's Track and video lists when navigating away and 
 
       await source.evaluate(() =>
         (
-          window as ExternalValue as { navigateTo(path: string): void }
+          window as unknown as { navigateTo(path: string): void }
         ).navigateTo("/c/two"),
       );
 
@@ -133,7 +133,7 @@ test("should refresh the popup's Track and video lists when navigating away and 
 
       await source.evaluate(() =>
         (
-          window as ExternalValue as { navigateTo(path: string): void }
+          window as unknown as { navigateTo(path: string): void }
         ).navigateTo("/home"),
       );
 

@@ -1,7 +1,7 @@
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { trimTrailingCharacters } from "../lib/shared/text-normalization.ts";
 import { LINKED_TOPIC_STEP_PAUSE_MILLISECONDS } from "./track-scan-timing.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type {
   HiddenFrameHandle,
   HiddenFrameTopicOutcome,
@@ -32,6 +32,23 @@ interface HiddenFrameLinkedProbeDependencies {
   readonly pauseMs: (delayMs: number) => Promise<void>;
 }
 
+function normalizedRoutePathKey(rawUrl: string): string {
+  const safeUrl = safeMediaUrl(rawUrl);
+
+  if (!safeUrl) {
+    return "";
+  }
+
+  try {
+    const parsed = new URL(safeUrl);
+    const cleanPath = trimTrailingCharacters(parsed.pathname, "/") || "/";
+
+    return `${parsed.origin}${cleanPath}${parsed.search}`;
+  } catch {
+    return "";
+  }
+}
+
 export function createHiddenFrameLinkedProbe({
   originOfUrl,
   openAndObserveHiddenIframe,
@@ -39,25 +56,8 @@ export function createHiddenFrameLinkedProbe({
   incrementCheckedTopicCount,
   pauseMs,
 }: HiddenFrameLinkedProbeDependencies) {
-  function normalizedRoutePathKey(rawUrl: string): string {
-    const safeUrl = safeMediaUrl(rawUrl);
-
-    if (!safeUrl) {
-      return "";
-    }
-
-    try {
-      const parsed = new URL(safeUrl);
-      const cleanPath = trimTrailingCharacters(parsed.pathname, "/") || "/";
-
-      return `${parsed.origin}${cleanPath}${parsed.search}`;
-    } catch {
-      return "";
-    }
-  }
-
   function collectUniqueNonParentUrls(
-    rawUrls: readonly ExternalValue[],
+    rawUrls: readonly unknown[],
     parentTopicUrl: string,
     requiredOrigin = "",
   ): string[] {
@@ -101,7 +101,7 @@ export function createHiddenFrameLinkedProbe({
   ): readonly string[] {
     const fromList = unresolvedLinkLists[String(topicIndex)];
 
-    const rawList: readonly ExternalValue[] =
+    const rawList: readonly unknown[] =
       Array.isArray(fromList) && fromList.length > 0
         ? fromList
         : [unresolvedLinks[String(topicIndex)]];

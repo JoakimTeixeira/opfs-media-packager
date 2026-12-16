@@ -20,7 +20,7 @@ import { createSingleDocumentHandoff } from "./app/single-document-handoff.ts";
 import { createCompletedDocumentSeeding } from "./app/completed-document-seeding.ts";
 import { createTrackTopicQueue } from "./app/track-topic-queue.ts";
 import { createTrackDownloadRunner } from "./app/track-download-runner.ts";
-import type { ThrownValue } from "./lib/security/external-values.ts";
+
 import { userError } from "./download-display.ts";
 import { countTopicCompanionDocuments } from "./lib/materials/topic-assets.ts";
 
@@ -94,7 +94,7 @@ const {
   setStatus,
 });
 
-function setFailure(title: string, error: ThrownValue): void {
+function setFailure(title: string, error: unknown): void {
   setStatus(title, userError(error));
 }
 

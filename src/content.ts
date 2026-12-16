@@ -10,6 +10,7 @@ import { createTrackOutlinePublisher } from "./content/track-outline-publisher.t
 import { collectOffscreenOutline } from "./content/offscreen-outline-collector.ts";
 import { installWindowBridge } from "./content/window-bridge.ts";
 import { createHiddenProbeFrameService } from "./content/hidden-probe-frames.ts";
+import { sendFrameReadyMessage } from "./content/frame-readiness.ts";
 import {
   findTopicCommentsBoundary,
   isOutsideTopicBody,
@@ -41,13 +42,12 @@ import type {
   PendingTrackProbe,
   RuntimeMessage,
 } from "./content/types.ts";
-import type { ExternalValue } from "./lib/security/external-values.ts";
+
 import {
   trackRootFolderName,
   type TrackOutline,
 } from "./lib/track/track-plan.ts";
 import { normalizeEmbedPlayerUrl } from "./lib/media/embed-player.ts";
-import {} from "./lib/subtitles/subtitle-tracks.ts";
 
 // Detect subtitle tracks that the player declares in its DOM before the viewer
 // opens the CC menu. This also runs inside player iframes.
@@ -119,8 +119,8 @@ const offscreenOutlineState: {
 };
 
 function isObjectRecord(
-  value: ExternalValue,
-): value is Record<string, ExternalValue> {
+  value: unknown,
+): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object");
 }
 
@@ -268,10 +268,11 @@ function findLinkedVideoInPage(): LinkedVideoResult {
 }
 
 /** Reports the track tree in DOM order; the worker probes stream capability. */
-const reportTrackOutline = (
+function reportTrackOutline(
   force = false,
-): Promise<ExternalValue> | undefined =>
-  trackOutlinePublisher.reportTrackOutline(force, contentState);
+): Promise<unknown> | undefined {
+  return trackOutlinePublisher.reportTrackOutline(force, contentState);
+}
 
 const pageSubtitleService = createPageSubtitleService({
   resourceScanFloor: () => contentState.resourceScanFloor,
@@ -304,7 +305,7 @@ const runtimeMessageHandlers = createRuntimeMessageHandlers({
 });
 
 chrome.runtime.onMessage.addListener(
-  (rawMessage: ExternalValue, _sender, sendResponse) => {
+  (rawMessage: unknown, _sender, sendResponse) => {
     const message: RuntimeMessage | null = isObjectRecord(rawMessage)
       ? rawMessage
       : null;
@@ -328,30 +329,24 @@ if (currentHiddenOutlineId) {
 }
 
 if (currentHiddenProbeId) {
-  chrome.runtime
-    .sendMessage({
-      type: "hidden-probe-frame-ready",
-      probeId: currentHiddenProbeId,
-    })
-    .catch(() => {});
+  sendFrameReadyMessage({
+    type: "hidden-probe-frame-ready",
+    probeId: currentHiddenProbeId,
+  });
 }
 
 if (currentHiddenDiagramToken) {
-  chrome.runtime
-    .sendMessage({
-      type: "diagram-frame-ready",
-      token: currentHiddenDiagramToken,
-    })
-    .catch(() => {});
+  sendFrameReadyMessage({
+    type: "diagram-frame-ready",
+    token: currentHiddenDiagramToken,
+  });
 }
 
 if (currentHiddenSlidesToken) {
-  chrome.runtime
-    .sendMessage({
-      type: "slides-frame-ready",
-      token: currentHiddenSlidesToken,
-    })
-    .catch(() => {});
+  sendFrameReadyMessage({
+    type: "slides-frame-ready",
+    token: currentHiddenSlidesToken,
+  });
 }
 
 const embeddedPlayerReporter = createEmbeddedPlayerReporter({

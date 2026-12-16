@@ -54,6 +54,79 @@ interface TrackStreamRecorderDependencies {
   readonly fetchActiveTabHeading: (tabId: number) => Promise<string>;
 }
 
+async function resolveFrameProbeStream(
+  frameProbe: HiddenFrameProbe,
+  baseUrl: string | null,
+  embedUrl: string | null,
+  extraSubtitles: readonly SubtitleCandidate[],
+  tabId: number,
+  dependencies: Pick<
+    TrackStreamRecorderDependencies,
+    "buildProbedStream" | "resolveEmbedPlayerStream"
+  >,
+): Promise<ProbedStream | null> {
+  if (baseUrl) {
+    return dependencies.buildProbedStream(
+      baseUrl,
+      frameProbe.sourceUrl,
+      extraSubtitles,
+      frameProbe.ruleId,
+      frameProbe.topicTitle,
+      tabId,
+    );
+  }
+
+  return embedUrl
+    ? dependencies.resolveEmbedPlayerStream(
+        embedUrl,
+        frameProbe.sourceUrl,
+        extraSubtitles,
+        frameProbe.ruleId,
+        frameProbe.topicTitle,
+        tabId,
+      )
+    : null;
+}
+
+async function recordTabBaseStream(
+  tabId: number,
+  pageUrl: string,
+  baseUrl: string | null,
+  extraSubtitles: readonly SubtitleCandidate[],
+  documents: TopicCompanionDocuments | undefined,
+  dependencies: Pick<
+    TrackStreamRecorderDependencies,
+    | "getTabProbe"
+    | "mediaAuthorizationRuleId"
+    | "buildProbedStream"
+    | "storeProbedStream"
+  >,
+): Promise<void> {
+  const probe = await dependencies.getTabProbe(tabId);
+
+  if (!probe || !baseUrl) {
+    return;
+  }
+
+  const built = await dependencies.buildProbedStream(
+    baseUrl,
+    pageUrl,
+    extraSubtitles,
+    dependencies.mediaAuthorizationRuleId,
+    "",
+    tabId,
+  );
+
+  const currentTab = await chrome.tabs.get(tabId).catch(() => null);
+
+  if (built && currentTab?.url === pageUrl) {
+    await dependencies.storeProbedStream(
+      tabId,
+      documents ? { ...built, documents } : built,
+    );
+  }
+}
+
 export function createTrackStreamRecorder({
   mediaAuthorizationRuleId,
   hiddenFrameProbes,
@@ -123,34 +196,44 @@ export function createTrackStreamRecorder({
     });
   }
 
-  async function resolveFrameProbeStream(
-    frameProbe: HiddenFrameProbe,
-    baseUrl: string | null,
-    embedUrl: string | null,
-    extraSubtitles: readonly SubtitleCandidate[],
+  async function recordTabEmbedPlayerStream(
     tabId: number,
-  ): Promise<ProbedStream | null> {
-    if (baseUrl) {
-      return buildProbedStream(
-        baseUrl,
-        frameProbe.sourceUrl,
-        extraSubtitles,
-        frameProbe.ruleId,
-        frameProbe.topicTitle,
-        tabId,
-      );
+    pageUrl: string,
+    pageTitle: string,
+    embedUrl: string,
+    extraSubtitles: readonly SubtitleCandidate[],
+    documents: TopicCompanionDocuments | undefined,
+  ): Promise<void> {
+    const pageHeading = await fetchActiveTabHeading(tabId);
+
+    const embedStream = await resolveEmbedPlayerStream(
+      embedUrl,
+      pageUrl,
+      extraSubtitles,
+      mediaAuthorizationRuleId,
+      pageHeading || cleanLinkedTitle(pageTitle),
+      tabId,
+    );
+
+    const currentTab = await chrome.tabs.get(tabId).catch(() => null);
+
+    if (!embedStream || currentTab?.url !== pageUrl) {
+      return;
     }
 
-    return embedUrl
-      ? resolveEmbedPlayerStream(
-          embedUrl,
-          frameProbe.sourceUrl,
-          extraSubtitles,
-          frameProbe.ruleId,
-          frameProbe.topicTitle,
-          tabId,
-        )
-      : null;
+    const preferredTitle = pageHeading || embedStream.title;
+
+    const streamWithPreferredTitle =
+      preferredTitle === embedStream.title
+        ? embedStream
+        : Object.freeze({ ...embedStream, title: preferredTitle });
+
+    await storeActiveTabProbedStream(
+      tabId,
+      pageUrl,
+      streamWithPreferredTitle,
+      documents,
+    );
   }
 
   async function recordTabTrackStream(
@@ -169,58 +252,31 @@ export function createTrackStreamRecorder({
     }
 
     if (embedUrl && !baseUrl) {
-      const pageHeading = await fetchActiveTabHeading(tabId);
-
-      const embedStream = await resolveEmbedPlayerStream(
-        embedUrl,
+      await recordTabEmbedPlayerStream(
+        tabId,
         pageUrl,
+        tab?.title || "",
+        embedUrl,
         extraSubtitles,
-        mediaAuthorizationRuleId,
-        pageHeading || cleanLinkedTitle(tab?.title || ""),
-        tabId,
+        documents,
       );
 
-      const currentEmbedTab = await chrome.tabs.get(tabId).catch(() => null);
-
-      if (embedStream && currentEmbedTab?.url === pageUrl) {
-        const preferredTitle = pageHeading || embedStream.title;
-
-        await storeActiveTabProbedStream(
-          tabId,
-          pageUrl,
-          preferredTitle !== embedStream.title
-            ? Object.freeze({ ...embedStream, title: preferredTitle })
-            : embedStream,
-          documents,
-        );
-      }
-
       return;
     }
 
-    const probe = await getTabProbe(tabId);
-
-    if (!probe || !baseUrl) {
-      return;
-    }
-
-    const built = await buildProbedStream(
-      baseUrl,
-      pageUrl,
-      extraSubtitles,
-      mediaAuthorizationRuleId,
-      "",
+    await recordTabBaseStream(
       tabId,
+      pageUrl,
+      baseUrl,
+      extraSubtitles,
+      documents,
+      {
+        getTabProbe,
+        mediaAuthorizationRuleId,
+        buildProbedStream,
+        storeProbedStream,
+      },
     );
-
-    const currentTab = await chrome.tabs.get(tabId).catch(() => null);
-
-    if (built && currentTab?.url === pageUrl) {
-      await storeProbedStream(
-        tabId,
-        documents ? { ...built, documents } : built,
-      );
-    }
   }
 
   async function recordTrackStream(
@@ -249,6 +305,7 @@ export function createTrackStreamRecorder({
         embedUrl,
         extraSubtitles,
         tabId,
+        { buildProbedStream, resolveEmbedPlayerStream },
       );
 
       if (built) {

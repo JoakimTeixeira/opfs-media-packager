@@ -9,6 +9,7 @@ import {
   DEFAULT_OUTPUT_FORMAT,
   outputFormatOrDefault,
   trackDownloadModeOrDefault,
+  type TrackDownloadMode,
 } from "../lib/downloads/download-preferences.ts";
 import { clampConcurrency } from "../lib/downloads/segments.ts";
 import { mediaFilename } from "../lib/shared/filename.ts";
@@ -18,7 +19,7 @@ import {
 } from "../lib/materials/topic-assets.ts";
 import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
 import type { MasterManifestAnalysis } from "../hls-parser.ts";
-import type { ThrownValue } from "../lib/security/external-values.ts";
+
 
 interface DownloadRequestHandoffState {
   activeTrackDownload: TrackDownloadPlan | null;
@@ -67,133 +68,239 @@ interface DownloadRequestHandoffDependencies {
     percentage: number,
   ) => void;
   readonly setStatus: (message: string, details?: string) => void;
-  readonly setFailure: (title: string, error: ThrownValue) => void;
+  readonly setFailure: (title: string, error: unknown) => void;
   readonly updateOutputNote: () => void;
 }
 
-export function initializeDownloadRequestHandoffs({
-  appState,
-  elements,
-  downloadRequestId,
-  trackDownloadId,
-  preferencesReady,
-  downloadSubfolderReady,
-  runSingleDocumentsHandoff,
-  analyze,
-  applyQualityChoices,
-  suppliedQualityChoices,
-  startDownload,
-  runTrackDownloads,
-  renderTrackResourceProgress,
-  setTrackResourceProgress,
-  setStatus,
-  setFailure,
-  updateOutputNote,
-}: DownloadRequestHandoffDependencies): void {
+async function handleDownloadRequestHandoff(
+  dependencies: DownloadRequestHandoffDependencies,
+  handoffDownload: HandoffDownloadRequest | undefined,
+): Promise<void> {
+  const {
+    appState,
+    preferencesReady,
+    downloadSubfolderReady,
+    runSingleDocumentsHandoff,
+    analyze,
+    applyQualityChoices,
+    suppliedQualityChoices,
+    startDownload,
+    setFailure,
+  } = dependencies;
+
+  const mode = trackDownloadModeOrDefault(handoffDownload?.downloadMode);
+
+  const hasDocuments =
+    countTopicCompanionDocuments(handoffDownload?.documents) > 0;
+
+  if (!isUsableDownloadHandoff(handoffDownload, mode, hasDocuments)) {
+    return;
+  }
+
+  await Promise.all([preferencesReady, downloadSubfolderReady]);
+  appState.sourceTabId = handoffDownload.sourceTabId ?? null;
+  appState.sourcePageUrl = handoffDownload.sourceUrl || "";
+
+  if (mode === "documents") {
+    appState.singleDownloadDocuments = handoffDownload.documents || null;
+    await runSingleDocumentsHandoff(handoffDownload);
+
+    return;
+  }
+
+  const autoStart = configureVideoDownloadHandoff(
+    dependencies,
+    handoffDownload,
+    mode,
+  );
+
+  try {
+    if (handoffDownload.qualityOptions?.length) {
+      applyQualityChoices(
+        suppliedQualityChoices(handoffDownload.qualityOptions),
+      );
+    }
+
+    if (!handoffDownload.qualityOptions?.length) {
+      await analyze();
+    }
+
+    if (autoStart) {
+      await startDownload();
+    }
+  } catch (error) {
+    setFailure(
+      autoStart
+        ? "Download could not start"
+        : "Could not analyze detected manifest",
+      error,
+    );
+  }
+}
+
+function isUsableDownloadHandoff(
+  handoffDownload: HandoffDownloadRequest | undefined,
+  mode: TrackDownloadMode,
+  hasDocuments: boolean,
+): handoffDownload is HandoffDownloadRequest {
+  if (!handoffDownload) {
+    return false;
+  }
+
+  if (mode === "documents") {
+    return hasDocuments;
+  }
+
+  return Boolean(handoffDownload.url);
+}
+
+function configureVideoDownloadHandoff(
+  dependencies: DownloadRequestHandoffDependencies,
+  handoffDownload: HandoffDownloadRequest,
+  mode: TrackDownloadMode,
+): boolean {
+  const { appState, elements, updateOutputNote } = dependencies;
+  const autoStart = handoffDownload.autoStart === true;
+
+  const chosenFormat = outputFormatOrDefault(
+    handoffDownload.outputFormat || DEFAULT_OUTPUT_FORMAT,
+  );
+
+  appState.selectedQualityManifestUrl =
+    handoffDownload.selectedQualityUrl || null;
+
+  appState.selectedSubtitleTrack = handoffDownload.subtitle || null;
+
+  appState.singleDownloadDocuments =
+    mode === "videos" ? null : handoffDownload.documents || null;
+
+  appState.autoStart = autoStart;
+
+  elements.videoTitle.textContent =
+    handoffDownload.title || "Download your video";
+
+  elements.sourceHost.textContent = "Detected stream";
+  elements.container.value = chosenFormat;
+
+  elements.filename.value = mediaFilename(
+    handoffDownload.title || "video",
+    chosenFormat,
+  );
+
+  elements.manifestUrl.value = handoffDownload.url;
+  updateOutputNote();
+
+  configureHandoffConcurrency(elements, handoffDownload.segmentConcurrency);
+  configureHandoffSubtitle(elements, appState.selectedSubtitleTrack);
+
+  return autoStart;
+}
+
+function configureHandoffConcurrency(
+  elements: DownloadRequestHandoffDependencies["elements"],
+  segmentConcurrency: number | undefined,
+): void {
+  if (typeof segmentConcurrency !== "number") {
+    return;
+  }
+
+  elements.concurrency.value = String(clampConcurrency(segmentConcurrency));
+}
+
+function configureHandoffSubtitle(
+  elements: DownloadRequestHandoffDependencies["elements"],
+  subtitle: KnownSubtitleTrack | null,
+): void {
+  if (!subtitle) {
+    return;
+  }
+
+  elements.subtitleNote.hidden = false;
+  elements.subtitleNote.textContent = `${subtitle.language || "Subtitle"} is selected.`;
+}
+
+async function handleTrackDownloadHandoff(
+  dependencies: DownloadRequestHandoffDependencies,
+  trackDownload: TrackDownloadPlan | undefined,
+): Promise<void> {
+  const {
+    appState,
+    elements,
+    preferencesReady,
+    downloadSubfolderReady,
+    renderTrackResourceProgress,
+    setTrackResourceProgress,
+    setStatus,
+    runTrackDownloads,
+  } = dependencies;
+
+  if (!trackDownload?.topics?.length) {
+    setStatus(
+      "Track download unavailable",
+      "Start a new track scan from the track page.",
+    );
+
+    return;
+  }
+
+  await Promise.all([preferencesReady, downloadSubfolderReady]);
+  appState.activeTrackDownload = trackDownload;
+
+  appState.trackCompletedIndices = new Set(
+    trackDownload.completedTopicIndices || [],
+  );
+
+  appState.trackDownloadedDocumentsByKey = new Map();
+
+  const mode = trackDownloadModeOrDefault(trackDownload.trackDownloadMode);
+
+  const resourcePlan = createTrackResourcePlan(trackDownload.topics, {
+    mode,
+    includeSubtitles:
+      mode !== "documents" &&
+      trackDownload.subtitleDownloadPreference !== "none",
+  });
+
+  renderTrackResourceProgress(resourcePlan);
+
+  for (const resource of resourcePlan) {
+    const topic = trackDownload.topics[resource.topicOrder];
+
+    if (
+      typeof topic?.topicIndex === "number" &&
+      appState.trackCompletedIndices.has(topic.topicIndex)
+    ) {
+      setTrackResourceProgress(resource.id, "completed", 100);
+    }
+  }
+
+  elements.videoTitle.textContent = trackDownload.title || "Track";
+  elements.trackDownloadNote.hidden = false;
+
+  elements.trackDownloadNote.textContent =
+    mode === "documents"
+      ? `${trackDownload.topics.length} topics queued for documents download. Folder names follow the track outline.`
+      : `${trackDownload.topics.length} video topics are queued. Folder names follow the track outline.`;
+
+  await runTrackDownloads(trackDownload);
+}
+
+export function initializeDownloadRequestHandoffs(
+  dependencies: DownloadRequestHandoffDependencies,
+): void {
+  const { downloadRequestId, trackDownloadId, setFailure } = dependencies;
+
   if (downloadRequestId) {
     chrome.runtime
       .sendMessage({ type: "take-download-request", downloadRequestId })
       .then(
-        async ({
+        ({
           download: handoffDownload,
         }: {
           download?: HandoffDownloadRequest;
-        }) => {
-          const mode = trackDownloadModeOrDefault(
-            handoffDownload?.downloadMode,
-          );
-
-          const hasDocuments =
-            countTopicCompanionDocuments(handoffDownload?.documents) > 0;
-
-          if (
-            !handoffDownload ||
-            (mode === "documents" ? !hasDocuments : !handoffDownload.url)
-          ) {
-            return;
-          }
-
-          await Promise.all([preferencesReady, downloadSubfolderReady]);
-          appState.sourceTabId = handoffDownload.sourceTabId ?? null;
-          appState.sourcePageUrl = handoffDownload.sourceUrl || "";
-
-          if (mode === "documents") {
-            appState.singleDownloadDocuments =
-              handoffDownload.documents || null;
-
-            await runSingleDocumentsHandoff(handoffDownload);
-
-            return;
-          }
-
-          appState.selectedQualityManifestUrl =
-            handoffDownload.selectedQualityUrl || null;
-
-          appState.selectedSubtitleTrack = handoffDownload.subtitle || null;
-
-          appState.singleDownloadDocuments =
-            mode === "videos" ? null : handoffDownload.documents || null;
-
-          const autoStart = handoffDownload.autoStart === true;
-
-          appState.autoStart = autoStart;
-
-          elements.videoTitle.textContent =
-            handoffDownload.title || "Download your video";
-
-          elements.sourceHost.textContent = "Detected stream";
-
-          const chosenFormat = outputFormatOrDefault(
-            handoffDownload.outputFormat || DEFAULT_OUTPUT_FORMAT,
-          );
-
-          elements.container.value = chosenFormat;
-
-          if (typeof handoffDownload.segmentConcurrency === "number") {
-            elements.concurrency.value = String(
-              clampConcurrency(handoffDownload.segmentConcurrency),
-            );
-          }
-
-          elements.filename.value = mediaFilename(
-            handoffDownload.title || "video",
-            chosenFormat,
-          );
-
-          updateOutputNote();
-
-          if (appState.selectedSubtitleTrack) {
-            elements.subtitleNote.hidden = false;
-            elements.subtitleNote.textContent = `${appState.selectedSubtitleTrack.language || "Subtitle"} is selected.`;
-          }
-
-          elements.manifestUrl.value = handoffDownload.url;
-
-          try {
-            if (handoffDownload.qualityOptions?.length) {
-              applyQualityChoices(
-                suppliedQualityChoices(handoffDownload.qualityOptions),
-              );
-            }
-
-            if (!handoffDownload.qualityOptions?.length) {
-              await analyze();
-            }
-
-            if (autoStart) {
-              await startDownload();
-            }
-          } catch (error) {
-            setFailure(
-              autoStart
-                ? "Download could not start"
-                : "Could not analyze detected manifest",
-              error,
-            );
-          }
-        },
+        }) => handleDownloadRequestHandoff(dependencies, handoffDownload),
       )
-      .catch((error: ThrownValue) =>
+      .catch((error: unknown) =>
         setFailure("Could not open the requested download", error),
       );
   }
@@ -204,57 +311,10 @@ export function initializeDownloadRequestHandoffs({
 
   chrome.runtime
     .sendMessage({ type: "take-track-download", trackDownloadId })
-    .then(async ({ trackDownload }: { trackDownload?: TrackDownloadPlan }) => {
-      if (!trackDownload?.topics?.length) {
-        setStatus(
-          "Track download unavailable",
-          "Start a new track scan from the track page.",
-        );
-
-        return;
-      }
-
-      await Promise.all([preferencesReady, downloadSubfolderReady]);
-      appState.activeTrackDownload = trackDownload;
-
-      appState.trackCompletedIndices = new Set(
-        trackDownload.completedTopicIndices || [],
-      );
-
-      appState.trackDownloadedDocumentsByKey = new Map();
-      const mode = trackDownloadModeOrDefault(trackDownload.trackDownloadMode);
-
-      const resourcePlan = createTrackResourcePlan(trackDownload.topics, {
-        mode,
-        includeSubtitles:
-          mode !== "documents" &&
-          trackDownload.subtitleDownloadPreference !== "none",
-      });
-
-      renderTrackResourceProgress(resourcePlan);
-
-      for (const resource of resourcePlan) {
-        const topic = trackDownload.topics[resource.topicOrder];
-
-        if (
-          typeof topic?.topicIndex === "number" &&
-          appState.trackCompletedIndices.has(topic.topicIndex)
-        ) {
-          setTrackResourceProgress(resource.id, "completed", 100);
-        }
-      }
-
-      elements.videoTitle.textContent = trackDownload.title || "Track";
-      elements.trackDownloadNote.hidden = false;
-
-      elements.trackDownloadNote.textContent =
-        mode === "documents"
-          ? `${trackDownload.topics.length} topics queued for documents download. Folder names follow the track outline.`
-          : `${trackDownload.topics.length} video topics are queued. Folder names follow the track outline.`;
-
-      await runTrackDownloads(trackDownload);
-    })
-    .catch((error: ThrownValue) =>
+    .then(({ trackDownload }: { trackDownload?: TrackDownloadPlan }) =>
+      handleTrackDownloadHandoff(dependencies, trackDownload),
+    )
+    .catch((error: unknown) =>
       setFailure("Track download unavailable", error),
     );
 }

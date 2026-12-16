@@ -4,6 +4,9 @@ import type {
   ObservedState,
 } from "./types.ts";
 
+const HTTP_UNAUTHORIZED_STATUS = 401;
+const HTTP_FORBIDDEN_STATUS = 403;
+
 interface ApiTrackProbeDependencies {
   readonly observedState: ObservedState;
   readonly getOrigin: () => string;
@@ -13,6 +16,60 @@ interface ApiTrackProbeDependencies {
     headers: Readonly<Record<string, string>>,
     topicId: string,
   ) => Promise<ApiTrackAttempt>;
+}
+
+function shouldRetryWithAlternateCredentials(
+  attempt: ApiTrackAttempt,
+): boolean {
+  return (
+    !attempt.rateLimited &&
+    (attempt.status === 0 ||
+      attempt.status === HTTP_UNAUTHORIZED_STATUS ||
+      attempt.status === HTTP_FORBIDDEN_STATUS)
+  );
+}
+
+function rememberInitialApiTrackSuccess(
+  observedState: ObservedState,
+  template: ApiTrackTemplate | null | undefined,
+  targetUrl: string,
+  headers: Readonly<Record<string, string>>,
+  credentialsMode: RequestCredentials,
+  attempt: ApiTrackAttempt,
+): boolean {
+  if (!attempt.ok) {
+    return false;
+  }
+
+  if (!template) {
+    observedState.apiTrackTemplate = Object.freeze({
+      url: targetUrl,
+      headers: Object.freeze({ ...headers }),
+      withCredentials: credentialsMode === "include",
+    });
+  }
+
+  return true;
+}
+
+function rememberAlternateApiTrackSuccess(
+  observedState: ObservedState,
+  template: ApiTrackTemplate | null | undefined,
+  targetUrl: string,
+  headers: Readonly<Record<string, string>>,
+  credentialsMode: RequestCredentials,
+  attempt: ApiTrackAttempt,
+): void {
+  if (!attempt.ok) {
+    return;
+  }
+
+  observedState.apiTrackTemplate = Object.freeze({
+    url: template?.url || targetUrl,
+    headers: Object.freeze({ ...headers }),
+    withCredentials: credentialsMode === "include",
+    ...(template?.topicIdToken ? { topicIdToken: template.topicIdToken } : {}),
+  });
 }
 
 export function createApiTrackProbe({
@@ -96,23 +153,20 @@ export function createApiTrackProbe({
       topicId,
     );
 
-    if (firstAttempt.ok) {
-      if (!template) {
-        observedState.apiTrackTemplate = Object.freeze({
-          url: targetUrl,
-          headers: Object.freeze({ ...headers }),
-          withCredentials: primaryMode === "include",
-        });
-      }
-
+    if (
+      rememberInitialApiTrackSuccess(
+        observedState,
+        template,
+        targetUrl,
+        headers,
+        primaryMode,
+        firstAttempt,
+      )
+    ) {
       return firstAttempt;
     }
 
-    const shouldRetryMode =
-      !firstAttempt.rateLimited &&
-      (firstAttempt.status === 0 ||
-        firstAttempt.status === 401 ||
-        firstAttempt.status === 403);
+    const shouldRetryMode = shouldRetryWithAlternateCredentials(firstAttempt);
 
     const alternateMode: RequestCredentials =
       primaryMode === "include" ? "same-origin" : "include";
@@ -126,16 +180,14 @@ export function createApiTrackProbe({
         )
       : firstAttempt;
 
-    if (finalAttempt.ok) {
-      observedState.apiTrackTemplate = Object.freeze({
-        url: template?.url || targetUrl,
-        headers: Object.freeze({ ...headers }),
-        withCredentials: alternateMode === "include",
-        ...(template?.topicIdToken
-          ? { topicIdToken: template.topicIdToken }
-          : {}),
-      });
-    }
+    rememberAlternateApiTrackSuccess(
+      observedState,
+      template,
+      targetUrl,
+      headers,
+      alternateMode,
+      finalAttempt,
+    );
 
     if (!finalAttempt.ok && !finalAttempt.rateLimited && !template) {
       observedState.defaultApiEndpointFailed = true;
