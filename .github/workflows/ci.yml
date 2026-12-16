@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [Lint, Code quality, Typecheck]
+        check: [Lint, Formatting, Code quality, Typecheck]
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -32,6 +32,9 @@ jobs:
       - name: Lint
         if: matrix.check == 'Lint'
         run: npm run lint
+      - name: Check formatting
+        if: matrix.check == 'Formatting'
+        run: npm run format:check
       - name: Check code quality
         if: matrix.check == 'Code quality'
         run: npm run check:quality
