@@ -4,7 +4,7 @@ import process from "node:process";
 import {
   coveragePercentage,
   failedCoverageObjectives,
-  summarizeDomainCoverage,
+  summarizeSourceCoverage,
 } from "./coverage-objectives.ts";
 
 const [
@@ -51,14 +51,21 @@ function requireNumericMetric(metric: unknown): number {
 
 const harness = harnessReport as CiHarnessReport;
 const tests = testReport as CiTestReport;
-const coverage = summarizeDomainCoverage(coverageReport, sourceRoot);
+const coverage = summarizeSourceCoverage(coverageReport, sourceRoot);
 const level = requireNumericMetric(harness.level?.index);
 const earnedPoints = requireNumericMetric(harness.score?.earned);
 const maximumPoints = requireNumericMetric(harness.score?.max);
 const totalTests = requireNumericMetric(tests.numTotalTests);
 const passedTests = requireNumericMetric(tests.numPassedTests);
 const failedTests = requireNumericMetric(tests.numFailedTests);
-const lineCoverage = coveragePercentage(coverage.lines);
+
+const productCoverage = summarizeSourceCoverage(
+  coverageReport,
+  sourceRoot,
+  "product",
+);
+
+const lineCoverage = coveragePercentage(productCoverage.lines);
 const sonarBadgePath = sonarBadgeArgument || "sonar/quality-gate-badge.json";
 
 const sonarBadge = JSON.parse(await readFile(sonarBadgePath, "utf8")) as {

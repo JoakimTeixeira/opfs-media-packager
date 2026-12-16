@@ -12,7 +12,8 @@ export default defineConfig({
     pool: "vmThreads",
     coverage: {
       provider: "v8",
-      include: ["src/lib/**/*.ts", "scripts/**/*.ts"],
+      include: ["src/**/*.ts", "scripts/**/*.ts"],
+      exclude: ["src/tests/**", "**/*.d.ts"],
       reporter: ["text", "json-summary", "lcov"],
       thresholds: {
         [DOMAIN_COVERAGE_PATTERN]: DOMAIN_COVERAGE_THRESHOLDS,

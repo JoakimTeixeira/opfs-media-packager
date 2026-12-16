@@ -42,9 +42,10 @@ function readCount(value: unknown): CoverageCount {
   return { total, covered };
 }
 
-export function summarizeDomainCoverage(
+export function summarizeSourceCoverage(
   report: unknown,
   root: string,
+  scope: "domain" | "product" = "domain",
 ): CoverageSummary {
   if (!isRecord(report)) {
     throw new Error("Coverage report must contain file metrics.");
@@ -55,6 +56,10 @@ export function summarizeDomainCoverage(
       .relative(path.resolve(root), path.resolve(root, file))
       .split(path.sep)
       .join("/");
+
+    if (scope === "product") {
+      return /^src\/(?!tests\/).+\.ts$/u.test(relative);
+    }
 
     return /^src\/lib\/.+\.ts$/u.test(relative);
   });

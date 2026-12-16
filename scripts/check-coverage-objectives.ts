@@ -4,14 +4,14 @@ import {
   coveragePercentage,
   DOMAIN_COVERAGE_THRESHOLDS,
   failedCoverageObjectives,
-  summarizeDomainCoverage,
+  summarizeSourceCoverage,
 } from "./coverage-objectives.ts";
 
 const report: unknown = JSON.parse(
   await readFile("coverage/coverage-summary.json", "utf8"),
 );
 
-const summary = summarizeDomainCoverage(report, process.cwd());
+const summary = summarizeSourceCoverage(report, process.cwd());
 const failures = failedCoverageObjectives(summary);
 
 for (const metric of failures) {
