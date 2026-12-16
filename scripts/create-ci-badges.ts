@@ -1,13 +1,11 @@
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-
-const COVERAGE_COLOR_THRESHOLDS = {
-  brightgreen: 90,
-  green: 80,
-  yellow: 70,
-  orange: 60,
-} as const;
+import {
+  coveragePercentage,
+  failedCoverageObjectives,
+  summarizeDomainCoverage,
+} from "./coverage-objectives.ts";
 
 const [
   harnessPath,
@@ -43,13 +41,6 @@ type CiTestReport = {
   numFailedTests?: unknown;
 };
 
-type CiCoverageReport = {
-  total?: {
-    lines?: { pct?: unknown };
-    branches?: { pct?: unknown };
-  };
-};
-
 function requireNumericMetric(metric: unknown): number {
   if (typeof metric !== "number" || !Number.isFinite(metric)) {
     throw new TypeError("CI reports are missing a required numeric metric.");
@@ -60,23 +51,22 @@ function requireNumericMetric(metric: unknown): number {
 
 const harness = harnessReport as CiHarnessReport;
 const tests = testReport as CiTestReport;
-const coverage = coverageReport as CiCoverageReport;
+const coverage = summarizeDomainCoverage(coverageReport, sourceRoot);
 const level = requireNumericMetric(harness.level?.index);
 const earnedPoints = requireNumericMetric(harness.score?.earned);
 const maximumPoints = requireNumericMetric(harness.score?.max);
 const totalTests = requireNumericMetric(tests.numTotalTests);
 const passedTests = requireNumericMetric(tests.numPassedTests);
 const failedTests = requireNumericMetric(tests.numFailedTests);
-const lineCoverage = requireNumericMetric(coverage.total?.lines?.pct);
-const branchCoverage = requireNumericMetric(coverage.total?.branches?.pct);
+const lineCoverage = coveragePercentage(coverage.lines);
 const sonarBadgePath = sonarBadgeArgument || "sonar/quality-gate-badge.json";
 
 const sonarBadge = JSON.parse(await readFile(sonarBadgePath, "utf8")) as {
   readonly status?: string;
 };
 
-if (sonarBadge.status !== "OK") {
-  throw new Error("The committed local SonarQube quality gate must pass.");
+if (sonarBadge.status !== "OK" && sonarBadge.status !== "ERROR") {
+  throw new Error("The committed SonarQube quality gate status is invalid.");
 }
 
 if (
@@ -90,7 +80,7 @@ if (
   ].some((metric) => !Number.isInteger(metric) || metric < 0) ||
   earnedPoints > maximumPoints ||
   passedTests + failedTests > totalTests ||
-  [lineCoverage, branchCoverage].some((metric) => metric < 0 || metric > 100)
+  lineCoverage > 100
 ) {
   throw new Error("CI reports contain invalid metric values.");
 }
@@ -192,27 +182,8 @@ function formatPercentage(percentage: number): string {
     : `${percentage.toFixed(1)}%`;
 }
 
-function coverageBadgeColor(percentage: number): string {
-  if (percentage >= COVERAGE_COLOR_THRESHOLDS.brightgreen) {
-    return "brightgreen";
-  }
-
-  if (percentage >= COVERAGE_COLOR_THRESHOLDS.green) {
-    return "green";
-  }
-
-  if (percentage >= COVERAGE_COLOR_THRESHOLDS.yellow) {
-    return "yellow";
-  }
-
-  if (percentage >= COVERAGE_COLOR_THRESHOLDS.orange) {
-    return "orange";
-  }
-
-  return "red";
-}
-
 const typeScriptPercentage = await measureTypeScriptPercentage(sourceRoot);
+const coverageFailures = failedCoverageObjectives(coverage);
 
 const badges = {
   "harness.json": badge(
@@ -225,12 +196,13 @@ const badges = {
     `${passedTests}/${totalTests} passing`,
     failedTests === 0 && passedTests === totalTests ? "brightgreen" : "red",
   ),
-  "coverage.json": badge(
-    "test coverage",
-    `${lineCoverage}%`,
-    coverageBadgeColor(lineCoverage),
-  ),
-  "sonar-quality-gate.json": badge("quality gate", "passed", "brightgreen"),
+  "coverage.json": coverageFailures.length
+    ? badge("coverage gate", "failed", "red")
+    : badge("test coverage", `${lineCoverage}%`, "brightgreen"),
+  "sonar-quality-gate.json":
+    sonarBadge.status === "OK"
+      ? badge("quality gate", "passed", "brightgreen")
+      : badge("quality gate", "failed", "red"),
   "node.json": badge("node", `v${process.versions.node}`, "brightgreen"),
   "typescript.json": badge(
     "typescript",

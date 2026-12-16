@@ -25,6 +25,7 @@ export const preCommitPhases: readonly (readonly PreCommitCheck[])[] = [
     },
     { name: "lint:sonar-report", arguments: [] },
   ],
+  [{ name: "coverage:objectives", arguments: [] }],
   [{ name: "test:browser", arguments: [] }],
   [{ name: "sonar:analyze", arguments: [] }],
 ];

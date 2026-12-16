@@ -12,6 +12,25 @@ import { describe, expect, it } from "vitest";
 
 const generatorPath = path.resolve("scripts/create-ci-badges.ts");
 
+function coverageFixture(
+  lines: number | null,
+  branches: number,
+  functions = 100,
+) {
+  const count = (percentage: number | null) => ({
+    total: 10_000,
+    covered: percentage === null ? null : Math.round(percentage * 100),
+  });
+
+  return {
+    "src/lib/example.ts": {
+      lines: count(lines),
+      branches: count(branches),
+      functions: count(functions),
+    },
+  };
+}
+
 function runBadgeGenerator(
   reports: {
     harness: Record<string, unknown>;
@@ -19,6 +38,7 @@ function runBadgeGenerator(
     coverage: Record<string, unknown>;
   },
   sourceRoot?: string,
+  sonarStatus = "OK",
 ) {
   const temporaryDirectory = mkdtempSync(path.join(tmpdir(), "ci-badges-"));
 
@@ -27,6 +47,9 @@ function runBadgeGenerator(
   );
 
   const outputDirectory = path.join(temporaryDirectory, "badges");
+  const sonarBadgePath = path.join(temporaryDirectory, "sonar.json");
+
+  writeFileSync(sonarBadgePath, JSON.stringify({ status: sonarStatus }));
 
   [reports.harness, reports.tests, reports.coverage].forEach(
     (report, index) => {
@@ -38,7 +61,8 @@ function runBadgeGenerator(
     generatorPath,
     ...reportPaths,
     outputDirectory,
-    ...(sourceRoot ? [sourceRoot] : []),
+    sourceRoot ?? process.cwd(),
+    sonarBadgePath,
   ];
 
   const result = spawnSync(process.execPath, args, { encoding: "utf8" });
@@ -57,6 +81,28 @@ function runBadgeGenerator(
 }
 
 describe("CI badge data", () => {
+  it("should publish a failed SonarQube gate in red", () => {
+    const result = runBadgeGenerator(
+      {
+        harness: { level: { index: 4 }, score: { earned: 105, max: 105 } },
+        tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
+        coverage: coverageFixture(100, 98),
+      },
+      undefined,
+      "ERROR",
+    );
+
+    try {
+      expect(result.readBadge("sonar-quality-gate.json")).toMatchObject({
+        label: "quality gate",
+        message: "failed",
+        color: "red",
+      });
+    } finally {
+      rmSync(result.temporaryDirectory, { recursive: true, force: true });
+    }
+  });
+
   it("should publish measured harness, test, and coverage results", () => {
     const result = runBadgeGenerator({
       harness: {
@@ -68,12 +114,7 @@ describe("CI badge data", () => {
         numPassedTests: 238,
         numFailedTests: 0,
       },
-      coverage: {
-        total: {
-          lines: { pct: 100 },
-          branches: { pct: 97.38 },
-        },
-      },
+      coverage: coverageFixture(100, 97.38),
     });
 
     try {
@@ -140,7 +181,7 @@ describe("CI badge data", () => {
         {
           harness: { level: { index: 4 }, score: { earned: 105, max: 105 } },
           tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
-          coverage: { total: { lines: { pct: 100 }, branches: { pct: 98 } } },
+          coverage: coverageFixture(100, 98),
         },
         sampleRoot,
       );
@@ -170,12 +211,7 @@ describe("CI badge data", () => {
         numPassedTests: 237,
         numFailedTests: 1,
       },
-      coverage: {
-        total: {
-          lines: { pct: 100 },
-          branches: { pct: 97.38 },
-        },
-      },
+      coverage: coverageFixture(100, 97.38),
     });
 
     try {
@@ -188,11 +224,11 @@ describe("CI badge data", () => {
     }
   });
 
-  it("should show total line coverage and its badge color", () => {
+  it("should mark coverage below the domain objectives red", () => {
     const result = runBadgeGenerator({
       harness: { level: { index: 3 }, score: { earned: 90, max: 105 } },
       tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
-      coverage: { total: { lines: { pct: 99 }, branches: { pct: 95 } } },
+      coverage: coverageFixture(99, 95),
     });
 
     try {
@@ -202,34 +238,45 @@ describe("CI badge data", () => {
       });
 
       expect(result.readBadge("coverage.json")).toMatchObject({
-        label: "test coverage",
-        message: "99%",
-        color: "brightgreen",
+        label: "coverage gate",
+        message: "failed",
+        color: "red",
       });
     } finally {
       rmSync(result.temporaryDirectory, { recursive: true, force: true });
     }
   });
 
-  it.each([
-    [90, "brightgreen"],
-    [80, "green"],
-    [70, "yellow"],
-    [60, "orange"],
-    [59, "red"],
-  ])("should color %i percent line coverage %s", (percentage, color) => {
+  it("should mark insufficient branch coverage red even with full line coverage", () => {
     const result = runBadgeGenerator({
       harness: { level: { index: 4 }, score: { earned: 105, max: 105 } },
       tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
-      coverage: {
-        total: { lines: { pct: percentage }, branches: { pct: 50 } },
-      },
+      coverage: coverageFixture(100, 95),
     });
 
     try {
       expect(result.readBadge("coverage.json")).toMatchObject({
-        message: `${percentage}%`,
-        color,
+        label: "coverage gate",
+        message: "failed",
+        color: "red",
+      });
+    } finally {
+      rmSync(result.temporaryDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it("should show a failed gate when function coverage is below its objective", () => {
+    const result = runBadgeGenerator({
+      harness: { level: { index: 4 }, score: { earned: 105, max: 105 } },
+      tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
+      coverage: coverageFixture(100, 100, 96),
+    });
+
+    try {
+      expect(result.readBadge("coverage.json")).toMatchObject({
+        label: "coverage gate",
+        message: "failed",
+        color: "red",
       });
     } finally {
       rmSync(result.temporaryDirectory, { recursive: true, force: true });
@@ -244,16 +291,16 @@ describe("CI badge data", () => {
       runBadgeGenerator({
         harness,
         tests,
-        coverage: { total: { lines: { pct: null }, branches: { pct: 97 } } },
+        coverage: coverageFixture(null, 97),
       }),
-    ).toThrow("missing a required numeric metric");
+    ).toThrow("invalid metric counts");
 
     expect(() =>
       runBadgeGenerator({
         harness,
         tests,
-        coverage: { total: { lines: { pct: 101 }, branches: { pct: 97 } } },
+        coverage: coverageFixture(101, 97),
       }),
-    ).toThrow("invalid metric values");
+    ).toThrow("invalid metric counts");
   });
 });

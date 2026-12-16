@@ -1,4 +1,8 @@
 import { defineConfig } from "vitest/config";
+import {
+  DOMAIN_COVERAGE_PATTERN,
+  DOMAIN_COVERAGE_THRESHOLDS,
+} from "./scripts/coverage-objectives.ts";
 
 export default defineConfig({
   test: {
@@ -11,7 +15,7 @@ export default defineConfig({
       include: ["src/lib/**/*.ts", "scripts/**/*.ts"],
       reporter: ["text", "json-summary", "lcov"],
       thresholds: {
-        "src/lib/**/*.ts": { lines: 100, branches: 96, functions: 97 },
+        [DOMAIN_COVERAGE_PATTERN]: DOMAIN_COVERAGE_THRESHOLDS,
       },
     },
   },
