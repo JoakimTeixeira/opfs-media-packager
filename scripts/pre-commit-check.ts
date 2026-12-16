@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { access, mkdir, readFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -11,6 +12,7 @@ import {
 } from "./pre-commit-phases.ts";
 
 const MAX_PARALLEL_CHECKS = 2;
+const MAX_LIGHT_CHECKS = 4;
 const SONAR_STATUS_TIMEOUT_MS = 5_000;
 
 export const GIT_EXECUTABLE =
@@ -120,7 +122,12 @@ export async function runCheck(
   const passed = await new Promise<boolean>((resolve) => {
     const child = spawn(
       process.execPath,
-      [npmExecutable, "run", check.name, ...check.arguments],
+      [
+        npmExecutable,
+        "run",
+        check.name === "test:browser" ? "test:browser:verified" : check.name,
+        ...check.arguments,
+      ],
       {
         stdio: ["ignore", "pipe", "pipe"],
         env: {
@@ -174,7 +181,9 @@ async function main(): Promise<void> {
     const failures = await runCheckPhase(
       phase,
       (check) => runCheck(check, npmExecutable),
-      MAX_PARALLEL_CHECKS,
+      phase === preCommitPhases[0]
+        ? Math.min(MAX_LIGHT_CHECKS, availableParallelism())
+        : MAX_PARALLEL_CHECKS,
     );
 
     if (failures.length) {

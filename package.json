@@ -16,6 +16,7 @@
     "check:precommit": "node scripts/pre-commit-check.ts",
     "check:playwright-version": "node scripts/check-playwright-version.ts",
     "test:browser": "playwright test --config=playwright.config.ts",
+    "test:browser:verified": "node scripts/verified-browser-tests.ts",
     "sonar:analyze": "node scripts/sonar-scan.ts",
     "test:contract": "vitest run src/tests/contract",
     "coverage": "vitest run --coverage",

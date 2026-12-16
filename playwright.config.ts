@@ -12,5 +12,5 @@ export default defineConfig({
   ],
   timeout: 45000,
   use: { trace: "retain-on-failure" },
-  workers: 2,
+  workers: 4,
 });

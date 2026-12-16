@@ -3,6 +3,12 @@ import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { readOptionalSecret } from "./sonar-local-credentials.ts";
 import {
+  hasMatchingScanCache,
+  saveScanCache,
+  scanInputFingerprint,
+  serverScanFingerprint,
+} from "./sonar-scan-cache.ts";
+import {
   SonarFindingsError,
   SonarQualityGateFailedError,
 } from "./sonar-result-errors.ts";
@@ -45,6 +51,54 @@ function removeTrailingSlashes(value: string): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+async function prepareScanCache(
+  root: string,
+  serverUrl: string,
+  token: string,
+  projectKey: string,
+): Promise<{ input: string; hit: boolean } | undefined> {
+  try {
+    const [input, server] = await Promise.all([
+      scanInputFingerprint(root),
+      serverScanFingerprint(serverUrl, token, projectKey),
+    ]);
+
+    return { input, hit: await hasMatchingScanCache(root, input, server) };
+  } catch {
+    return undefined;
+  }
+}
+
+function cacheEnabled(environment: NodeJS.ProcessEnv): boolean {
+  return (
+    environment.SONAR_REQUIRE_ZERO_FINDINGS === "1" &&
+    environment.SONAR_FORCE_SCAN !== "1"
+  );
+}
+
+async function saveSuccessfulScanCache(
+  cache: { input: string; hit: boolean } | undefined,
+  serverUrl: string,
+  token: string | undefined,
+  projectKey: string | undefined,
+): Promise<void> {
+  if (!cache || cache.hit || !token || !projectKey) {
+    return;
+  }
+
+  const server = await serverScanFingerprint(
+    serverUrl,
+    token,
+    projectKey,
+  ).catch(() => undefined);
+
+  if (server) {
+    await saveScanCache(process.cwd(), cache.input, server).catch(
+      () => undefined,
+    );
+  }
 }
 
 export async function recordSonarBadge(
@@ -97,10 +151,23 @@ if (basename(process.argv[1] ?? "") === "sonar-scan.ts") {
       readFile: (path, encoding) => readFile(path, encoding),
     }));
 
-  const scanError = await runSonarScan().then(
-    () => undefined,
-    (error: unknown) => error,
-  );
+  const cache =
+    cacheEnabled(environment) && projectKey && token
+      ? await prepareScanCache(process.cwd(), serverUrl, token, projectKey)
+      : undefined;
+
+  if (cache?.hit) {
+    process.stdout.write(
+      "[sonar] Reusing identical verified local analysis.\n",
+    );
+  }
+
+  const scanError = cache?.hit
+    ? undefined
+    : await runSonarScan().then(
+        () => undefined,
+        (error: unknown) => error,
+      );
 
   if (scanError) {
     process.stderr.write(
@@ -141,4 +208,8 @@ if (basename(process.argv[1] ?? "") === "sonar-scan.ts") {
     scanError,
     resultsError,
   );
+
+  if (!scanError && !resultsError) {
+    await saveSuccessfulScanCache(cache, serverUrl, token, projectKey);
+  }
 }
