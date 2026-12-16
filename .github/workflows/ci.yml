@@ -64,7 +64,6 @@ jobs:
           npm run coverage:check -- --reporter=default --reporter=json --outputFile.json=reports/ci-metrics/vitest-results.json
           npm run coverage:objectives
       - name: Upload test metrics
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
           name: test-metrics
@@ -125,6 +124,13 @@ jobs:
         run: npm run check:playwright-version
       - name: Run browser tests
         run: npm run test:e2e
+      - name: Upload browser test metrics
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-metrics
+          path: reports/ci-metrics/playwright-results.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Upload browser failure traces
         if: failure()
         uses: actions/upload-artifact@v7
@@ -134,9 +140,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  test-pyramid:
+    name: Test pyramid
+    needs: [tests, browser]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.0
+      - name: Download test metrics
+        uses: actions/download-artifact@v8
+        with:
+          name: test-metrics
+          path: ci-metrics
+      - name: Download browser test metrics
+        uses: actions/download-artifact@v8
+        with:
+          name: browser-test-metrics
+          path: ci-metrics/browser
+      - name: Check test pyramid
+        run: node scripts/check-test-pyramid.ts ci-metrics/reports/ci-metrics/vitest-results.json ci-metrics/browser/playwright-results.json
+
   publish-badges:
     name: Publish CI badges
-    needs: [quality, tests, harness, browser]
+    needs: [quality, tests, harness, browser, test-pyramid]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:

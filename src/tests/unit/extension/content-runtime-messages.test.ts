@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, test, vi } from "vitest";
 import { createRuntimeMessageHandlers } from "../../../content/runtime-messages.ts";
 
@@ -23,6 +24,55 @@ function createMessageHandlers() {
 }
 
 describe("content script runtime message routing", () => {
+  test("responds with the current page resources and heading", () => {
+    const handlers = createMessageHandlers();
+    const respond = vi.fn();
+
+    handlers["get-page-heading"]({}, respond);
+    expect(respond).toHaveBeenLastCalledWith({ title: "Request validation" });
+    handlers["collect-page-subtitles"]({}, respond);
+    expect(respond).toHaveBeenLastCalledWith({ tracks: [] });
+    handlers["extract-topic-documents"]({}, respond);
+    expect(respond).toHaveBeenLastCalledWith({ documents: null });
+    handlers["collect-direct-video"]({}, respond);
+    expect(respond).toHaveBeenLastCalledWith({ url: "" });
+  });
+
+  test("acknowledges sidebar navigation and times out unacknowledged probes", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const handlers = createMessageHandlers();
+      const respond = vi.fn();
+
+      expect(
+        handlers["navigate-track-sidebar"](
+          { topicIndex: 1, topicTitle: "Lesson" },
+          respond,
+        ),
+      ).toBe(true);
+
+      await Promise.resolve();
+      expect(respond).toHaveBeenLastCalledWith({ ok: true });
+
+      expect(
+        handlers["probe-track-topics"](
+          { requestId: "probe", items: [] },
+          respond,
+        ),
+      ).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(500);
+
+      expect(respond).toHaveBeenLastCalledWith({
+        ok: false,
+        reason: "probe-not-ready",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("should reject malformed hidden-frame requests without opening a frame", () => {
     const handlers = createMessageHandlers();
     const sendResponse = vi.fn();

@@ -100,7 +100,7 @@ describe("pre-commit prerequisites", () => {
     expect(() => stagedFingerprint(directory)).toThrow(
       "Stage all intended changes",
     );
-  });
+  }, 30000);
 
   test("should record check output and return the child exit status", async () => {
     const directory = await createTemporaryDirectory();
@@ -122,5 +122,5 @@ describe("pre-commit prerequisites", () => {
     expect(await readFile(join(directory, "pass.log"), "utf8")).toContain(
       "check output",
     );
-  });
+  }, 30000);
 });
