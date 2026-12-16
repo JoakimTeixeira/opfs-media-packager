@@ -89,15 +89,15 @@ describe("CI badge data", () => {
         color: "brightgreen",
       });
 
-      expect(result.readBadge("line-coverage.json")).toMatchObject({
-        label: "line coverage",
+      expect(result.readBadge("coverage.json")).toMatchObject({
+        label: "test coverage",
         message: "100%",
         color: "brightgreen",
       });
 
-      expect(result.readBadge("branch-coverage.json")).toMatchObject({
-        label: "branch coverage",
-        message: "97.38%",
+      expect(result.readBadge("sonar-quality-gate.json")).toMatchObject({
+        label: "quality gate",
+        message: "passed",
         color: "brightgreen",
       });
 
@@ -108,7 +108,7 @@ describe("CI badge data", () => {
       });
 
       expect(result.readBadge("typescript.json")).toMatchObject({
-        label: "TypeScript",
+        label: "typescript",
         color: "3178c6",
       });
     } finally {
@@ -147,7 +147,7 @@ describe("CI badge data", () => {
 
       try {
         expect(result.readBadge("typescript.json")).toMatchObject({
-          label: "TypeScript",
+          label: "typescript",
           message: "75%",
           color: "3178c6",
         });
@@ -188,7 +188,7 @@ describe("CI badge data", () => {
     }
   });
 
-  it("should report coverage below the required thresholds", () => {
+  it("should show total line coverage and its badge color", () => {
     const result = runBadgeGenerator({
       harness: { level: { index: 3 }, score: { earned: 90, max: 105 } },
       tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
@@ -201,8 +201,36 @@ describe("CI badge data", () => {
         color: "yellowgreen",
       });
 
-      expect(result.readBadge("line-coverage.json").color).toBe("red");
-      expect(result.readBadge("branch-coverage.json").color).toBe("red");
+      expect(result.readBadge("coverage.json")).toMatchObject({
+        label: "test coverage",
+        message: "99%",
+        color: "brightgreen",
+      });
+    } finally {
+      rmSync(result.temporaryDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    [90, "brightgreen"],
+    [80, "green"],
+    [70, "yellow"],
+    [60, "orange"],
+    [59, "red"],
+  ])("should color %i percent line coverage %s", (percentage, color) => {
+    const result = runBadgeGenerator({
+      harness: { level: { index: 4 }, score: { earned: 105, max: 105 } },
+      tests: { numTotalTests: 5, numPassedTests: 5, numFailedTests: 0 },
+      coverage: {
+        total: { lines: { pct: percentage }, branches: { pct: 50 } },
+      },
+    });
+
+    try {
+      expect(result.readBadge("coverage.json")).toMatchObject({
+        message: `${percentage}%`,
+        color,
+      });
     } finally {
       rmSync(result.temporaryDirectory, { recursive: true, force: true });
     }
