@@ -1,9 +1,15 @@
 import { readFile } from "node:fs/promises";
 import process from "node:process";
 import {
+  failedProductAreas,
+  productAreaCoverage,
+} from "./product-area-coverage.ts";
+import {
   coveragePercentage,
   DOMAIN_COVERAGE_THRESHOLDS,
   failedCoverageObjectives,
+  meetsProductLineCoverage,
+  PRODUCT_LINE_COVERAGE_THRESHOLD,
   summarizeSourceCoverage,
 } from "./coverage-objectives.ts";
 
@@ -14,18 +20,38 @@ const report: unknown = JSON.parse(
 const summary = summarizeSourceCoverage(report, process.cwd());
 const failures = failedCoverageObjectives(summary);
 
+const productSummary = summarizeSourceCoverage(
+  report,
+  process.cwd(),
+  "product",
+);
+
+const productPassed = meetsProductLineCoverage(productSummary);
+const areas = productAreaCoverage(report, process.cwd());
+const areaFailures = failedProductAreas(areas);
+
+if (!productPassed) {
+  process.stderr.write(
+    `[coverage] Product lines: ${coveragePercentage(productSummary.lines)}% is below ${PRODUCT_LINE_COVERAGE_THRESHOLD}%.\n`,
+  );
+}
+
 for (const metric of failures) {
   process.stderr.write(
     `[coverage] src/lib ${metric}: ${coveragePercentage(summary[metric])}% is below ${DOMAIN_COVERAGE_THRESHOLDS[metric]}%.\n`,
   );
 }
 
-if (!failures.length) {
+for (const failure of areaFailures) {
+  process.stderr.write(`[coverage] ${failure}\n`);
+}
+
+if (!failures.length && productPassed && !areaFailures.length) {
   process.stdout.write(
     `[coverage] src/lib objectives passed. Lines ${coveragePercentage(summary.lines)}%, branches ${coveragePercentage(summary.branches)}%, functions ${coveragePercentage(summary.functions)}%.\n`,
   );
 }
 
-if (failures.length) {
+if (failures.length || !productPassed || areaFailures.length) {
   process.exitCode = 1;
 }

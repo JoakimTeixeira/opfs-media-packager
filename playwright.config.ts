@@ -4,7 +4,10 @@ export default defineConfig({
   forbidOnly: true,
   fullyParallel: true,
   outputDir: "reports/playwright",
-  reporter: "list",
+  reporter: [
+    ["list"],
+    ["json", { outputFile: "reports/ci-metrics/playwright-results.json" }],
+  ],
   testDir: "src/tests/browser",
   projects: [
     { name: "extension", testMatch: "**/extension/**/*.spec.ts" },

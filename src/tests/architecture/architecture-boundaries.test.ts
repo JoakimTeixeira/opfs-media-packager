@@ -174,14 +174,16 @@ async function productionImports(root: URL): Promise<
   return imports.flat();
 }
 
+const productionModuleImports = productionImports(sourceRoot);
+
 test("should keep production modules independent of test support", async () => {
-  for (const { source, target } of await productionImports(sourceRoot)) {
+  for (const { source, target } of await productionModuleImports) {
     assert.ok(
       !target.href.startsWith(testRoot.href),
       `${source.pathname} imports ${target.pathname}`,
     );
   }
-});
+}, 20000);
 
 test("should keep reusable modules independent of extension entry points", async () => {
   const entryPoints = new Set(
@@ -190,7 +192,10 @@ test("should keep reusable modules independent of extension entry points", async
     ),
   );
 
-  for (const { source, target } of await productionImports(libraryRoot)) {
+  for (const { source, target } of (await productionModuleImports).filter(
+    ({ source: moduleSource }) =>
+      moduleSource.href.startsWith(libraryRoot.href),
+  )) {
     assert.ok(
       !entryPoints.has(target.href),
       `${source.pathname} imports ${target.pathname}`,

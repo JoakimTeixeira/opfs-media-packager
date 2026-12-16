@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { GIT_EXECUTABLE } from "./pre-commit-check.ts";
@@ -66,7 +66,14 @@ export async function verifyBrowserTests({
   const fingerprint = await getFingerprint().catch(() => undefined);
   const previous = await readFile(cachePath, "utf8").catch(() => "");
 
-  if (fingerprint && previous === fingerprint) {
+  const reportAvailable =
+    cachePath !== CACHE_PATH ||
+    (await access("reports/ci-metrics/playwright-results.json").then(
+      () => true,
+      () => false,
+    ));
+
+  if (fingerprint && previous === fingerprint && reportAvailable) {
     process.stdout.write(
       "[browser] Reusing identical successful browser tests.\n",
     );
