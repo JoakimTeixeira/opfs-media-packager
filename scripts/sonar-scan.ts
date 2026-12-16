@@ -2,6 +2,10 @@ import { scan } from "@sonar/scan";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { readOptionalSecret } from "./sonar-local-credentials.ts";
+import {
+  SonarFindingsError,
+  SonarQualityGateFailedError,
+} from "./sonar-result-errors.ts";
 import { reportSonarResults } from "./sonar-results.ts";
 import type { SonarLocalFs } from "./sonar-local.ts";
 
@@ -41,6 +45,40 @@ function removeTrailingSlashes(value: string): string {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+export async function recordSonarBadge(
+  badgePath: string,
+  scanError: unknown,
+  resultsError: unknown,
+): Promise<void> {
+  const status = badgeStatus(scanError, resultsError);
+
+  if (!status) {
+    return;
+  }
+
+  const content = `${JSON.stringify({ status }, null, 2)}\n`;
+  const previous = await readFile(badgePath, "utf8").catch(() => "");
+
+  if (previous !== content) {
+    await writeFile(badgePath, content);
+  }
+}
+
+function badgeStatus(
+  scanError: unknown,
+  resultsError: unknown,
+): "OK" | "ERROR" | undefined {
+  if (resultsError instanceof SonarQualityGateFailedError) {
+    return "ERROR";
+  }
+
+  if (!scanError && resultsError instanceof SonarFindingsError) {
+    return "OK";
+  }
+
+  return scanError || resultsError ? undefined : "OK";
 }
 
 if (basename(process.argv[1] ?? "") === "sonar-scan.ts") {
@@ -98,17 +136,9 @@ if (basename(process.argv[1] ?? "") === "sonar-scan.ts") {
     process.exitCode = 1;
   }
 
-  if (
-    !scanError &&
-    !resultsError &&
-    environment.SONAR_REQUIRE_ZERO_FINDINGS === "1"
-  ) {
-    const badgePath = join(process.cwd(), "sonar", "quality-gate-badge.json");
-    const passedStatus = `${JSON.stringify({ status: "OK" }, null, 2)}\n`;
-    const previousStatus = await readFile(badgePath, "utf8").catch(() => "");
-
-    if (previousStatus !== passedStatus) {
-      await writeFile(badgePath, passedStatus);
-    }
-  }
+  await recordSonarBadge(
+    join(process.cwd(), "sonar", "quality-gate-badge.json"),
+    scanError,
+    resultsError,
+  );
 }
