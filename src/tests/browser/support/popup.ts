@@ -1,4 +1,9 @@
-import type { BrowserContext, Page, Worker } from "@playwright/test";
+import {
+  expect,
+  type BrowserContext,
+  type Page,
+  type Worker,
+} from "@playwright/test";
 
 export async function createPopupSource(
   context: BrowserContext,
@@ -26,6 +31,24 @@ export async function createPopupSource(
   if (tabId === undefined) {
     throw new Error("The popup source tab was not found.");
   }
+
+  // Wait for the background worker to initialize this navigation before
+  // tests seed detection and outline data for the source tab.
+  await expect
+    .poll(() =>
+      serviceWorker.evaluate(async (id) => {
+        const key = `detections:${id}`;
+        const stored = await chrome.storage.session.get(key);
+        const state: unknown = stored[key];
+
+        if (typeof state === "object" && state !== null && "pageUrl" in state) {
+          return state.pageUrl;
+        }
+
+        return undefined;
+      }, tabId),
+    )
+    .toBe(sourceUrl);
 
   return { source, tabId };
 }

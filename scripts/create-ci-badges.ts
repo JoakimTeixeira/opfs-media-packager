@@ -2,10 +2,21 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
-const MIN_BRANCH_COVERAGE_PERCENT = 96;
+const COVERAGE_COLOR_THRESHOLDS = {
+  brightgreen: 90,
+  green: 80,
+  yellow: 70,
+  orange: 60,
+} as const;
 
-const [harnessPath, testPath, coveragePath, outputPath, sourceRootArgument] =
-  process.argv.slice(2);
+const [
+  harnessPath,
+  testPath,
+  coveragePath,
+  outputPath,
+  sourceRootArgument,
+  sonarBadgeArgument,
+] = process.argv.slice(2);
 
 const sourceRoot = sourceRootArgument || process.cwd();
 
@@ -58,6 +69,15 @@ const passedTests = requireNumericMetric(tests.numPassedTests);
 const failedTests = requireNumericMetric(tests.numFailedTests);
 const lineCoverage = requireNumericMetric(coverage.total?.lines?.pct);
 const branchCoverage = requireNumericMetric(coverage.total?.branches?.pct);
+const sonarBadgePath = sonarBadgeArgument || "sonar/quality-gate-badge.json";
+
+const sonarBadge = JSON.parse(await readFile(sonarBadgePath, "utf8")) as {
+  readonly status?: string;
+};
+
+if (sonarBadge.status !== "OK") {
+  throw new Error("The committed local SonarQube quality gate must pass.");
+}
 
 if (
   [
@@ -172,6 +192,26 @@ function formatPercentage(percentage: number): string {
     : `${percentage.toFixed(1)}%`;
 }
 
+function coverageBadgeColor(percentage: number): string {
+  if (percentage >= COVERAGE_COLOR_THRESHOLDS.brightgreen) {
+    return "brightgreen";
+  }
+
+  if (percentage >= COVERAGE_COLOR_THRESHOLDS.green) {
+    return "green";
+  }
+
+  if (percentage >= COVERAGE_COLOR_THRESHOLDS.yellow) {
+    return "yellow";
+  }
+
+  if (percentage >= COVERAGE_COLOR_THRESHOLDS.orange) {
+    return "orange";
+  }
+
+  return "red";
+}
+
 const typeScriptPercentage = await measureTypeScriptPercentage(sourceRoot);
 
 const badges = {
@@ -185,19 +225,15 @@ const badges = {
     `${passedTests}/${totalTests} passing`,
     failedTests === 0 && passedTests === totalTests ? "brightgreen" : "red",
   ),
-  "line-coverage.json": badge(
-    "line coverage",
+  "coverage.json": badge(
+    "test coverage",
     `${lineCoverage}%`,
-    lineCoverage >= 100 ? "brightgreen" : "red",
+    coverageBadgeColor(lineCoverage),
   ),
-  "branch-coverage.json": badge(
-    "branch coverage",
-    `${branchCoverage}%`,
-    branchCoverage >= MIN_BRANCH_COVERAGE_PERCENT ? "brightgreen" : "red",
-  ),
+  "sonar-quality-gate.json": badge("quality gate", "passed", "brightgreen"),
   "node.json": badge("node", `v${process.versions.node}`, "brightgreen"),
   "typescript.json": badge(
-    "TypeScript",
+    "typescript",
     formatPercentage(typeScriptPercentage),
     "3178c6",
   ),
