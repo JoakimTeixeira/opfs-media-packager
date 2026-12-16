@@ -1,4 +1,7 @@
-import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../lib/security/external-values.ts";
 import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 import { isTrustedTrackFrameSender } from "../lib/security/extension-messages.ts";
 import type {
@@ -20,10 +23,6 @@ interface TrackProbeMessageDependencies {
     message: ExternalRecord,
     sender: chrome.runtime.MessageSender,
   ) => ActiveHeadlessProbe | null;
-}
-
-function streamSignalFromMessage(value: unknown): TrackStreamSignal | null {
-  return externalRecord(value);
 }
 
 export function createTrackProbeMessageHandlers({
@@ -85,7 +84,7 @@ export function createTrackProbeMessageHandlers({
         return false;
       }
 
-      const stream = streamSignalFromMessage(message.stream) || {};
+      const stream: TrackStreamSignal = externalRecord(message.stream) || {};
 
       const pageUrl =
         typeof message.pageUrl === "string"
@@ -131,7 +130,7 @@ export function createTrackProbeMessageHandlers({
       ) {
         active.onTopic(
           topicIndex,
-          streamSignalFromMessage(message.stream),
+          externalRecord(message.stream),
           message.partial === true,
         );
 

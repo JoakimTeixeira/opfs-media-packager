@@ -1,4 +1,7 @@
-import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../lib/security/external-values.ts";
 import {
   jpegDimensions,
   buildPdfFromJpegPages,
@@ -11,6 +14,7 @@ import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 import { runExcalidrawSvgExport } from "./excalidraw-capture.ts";
 import { runHeadlessSlidesCapture } from "./slides-capture.ts";
 import { runExportFrameScriptInFrame } from "./export-frame-script-runner.ts";
+import { errorText, svgFromExportOutcome } from "./export-frame-results.ts";
 
 export const DIAGRAM_FRAME_PREFIX = "opfs-media-packager-diagram-frame:";
 export const SLIDES_FRAME_PREFIX = "opfs-media-packager-slides-frame:";
@@ -68,10 +72,7 @@ async function exportSlidesToPdf(
     return { ok: false, error: "Invalid slides URL." };
   }
 
-  if (
-    !validTabId(senderTabId) ||
-    !frameToken.startsWith(SLIDES_FRAME_PREFIX)
-  ) {
+  if (!validTabId(senderTabId) || !frameToken.startsWith(SLIDES_FRAME_PREFIX)) {
     return { ok: false, error: "Could not locate hidden slides frame." };
   }
 
@@ -214,23 +215,6 @@ async function exportExcalidrawSvg(
 
 function pauseMs(delayMs: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, delayMs));
-}
-
-function errorText(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
-function svgFromExportOutcome(outcome: ExternalRecord): string | null {
-  if (
-    outcome.ok !== true ||
-    typeof outcome.svg !== "string" ||
-    !outcome.svg.includes("<svg") ||
-    !outcome.svg.includes("</svg>")
-  ) {
-    return null;
-  }
-
-  return outcome.svg;
 }
 
 export function createExportFrameService(extensionOrigin: string) {
@@ -383,13 +367,21 @@ export function createExportFrameService(extensionOrigin: string) {
 
   return Object.freeze({
     handleExportFrameReady,
-    exportExcalidrawSvg: (rawUrl: string, senderTabId?: number, frameToken = "") =>
+    exportExcalidrawSvg: (
+      rawUrl: string,
+      senderTabId?: number,
+      frameToken = "",
+    ) =>
       exportExcalidrawSvg(rawUrl, senderTabId, frameToken, {
         waitForExportFrame,
         runExportFrameScript,
         cleanupExportFrame,
       }),
-    exportSlidesToPdf: (rawUrl: string, senderTabId?: number, frameToken = "") =>
+    exportSlidesToPdf: (
+      rawUrl: string,
+      senderTabId?: number,
+      frameToken = "",
+    ) =>
       exportSlidesToPdf(rawUrl, senderTabId, frameToken, {
         waitForExportFrame,
         runExportFrameScript,

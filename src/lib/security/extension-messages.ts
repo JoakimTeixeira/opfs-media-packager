@@ -6,7 +6,7 @@ import {
   type OutputFormat,
   type TrackDownloadMode,
 } from "../downloads/download-preferences.ts";
-import { externalRecord, type ExternalRecord } from "./external-values.ts";
+import { externalRecord } from "./external-values.ts";
 import type { VideoQualityOption } from "../media/hls-master.ts";
 import { boundedText, safeMediaUrl, validTabId } from "./security.ts";
 
@@ -38,10 +38,6 @@ export interface ValidatedDownloadRequest {
   readonly subtitle: ValidatedSubtitleTrack | null;
 }
 
-function objectRecord(value: unknown): ExternalRecord | null {
-  return externalRecord(value);
-}
-
 /**
  * Keeps only page-supplied video quality choices that have a safe manifest
  * address. A choice pairs a visible height such as 720p with its HLS manifest.
@@ -57,7 +53,7 @@ function availableQualityOptions(
     candidates
       .slice(0, MAX_QUALITY_OPTIONS)
       .flatMap((candidate): VideoQualityOption[] => {
-        const record = objectRecord(candidate);
+        const record = externalRecord(candidate);
 
         if (!record) {
           return [];
@@ -92,7 +88,7 @@ export function isTrustedExtensionSender(
   extensionId: string,
   extensionOrigin: string,
 ): boolean {
-  const record = objectRecord(sender);
+  const record = externalRecord(sender);
 
   if (!record) {
     return false;
@@ -109,7 +105,7 @@ export function isTrustedApiTrackSender(
   sender: unknown,
   extensionId: string,
 ): boolean {
-  const record = objectRecord(sender);
+  const record = externalRecord(sender);
 
   if (!record) {
     return false;
@@ -126,7 +122,7 @@ export function isTrustedTrackSender(
   sender: unknown,
   extensionId: string,
 ): boolean {
-  const record = objectRecord(sender);
+  const record = externalRecord(sender);
 
   if (!record) {
     return false;
@@ -147,7 +143,7 @@ export function isTrustedTrackFrameSender(
   sender: unknown,
   extensionId: string,
 ): boolean {
-  const record = objectRecord(sender);
+  const record = externalRecord(sender);
 
   if (!record) {
     return false;
@@ -167,7 +163,7 @@ function validatedRequestSubtitle(
     return null;
   }
 
-  const subtitle = objectRecord(rawSubtitle);
+  const subtitle = externalRecord(rawSubtitle);
   const subtitleUrl = subtitle ? safeMediaUrl(subtitle.url) : null;
 
   if (!subtitle || !subtitleUrl) {
@@ -193,7 +189,7 @@ function validatedSourceTabId(rawTabId: unknown): number | null {
 export function validatedDownloadRequest(
   candidate: unknown,
 ): ValidatedDownloadRequest | null {
-  const record = objectRecord(candidate);
+  const record = externalRecord(candidate);
 
   if (!record) {
     return null;
