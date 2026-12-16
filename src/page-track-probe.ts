@@ -38,17 +38,13 @@ import type {
 // This main-world probe observes track content requests made by the signed-in
 // page and runs headless parallel probes on demand. It emits only media URLs,
 // never headers, cookies, tokens, or raw response payloads.
-import type { ExternalValue } from "./lib/security/external-values.ts";
+
 import { normalizeTopicTitleKey } from "./lib/track/track-plan.ts";
 import type { TopicCompanionDocuments } from "./lib/materials/topic-assets.ts";
 
-(() => {
-  const probeWindow = globalThis.self as ProbeWindow;
+const probeWindow = globalThis.self as ProbeWindow;
 
-  if (probeWindow.__opfsMediaPackagerProbeLoaded) {
-    return;
-  }
-
+if (!probeWindow.__opfsMediaPackagerProbeLoaded) {
   probeWindow.__opfsMediaPackagerProbeLoaded = true;
   const apiContentPath = /(?:^|\/)cursos\/conteudo\/(\d+)\.json(?:[?#]|$)/;
 
@@ -104,6 +100,32 @@ import type { TopicCompanionDocuments } from "./lib/materials/topic-assets.ts";
   };
 
   const cachedStreamsById = new Map<string, ProbedStream>();
+  const knownTopicsByTitle = new Map<string, KnownTopicEntry>();
+  const knownTopicsBySectionAndTitle = new Map<string, KnownTopicEntry>();
+  const knownTopicsById = new Map<string, KnownTopicEntry>();
+
+  const lookupKnownTopic = (
+    title: string,
+    sectionTitle = "",
+  ): KnownTopicEntry | undefined => {
+    const key = normalizeTopicTitleKey(title);
+
+    if (!key) {
+      return undefined;
+    }
+
+    const sectionKey = sectionTitle ? normalizeTopicTitleKey(sectionTitle) : "";
+
+    if (sectionKey) {
+      const scoped = knownTopicsBySectionAndTitle.get(`${sectionKey}::${key}`);
+
+      if (scoped) {
+        return scoped;
+      }
+    }
+
+    return knownTopicsByTitle.get(key);
+  };
 
   const { emitPageTopicDocuments, emitCurrentTrackStream } =
     createPageTrackMessages();
@@ -143,37 +165,10 @@ import type { TopicCompanionDocuments } from "./lib/materials/topic-assets.ts";
     TopicCompanionDocuments
   >();
 
-  const knownTopicsByTitle = new Map<string, KnownTopicEntry>();
-  const knownTopicsBySectionAndTitle = new Map<string, KnownTopicEntry>();
-  const knownTopicsById = new Map<string, KnownTopicEntry>();
-
   const cachedSpaceOutlinesBySlug = new Map<
     string,
-    { readonly title: string; readonly topics: readonly ExternalValue[] }
+    { readonly title: string; readonly topics: readonly unknown[] }
   >();
-
-  function lookupKnownTopic(
-    title: string,
-    sectionTitle = "",
-  ): KnownTopicEntry | undefined {
-    const key = normalizeTopicTitleKey(title);
-
-    if (!key) {
-      return undefined;
-    }
-
-    const sectionKey = sectionTitle ? normalizeTopicTitleKey(sectionTitle) : "";
-
-    if (sectionKey) {
-      const scoped = knownTopicsBySectionAndTitle.get(`${sectionKey}::${key}`);
-
-      if (scoped) {
-        return scoped;
-      }
-    }
-
-    return knownTopicsByTitle.get(key);
-  }
 
   const linkedPageResolver = createLinkedPageResolver({
     effectiveGenericTopicTemplate,
@@ -390,4 +385,4 @@ import type { TopicCompanionDocuments } from "./lib/materials/topic-assets.ts";
       publishTrackOutlineIfChanged(cached.title, cached.topics);
     }
   });
-})();
+}

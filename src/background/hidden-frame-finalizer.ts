@@ -10,6 +10,7 @@ import type {
   ProbedStream,
   SubtitleCandidate,
   SubtitleTrack,
+  TrackProbeTopicStorage,
   TrackScan,
 } from "./types.ts";
 
@@ -31,17 +32,8 @@ interface HiddenFrameFinalizerDependencies {
     frameId?: number,
   ) => Promise<TopicCompanionDocuments | undefined>;
   readonly getTrackScan: (scanId: string) => Promise<TrackScan | null>;
-  readonly storeDiscoveredTopic: (
-    scanId: string,
-    topicIndex: number,
-    stream: ProbedStream,
-    countChecked?: boolean,
-    options?: {
-      readonly appendDistinctVideo?: boolean;
-      readonly linkedPostMode?: boolean;
-      readonly rejectDuplicateFromOtherTopic?: boolean;
-    },
-  ) => Promise<void>;
+  readonly storeDiscoveredTopic: TrackProbeTopicStorage["storeDiscoveredTopic"];
+  readonly storeDiscoveredTopicAndAdvance: TrackProbeTopicStorage["storeDiscoveredTopicAndAdvance"];
   readonly documentsOnlyStream: (
     topicIndex: number,
     sourceUrl: string,
@@ -68,6 +60,31 @@ interface HiddenFrameFinalizerDependencies {
   ) => Promise<SubtitleTrack[]>;
 }
 
+function hasInvalidFrameDocuments(
+  context: FinalizeHiddenFrameContext,
+  documents: TopicCompanionDocuments | undefined,
+  scan: TrackScan | null,
+): boolean {
+  if (!documents) {
+    return false;
+  }
+
+  const duplicateDocumentsFromOtherTopic =
+    scan !== null &&
+    isDuplicateDocumentsForOtherTopic(
+      scan.discovered,
+      context.topicIndex,
+      documents,
+    );
+
+  const mismatchedDocumentsForTopic =
+    !context.linkedPostMode &&
+    !context.isLinkedVideo &&
+    isMismatchedTopicMarkdownTitle(context.item.fileTitle, documents);
+
+  return duplicateDocumentsFromOtherTopic || mismatchedDocumentsForTopic;
+}
+
 export function createHiddenFrameFinalizer(
   dependencies: HiddenFrameFinalizerDependencies,
 ) {
@@ -77,6 +94,7 @@ export function createHiddenFrameFinalizer(
     extractFrameDocuments,
     getTrackScan,
     storeDiscoveredTopic,
+    storeDiscoveredTopicAndAdvance,
     documentsOnlyStream,
     fetchFramePageHeading,
     findLinkedVideoInFrame,
@@ -84,61 +102,103 @@ export function createHiddenFrameFinalizer(
     collectFrameDomSubtitles,
   } = dependencies;
 
-  async function finalizeMissingStreamHiddenFrame(
+  async function finalizeDirectVideoIfAvailable(
     context: FinalizeHiddenFrameContext,
-  ): Promise<HiddenFrameTopicOutcome> {
+  ): Promise<HiddenFrameTopicOutcome | null> {
     const directVideoUrl = await collectDomDirectVideoInFrame(
       context.sourceTabId,
       context.frameId,
     );
 
-    if (directVideoUrl) {
-      const builtDirect = await buildProbedStream(
-        directVideoUrl,
-        context.targetUrl,
-        context.subtitles,
-        context.slotRuleId,
-        context.item.fileTitle,
-        context.sourceTabId,
-      );
-
-      if (
-        builtDirect &&
-        (!context.previousStreamKey ||
-          builtDirect.key !== context.previousStreamKey) &&
-        !context.excludedStreamKeys?.has(builtDirect.key)
-      ) {
-        return finalizeHiddenFrameTopic({
-          ...context,
-          capturedStream: builtDirect,
-        });
-      }
+    if (!directVideoUrl) {
+      return null;
     }
 
-    const domDocuments = await extractFrameDocuments(
+    const builtDirect = await buildProbedStream(
+      directVideoUrl,
+      context.targetUrl,
+      context.subtitles,
+      context.slotRuleId,
+      context.item.fileTitle,
+      context.sourceTabId,
+    );
+
+    if (
+      !builtDirect ||
+      (context.previousStreamKey &&
+        builtDirect.key === context.previousStreamKey) ||
+      context.excludedStreamKeys?.has(builtDirect.key)
+    ) {
+      return null;
+    }
+
+    return finalizeHiddenFrameTopic({
+      ...context,
+      capturedStream: builtDirect,
+    });
+  }
+
+  async function validFrameDocuments(
+    context: FinalizeHiddenFrameContext,
+  ): Promise<TopicCompanionDocuments | null> {
+    const documents = await extractFrameDocuments(
       context.sourceTabId,
       context.frameId,
     );
 
-    const scan = domDocuments ? await getTrackScan(context.scanId) : null;
+    if (!documents) {
+      return null;
+    }
 
-    const invalidDomDocuments =
-      Boolean(domDocuments) &&
-      ((scan !== null &&
-        isDuplicateDocumentsForOtherTopic(
-          scan.discovered,
-          context.topicIndex,
-          domDocuments,
-        )) ||
-        (!context.linkedPostMode &&
-          !context.isLinkedVideo &&
-          isMismatchedTopicMarkdownTitle(
-            context.item.fileTitle,
-            domDocuments,
-          )));
+    const scan = await getTrackScan(context.scanId);
 
-    const effectiveDocuments =
-      domDocuments && !invalidDomDocuments ? domDocuments : null;
+    return hasInvalidFrameDocuments(context, documents, scan)
+      ? null
+      : documents;
+  }
+
+  async function storeFrameDocumentsOnlyStream(
+    context: FinalizeHiddenFrameContext,
+    documents: TopicCompanionDocuments,
+    linkedTitle: string,
+  ): Promise<void> {
+    await storeDiscoveredTopic(
+      context.scanId,
+      context.topicIndex,
+      documentsOnlyStream(
+        context.topicIndex,
+        context.targetUrl,
+        documents,
+        linkedTitle,
+      ),
+      {
+        appendDistinctVideo: Boolean(context.appendDistinctVideo),
+        linkedPostMode: Boolean(context.linkedPostMode),
+        rejectDuplicateFromOtherTopic: true,
+      },
+    );
+  }
+
+  async function findLinkedFrameUrl(
+    context: FinalizeHiddenFrameContext,
+  ): Promise<string> {
+    if (context.isLinkedVideo) {
+      return "";
+    }
+
+    return findLinkedVideoInFrame(context.sourceTabId, context.frameId);
+  }
+
+  async function finalizeMissingStreamHiddenFrame(
+    context: FinalizeHiddenFrameContext,
+  ): Promise<HiddenFrameTopicOutcome> {
+    const directVideoOutcome = await finalizeDirectVideoIfAvailable(context);
+
+    if (directVideoOutcome) {
+      return directVideoOutcome;
+    }
+
+    const effectiveDocuments = await validFrameDocuments(context);
 
     const linkedTitle = await fetchFramePageHeading(
       context.sourceTabId,
@@ -147,37 +207,21 @@ export function createHiddenFrameFinalizer(
     );
 
     if (effectiveDocuments) {
-      await storeDiscoveredTopic(
-        context.scanId,
-        context.topicIndex,
-        documentsOnlyStream(
-          context.topicIndex,
-          context.targetUrl,
-          effectiveDocuments,
-          linkedTitle,
-        ),
-        false,
-        {
-          appendDistinctVideo: Boolean(context.appendDistinctVideo),
-          linkedPostMode: Boolean(context.linkedPostMode),
-          rejectDuplicateFromOtherTopic: true,
-        },
+      await storeFrameDocumentsOnlyStream(
+        context,
+        effectiveDocuments,
+        linkedTitle,
       );
     }
 
-    if (!context.isLinkedVideo) {
-      const linkedUrl = await findLinkedVideoInFrame(
-        context.sourceTabId,
-        context.frameId,
-      );
+    const linkedUrl = await findLinkedFrameUrl(context);
 
-      if (linkedUrl) {
-        return Object.freeze({
-          captured: false,
-          streamKey: context.previousStreamKey,
-          linkedUrl,
-        });
-      }
+    if (linkedUrl) {
+      return Object.freeze({
+        captured: false,
+        streamKey: context.previousStreamKey,
+        linkedUrl,
+      });
     }
 
     if (!context.deferCountChecked) {
@@ -230,7 +274,11 @@ export function createHiddenFrameFinalizer(
       ...fallbackDomTracks,
     ]);
 
-    await storeDiscoveredTopic(
+    const storeTopic = context.deferCountChecked
+      ? storeDiscoveredTopic
+      : storeDiscoveredTopicAndAdvance;
+
+    await storeTopic(
       context.scanId,
       context.topicIndex,
       {
@@ -239,7 +287,6 @@ export function createHiddenFrameFinalizer(
         ...(linkedTitle ? { linkedTitle } : {}),
         ...(documents ? { documents } : {}),
       },
-      !context.deferCountChecked,
       {
         appendDistinctVideo: Boolean(context.appendDistinctVideo),
         linkedPostMode: Boolean(context.linkedPostMode),

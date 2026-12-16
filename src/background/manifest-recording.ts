@@ -1,26 +1,28 @@
-import { boundedText, safeMediaUrl } from "../lib/security/security.ts";
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../lib/security/external-values.ts";
-import { hlsManifestKind, directQualityOption } from "../background-media.ts";
+import { boundedText } from "../lib/security/security.ts";
+import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
 import {
   cleanLinkedTitle,
   uniqueQualityOptions,
 } from "./track-topic-stream-merge.ts";
-import { isExtensionOwnedPageUrl } from "../lib/media/stream-collection.ts";
-import { trimTrailingCharacters } from "../lib/shared/text-normalization.ts";
-import {
-  isDirectVideoUrl,
-  streamIdentity,
-} from "../lib/media/stream-identity.ts";
+import { streamIdentity } from "../lib/media/stream-identity.ts";
 import { normalizeTopicTitleKey } from "../lib/track/track-plan.ts";
+import {
+  detectedStreamKey,
+  isPresent,
+  normalizedOutlineUrl,
+} from "./manifest-recording-helpers.ts";
 import type {
   HlsMasterMetadata,
   VideoQualityOption,
 } from "../lib/media/hls-master.ts";
 import type { ProbedStream, TabDetectionState } from "./types.ts";
+import {
+  prepareManifestRecording,
+  resolveManifestQualityOptions,
+} from "./manifest-recording-stages.ts";
+
+const MAX_ACTIVE_PAGE_HEADING_LENGTH = 240;
+const MAX_RECORDED_MANIFEST_STREAMS = 25;
 
 interface ManifestRecordingDependencies {
   readonly capturedInHiddenFrame: (
@@ -59,6 +61,141 @@ interface ManifestRecordingDependencies {
   ) => Promise<void>;
 }
 
+interface SaveManifestStreamInput {
+  readonly details: chrome.webRequest.OnCompletedDetails;
+  readonly tabId: number;
+  readonly pageUrl: string;
+  readonly manifestUrl: string;
+  readonly metadata: HlsMasterMetadata;
+  readonly qualityOptions: readonly VideoQualityOption[];
+  readonly tabTitle: string;
+  readonly pageHeading: string;
+}
+
+async function fetchActiveTabHeading(tabId: number): Promise<string> {
+  const headingResponse = externalRecord(
+    await chrome.tabs
+      .sendMessage(tabId, { type: "get-page-heading" }, { frameId: 0 })
+      .catch(() => null),
+  );
+
+  return typeof headingResponse?.title === "string"
+    ? boundedText(headingResponse.title, MAX_ACTIVE_PAGE_HEADING_LENGTH).trim()
+    : "";
+}
+
+function isGenericStreamTitle(title: string, tabTitle: string): boolean {
+  const trimmed = title.trim();
+
+  if (
+    !trimmed ||
+    trimmed === "Detected HLS manifest" ||
+    trimmed === "Track stream"
+  ) {
+    return true;
+  }
+
+  const cleanedTab = tabTitle ? cleanLinkedTitle(tabTitle) : "";
+
+  return Boolean(
+    (Boolean(tabTitle?.trim()) && trimmed === tabTitle.trim()) ||
+    trimmed === cleanedTab,
+  );
+}
+
+function upgradedStreamTitle(
+  previousTitle: string,
+  tabTitle: string,
+  pageHeading: string,
+): string {
+  if (isGenericStreamTitle(previousTitle, tabTitle)) {
+    return pageHeading;
+  }
+
+  return "";
+}
+
+function matchedOutlineTopic(
+  trackOutline: unknown,
+  pageUrl: string,
+  heading: string,
+): ExternalRecord | null {
+  const outlineRecord = externalRecord(trackOutline);
+
+  const rawTopics = Array.isArray(outlineRecord?.topics)
+    ? outlineRecord.topics
+    : [];
+
+  if (!rawTopics.length) {
+    return null;
+  }
+
+  const topicRecords = rawTopics
+    .map((candidate) => externalRecord(candidate))
+    .filter(isPresent);
+
+  const activeMatch = topicRecords.find(
+    (topic) => topic.navigationIndex === -1,
+  );
+
+  if (activeMatch) {
+    return activeMatch;
+  }
+
+  const targetNormalizedUrl = normalizedOutlineUrl(pageUrl);
+
+  const urlMatches = targetNormalizedUrl
+    ? topicRecords.filter(
+        (topic) =>
+          typeof topic.url === "string" &&
+          normalizedOutlineUrl(topic.url) === targetNormalizedUrl,
+      )
+    : [];
+
+  if (urlMatches.length === 1) {
+    return urlMatches[0];
+  }
+
+  const headingKey = heading ? normalizeTopicTitleKey(heading) : "";
+
+  const headingMatches = headingKey
+    ? topicRecords.filter(
+        (topic) =>
+          typeof topic.fileTitle === "string" &&
+          normalizeTopicTitleKey(topic.fileTitle) === headingKey,
+      )
+    : [];
+
+  return headingMatches.length === 1 ? headingMatches[0] : null;
+}
+
+function updatedManifestStream(
+  existing: ProbedStream,
+  detectedUrl: string,
+  metadata: HlsMasterMetadata,
+  qualityOptions: readonly VideoQualityOption[],
+  upgradedTitle = "",
+): ProbedStream {
+  const mergedQualityOptions = uniqueQualityOptions([
+    ...existing.qualityOptions,
+    ...qualityOptions,
+  ]);
+
+  const mergedSubtitles = [...existing.subtitles, ...metadata.subtitles].filter(
+    (track, index, all) =>
+      all.findIndex((item) => item.url === track.url) === index,
+  );
+
+  return {
+    ...existing,
+    ...(upgradedTitle ? { title: upgradedTitle } : {}),
+    url: metadata.isMaster ? detectedUrl : existing.url,
+    kind: metadata.isMaster ? "master" : existing.kind,
+    qualityOptions: mergedQualityOptions,
+    subtitles: mergedSubtitles,
+  };
+}
+
 export function createManifestRecordingService({
   capturedInHiddenFrame,
   inspectAuthorizedManifest,
@@ -71,226 +208,17 @@ export function createManifestRecordingService({
   setState,
   storeProbedStream,
 }: ManifestRecordingDependencies) {
-  function isPresent<Value>(value: Value | null | undefined): value is Value {
-    return value !== null && value !== undefined;
-  }
-
-  async function fetchActiveTabHeading(tabId: number): Promise<string> {
-    const headingResponse = externalRecord(
-      await chrome.tabs
-        .sendMessage(tabId, { type: "get-page-heading" }, { frameId: 0 })
-        .catch(() => null),
-    );
-
-    return typeof headingResponse?.title === "string"
-      ? boundedText(headingResponse.title, 240).trim()
-      : "";
-  }
-
-  function isGenericStreamTitle(title: string, tabTitle: string): boolean {
-    const trimmed = title.trim();
-
-    if (
-      !trimmed ||
-      trimmed === "Detected HLS manifest" ||
-      trimmed === "Track stream"
-    ) {
-      return true;
-    }
-
-    const cleanedTab = tabTitle ? cleanLinkedTitle(tabTitle) : "";
-
-    return Boolean(
-      (Boolean(tabTitle?.trim()) && trimmed === tabTitle.trim()) ||
-      trimmed === cleanedTab,
-    );
-  }
-
-  function normalizedOutlineUrl(rawUrl: string): string {
-    const safe = safeMediaUrl(rawUrl);
-
-    if (!safe) {
-      return "";
-    }
-
-    try {
-      const parsed = new URL(safe);
-
-      return `${parsed.origin}${trimTrailingCharacters(parsed.pathname, "/")}`.toLowerCase();
-    } catch {
-      return "";
-    }
-  }
-
-  function matchedOutlineTopic(
-    trackOutline: ExternalValue,
-    pageUrl: string,
-    heading: string,
-  ): ExternalRecord | null {
-    const outlineRecord = externalRecord(trackOutline);
-
-    const rawTopics = Array.isArray(outlineRecord?.topics)
-      ? outlineRecord.topics
-      : [];
-
-    if (!rawTopics.length) {
-      return null;
-    }
-
-    const topicRecords = rawTopics
-      .map((candidate) => externalRecord(candidate))
-      .filter(isPresent);
-
-    const activeMatch = topicRecords.find(
-      (topic) => topic.navigationIndex === -1,
-    );
-
-    if (activeMatch) {
-      return activeMatch;
-    }
-
-    const targetNormalizedUrl = normalizedOutlineUrl(pageUrl);
-
-    const urlMatches = targetNormalizedUrl
-      ? topicRecords.filter(
-          (topic) =>
-            typeof topic.url === "string" &&
-            normalizedOutlineUrl(topic.url) === targetNormalizedUrl,
-        )
-      : [];
-
-    if (urlMatches.length === 1) {
-      return urlMatches[0];
-    }
-
-    const headingKey = heading ? normalizeTopicTitleKey(heading) : "";
-
-    const headingMatches = headingKey
-      ? topicRecords.filter(
-          (topic) =>
-            typeof topic.fileTitle === "string" &&
-            normalizeTopicTitleKey(topic.fileTitle) === headingKey,
-        )
-      : [];
-
-    return headingMatches.length === 1 ? headingMatches[0] : null;
-  }
-
-  function updatedManifestStream(
-    existing: ProbedStream,
-    detectedUrl: string,
-    metadata: HlsMasterMetadata,
-    qualityOptions: readonly VideoQualityOption[],
-    upgradedTitle = "",
-  ): ProbedStream {
-    const mergedQualityOptions = uniqueQualityOptions([
-      ...existing.qualityOptions,
-      ...qualityOptions,
-    ]);
-
-    const mergedSubtitles = [
-      ...existing.subtitles,
-      ...metadata.subtitles,
-    ].filter(
-      (track, index, all) =>
-        all.findIndex((item) => item.url === track.url) === index,
-    );
-
-    return {
-      ...existing,
-      ...(upgradedTitle ? { title: upgradedTitle } : {}),
-      url: metadata.isMaster ? detectedUrl : existing.url,
-      kind: metadata.isMaster ? "master" : existing.kind,
-      qualityOptions: mergedQualityOptions,
-      subtitles: mergedSubtitles,
-    };
-  }
-
-  async function recordManifest(
-    details: chrome.webRequest.OnCompletedDetails,
-  ): Promise<void> {
-    const isHls = hlsManifestKind(details.url);
-
-    const isDirect =
-      Boolean(safeMediaUrl(details.url)) && isDirectVideoUrl(details.url);
-
-    if (
-      details.tabId < 0 ||
-      details.statusCode < 200 ||
-      details.statusCode >= 400 ||
-      (!isHls && !isDirect)
-    ) {
-      return;
-    }
-
-    if (await capturedInHiddenFrame(details)) {
-      return;
-    }
-
-    if (!isHls) {
-      return;
-    }
-
-    const tabId = details.tabId;
-    const tab = await chrome.tabs.get(tabId).catch(() => null);
-    const pageUrl = tab?.url || "";
-
-    if (!pageUrl) {
-      return;
-    }
-
-    if (isExtensionOwnedPageUrl(pageUrl, chrome.runtime.getURL(""))) {
-      await enqueueDetection(async () => {
-        const currentTab = await chrome.tabs.get(tabId).catch(() => null);
-
-        if (currentTab?.url === pageUrl) {
-          await clearExtensionPageState(tabId, pageUrl);
-        }
-      });
-
-      return;
-    }
-
-    const { manifestUrl, metadata } = await inspectAuthorizedManifest(
-      details.url,
-      pageUrl,
-      mediaAuthorizationRuleId,
-      tabId,
-    );
-
-    const snapshot = await getState(tabId);
-    const key = streamIdentity(manifestUrl) || manifestUrl;
-
-    const existing =
-      snapshot.pageUrl === pageUrl
-        ? snapshot.streams.find((stream) => detectedStreamKey(stream) === key)
-        : undefined;
-
-    const detectedQualityOption = metadata.isMaster
-      ? null
-      : directQualityOption(details.url);
-
-    const playerQualityOptions =
-      existing || (metadata.isMaster && metadata.qualityOptions.length)
-        ? []
-        : await findAvailableQualityOptions(manifestUrl, pageUrl);
-
-    const qualityOptions = uniqueQualityOptions(
-      [
-        ...metadata.qualityOptions,
-        detectedQualityOption,
-        ...playerQualityOptions,
-      ].filter(isPresent),
-    );
-
-    const tabTitle = tab?.title || "";
-
-    const pageHeading =
-      !existing || isGenericStreamTitle(existing.title, tabTitle)
-        ? await fetchActiveTabHeading(tabId)
-        : "";
-
-    const saved = await enqueueDetection(async () => {
+  async function saveManifestStream({
+    details,
+    tabId,
+    pageUrl,
+    manifestUrl,
+    metadata,
+    qualityOptions,
+    tabTitle,
+    pageHeading,
+  }: SaveManifestStreamInput): Promise<ProbedStream | null> {
+    return enqueueDetection(async () => {
       const currentTab = await chrome.tabs.get(tabId);
 
       if (currentTab.url !== pageUrl) {
@@ -298,6 +226,7 @@ export function createManifestRecordingService({
       }
 
       const current = await synchronizePageState(tabId, pageUrl);
+      const key = streamIdentity(manifestUrl) || manifestUrl;
 
       const previous = current.streams.find(
         (candidateStream) => detectedStreamKey(candidateStream) === key,
@@ -322,7 +251,7 @@ export function createManifestRecordingService({
             manifestUrl,
             metadata,
             qualityOptions,
-            isGenericStreamTitle(previous.title, tabTitle) ? pageHeading : "",
+            upgradedStreamTitle(previous.title, tabTitle, pageHeading),
           )
         : detected;
 
@@ -331,18 +260,73 @@ export function createManifestRecordingService({
         ...current.streams.filter((entry) => detectedStreamKey(entry) !== key),
       ];
 
-      await setState(tabId, { ...current, streams: streams.slice(0, 25) });
+      await setState(tabId, {
+        ...current,
+        streams: streams.slice(0, MAX_RECORDED_MANIFEST_STREAMS),
+      });
 
       return stream;
+    });
+  }
+
+  async function recordManifest(
+    details: chrome.webRequest.OnCompletedDetails,
+  ): Promise<void> {
+    const pageContext = await prepareManifestRecording(details, {
+      capturedInHiddenFrame,
+      enqueueDetection,
+      clearExtensionPageState,
+    });
+
+    if (!pageContext) {
+      return;
+    }
+
+    const { tabId, pageUrl, tabTitle } = pageContext;
+
+    const { manifestUrl, metadata } = await inspectAuthorizedManifest(
+      details.url,
+      pageUrl,
+      mediaAuthorizationRuleId,
+      tabId,
+    );
+
+    const snapshot = await getState(tabId);
+    const key = streamIdentity(manifestUrl) || manifestUrl;
+
+    const existing =
+      snapshot.pageUrl === pageUrl
+        ? snapshot.streams.find((stream) => detectedStreamKey(stream) === key)
+        : undefined;
+
+    const qualityOptions = await resolveManifestQualityOptions(
+      manifestUrl,
+      pageUrl,
+      details.url,
+      metadata,
+      existing,
+      findAvailableQualityOptions,
+    );
+
+    const pageHeading =
+      !existing || isGenericStreamTitle(existing.title, tabTitle)
+        ? await fetchActiveTabHeading(tabId)
+        : "";
+
+    const saved = await saveManifestStream({
+      details,
+      tabId,
+      pageUrl,
+      manifestUrl,
+      metadata,
+      qualityOptions,
+      tabTitle,
+      pageHeading,
     });
 
     if (saved) {
       await storeProbedStream(tabId, saved);
     }
-  }
-
-  function detectedStreamKey(stream: ProbedStream): string {
-    return streamIdentity(stream.url) || stream.key || stream.url;
   }
 
   return Object.freeze({

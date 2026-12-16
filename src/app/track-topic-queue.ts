@@ -12,6 +12,10 @@ import {
   type TrackRunStatistics,
 } from "./track-download-rules.ts";
 import {
+  recordCompletedTrackTopicAttempt,
+  setCompletedTrackDownloadNote,
+} from "./track-topic-queue-completion.ts";
+import {
   DEFAULT_DOWNLOAD_PREFERENCES,
   trackDownloadModeOrDefault,
   type TrackDownloadMode,
@@ -82,6 +86,132 @@ interface TrackTopicQueueDependencies {
   readonly setStatus: (title: string, details?: string) => void;
 }
 
+interface FinalizeTrackQueueStatusOptions {
+  readonly appState: TrackTopicQueueState;
+  readonly trackDownloadNote: HTMLElement;
+  readonly setStatus: (title: string, details?: string) => void;
+  readonly totalTopics: number;
+  readonly failures: readonly string[];
+  readonly haltedKind: TrackTopicFailureKind | null;
+  readonly mode?: TrackDownloadMode;
+  readonly runStats?: TrackRunStatistics;
+}
+
+function finalizeTrackQueueStatus({
+  appState,
+  trackDownloadNote,
+  setStatus,
+  totalTopics,
+  failures,
+  haltedKind,
+  mode = DEFAULT_DOWNLOAD_PREFERENCES.trackDownloadMode,
+  runStats,
+}: FinalizeTrackQueueStatusOptions): void {
+  const finalRunStats = runStats ?? {
+    downloaded: totalTopics,
+    skippedExisting: 0,
+    skippedVideoCount: 0,
+    completedTopics: totalTopics,
+  };
+
+  const documentsOnly = mode === "documents";
+  const scope = documentsOnly ? "Track documents" : "Track download";
+  const topicWord = totalTopics === 1 ? "topic" : "topics";
+
+  if (appState.trackDownloadCancelled) {
+    const target = documentsOnly ? "companion documents" : "topics";
+
+    setStatus(
+      `${scope} cancelled`,
+      `Completed ${target} remain in their track folders.`,
+    );
+
+    trackDownloadNote.textContent = `${scope} queue cancelled. Adjust settings and click Resume track to continue.`;
+
+    return;
+  }
+
+  if (haltedKind === "rate-limited") {
+    setStatus(
+      "Track download paused — rate limit reached",
+      "The media server temporarily rate-limited requests. Completed topics were kept; reload this tab or click Resume track after a few minutes.",
+    );
+
+    trackDownloadNote.textContent =
+      "Track queue paused on HTTP 429/503; completed topics were kept.";
+
+    return;
+  }
+
+  if (haltedKind === "unauthorized") {
+    setStatus(
+      "Track download paused: access denied",
+      "Sign in again and refresh the source page, then select Resume track. Completed topics are kept.",
+    );
+
+    trackDownloadNote.textContent =
+      "The server denied access to two topics. Refresh your session before resuming.";
+
+    return;
+  }
+
+  if (failures.length) {
+    const failedWord = failures.length === 1 ? "topic" : "topics";
+    const unit = documentsOnly ? "topics had documents" : "videos were";
+
+    setStatus(
+      `${scope} finished with errors`,
+      `${totalTopics - failures.length} of ${totalTopics} ${unit} saved. Refresh the affected page or click Resume track to retry.`,
+    );
+
+    trackDownloadNote.textContent = `${failures.length} ${failedWord} failed; completed topics were kept.`;
+
+    return;
+  }
+
+  const completedDetails = completedTrackDetails(
+    totalTopics,
+    topicWord,
+    mode,
+    finalRunStats,
+  );
+
+  setStatus(`${scope} finished`, completedDetails);
+
+  setCompletedTrackDownloadNote(
+    trackDownloadNote,
+    totalTopics,
+    topicWord,
+    finalRunStats,
+  );
+}
+
+function handleTrackTopicAttempt(
+  attempt: TrackTopicAttempt,
+  context: TrackQueueTopicContext,
+  appState: TrackTopicQueueState,
+): boolean {
+  if (attempt.status === "cancelled") {
+    appState.trackDownloadCancelled = true;
+
+    return false;
+  }
+
+  if (attempt.status === "completed") {
+    recordCompletedTrackTopicAttempt(
+      attempt,
+      context.queueState,
+      context.runStats,
+    );
+
+    return true;
+  }
+
+  context.failures.push(context.item.title || `Topic ${context.index + 1}`);
+
+  return !shouldHaltTrackQueue(attempt.kind, context.queueState);
+}
+
 export function createTrackTopicQueue(
   dependencies: TrackTopicQueueDependencies,
 ) {
@@ -95,6 +225,70 @@ export function createTrackTopicQueue(
     loadExistingDownloadsIndex,
     setStatus,
   } = dependencies;
+
+  async function runTrackTopicVideosAndDocuments(
+    item: TrackTopicDownload,
+    activePlan: TrackDownloadPlan,
+    downloadedDocumentsByKey: Map<string, DownloadedDocumentRecord>,
+  ): Promise<TrackTopicAttempt> {
+    const savedVideos: SavedTopicVideoArtifact[] = [];
+
+    const activity = {
+      hadContent: false,
+      downloadedAny: false,
+      skippedVideoCount: 0,
+    };
+
+    const videosOk = await runTrackTopicVideos(
+      item,
+      activePlan,
+      savedVideos,
+      activity,
+    );
+
+    if (!videosOk) {
+      return Object.freeze({ status: "cancelled" });
+    }
+
+    const planAfterVideos = appState.activeTrackDownload ?? activePlan;
+
+    const latestMode = trackDownloadModeOrDefault(
+      planAfterVideos.trackDownloadMode,
+    );
+
+    if (
+      latestMode === "all" &&
+      countTopicCompanionDocuments(item.documents) > 0
+    ) {
+      activity.hadContent = true;
+
+      const documentResult = await runDocumentsDownloadPhase(
+        item,
+        false,
+        downloadedDocumentsByKey,
+        savedVideos,
+      );
+
+      if (
+        documentResult.outcome === "cancelled" ||
+        appState.trackDownloadCancelled
+      ) {
+        return Object.freeze({ status: "cancelled" });
+      }
+
+      if (documentResult.savedCount > 0) {
+        activity.downloadedAny = true;
+      }
+    }
+
+    await recordCompletedTrackTopic(item);
+
+    return Object.freeze({
+      status: "completed",
+      skippedExisting: activity.hadContent && !activity.downloadedAny,
+      skippedVideoCount: activity.skippedVideoCount,
+    });
+  }
 
   async function runSingleTrackTopic(
     item: TrackTopicDownload,
@@ -117,69 +311,17 @@ export function createTrackTopicQueue(
         );
       }
 
-      const savedVideos: SavedTopicVideoArtifact[] = [];
-
-      const activity = {
-        hadContent: false,
-        downloadedAny: false,
-        skippedVideoCount: 0,
-      };
-
-      const videosOk = await runTrackTopicVideos(
+      return await runTrackTopicVideosAndDocuments(
         item,
         activePlan,
-        savedVideos,
-        activity,
+        downloadedDocumentsByKey,
       );
-
-      if (!videosOk) {
-        return Object.freeze({ status: "cancelled" });
-      }
-
-      const planAfterVideos = appState.activeTrackDownload ?? activePlan;
-
-      const latestMode = trackDownloadModeOrDefault(
-        planAfterVideos.trackDownloadMode,
-      );
-
-      if (
-        latestMode === "all" &&
-        countTopicCompanionDocuments(item.documents) > 0
-      ) {
-        activity.hadContent = true;
-
-        const documentResult = await runDocumentsDownloadPhase(
-          item,
-          false,
-          downloadedDocumentsByKey,
-          savedVideos,
-        );
-
-        if (
-          documentResult.outcome === "cancelled" ||
-          appState.trackDownloadCancelled
-        ) {
-          return Object.freeze({ status: "cancelled" });
-        }
-
-        if (documentResult.savedCount > 0) {
-          activity.downloadedAny = true;
-        }
-      }
-
-      await recordCompletedTrackTopic(item);
-
-      return Object.freeze({
-        status: "completed",
-        skippedExisting: activity.hadContent && !activity.downloadedAny,
-        skippedVideoCount: activity.skippedVideoCount,
-      });
     } catch (error) {
       if (appState.trackDownloadCancelled || isAbortError(error)) {
         return Object.freeze({ status: "cancelled" });
       }
 
-      console.error("OPFS Media Packager track topic", error);
+      console.info("OPFS Media Packager track topic", error);
       const errorText = errorMessageOf(error);
 
       return Object.freeze({
@@ -190,125 +332,10 @@ export function createTrackTopicQueue(
     }
   }
 
-  function setCompletedTrackDownloadNote(
-    totalTopics: number,
-    topicWord: string,
-    runStats: TrackRunStatistics,
-  ): void {
-    if (runStats.skippedVideoCount > 0) {
-      trackDownloadNote.textContent = `${runStats.skippedVideoCount} video${runStats.skippedVideoCount === 1 ? "" : "s"} skipped by request.`;
-
-      return;
-    }
-
-    if (runStats.skippedExisting > 0 && runStats.downloaded === 0) {
-      trackDownloadNote.textContent = `${totalTopics} ${topicWord} already downloaded (skipped).`;
-
-      return;
-    }
-
-    if (runStats.skippedExisting > 0) {
-      trackDownloadNote.textContent = `${runStats.downloaded} saved · ${runStats.skippedExisting} skipped (already present).`;
-
-      return;
-    }
-
-    trackDownloadNote.textContent = `${totalTopics} ${topicWord} saved.`;
-  }
-
-  function finalizeTrackQueueStatus(
-    totalTopics: number,
-    failures: readonly string[],
-    haltedKind: TrackTopicFailureKind | null,
-    mode: TrackDownloadMode = DEFAULT_DOWNLOAD_PREFERENCES.trackDownloadMode,
-    runStats?: TrackRunStatistics,
-  ): void {
-    const finalRunStats = runStats ?? {
-      downloaded: totalTopics,
-      skippedExisting: 0,
-      skippedVideoCount: 0,
-      completedTopics: totalTopics,
-    };
-
-    const documentsOnly = mode === "documents";
-    const scope = documentsOnly ? "Track documents" : "Track download";
-    const topicWord = totalTopics === 1 ? "topic" : "topics";
-
-    if (appState.trackDownloadCancelled) {
-      const target = documentsOnly ? "companion documents" : "topics";
-
-      setStatus(
-        `${scope} cancelled`,
-        `Completed ${target} remain in their track folders.`,
-      );
-
-      trackDownloadNote.textContent = `${scope} queue cancelled. Adjust settings and click Resume track to continue.`;
-
-      return;
-    }
-
-    if (haltedKind === "rate-limited") {
-      setStatus(
-        "Track download paused — rate limit reached",
-        "The media server temporarily rate-limited requests. Completed topics were kept; reload this tab or click Resume track after a few minutes.",
-      );
-
-      trackDownloadNote.textContent =
-        "Track queue paused on HTTP 429/503; completed topics were kept.";
-
-      return;
-    }
-
-    if (haltedKind === "unauthorized") {
-      setStatus(
-        "Track download paused: access denied",
-        "Sign in again and refresh the source page, then select Resume track. Completed topics are kept.",
-      );
-
-      trackDownloadNote.textContent =
-        "The server denied access to two topics. Refresh your session before resuming.";
-
-      return;
-    }
-
-    if (failures.length) {
-      const failedWord = failures.length === 1 ? "topic" : "topics";
-      const unit = documentsOnly ? "topics had documents" : "videos were";
-
-      setStatus(
-        `${scope} finished with errors`,
-        `${totalTopics - failures.length} of ${totalTopics} ${unit} saved. Refresh the affected page or click Resume track to retry.`,
-      );
-
-      trackDownloadNote.textContent = `${failures.length} ${failedWord} failed; completed topics were kept.`;
-
-      return;
-    }
-
-    const completedDetails = completedTrackDetails(
-      totalTopics,
-      topicWord,
-      mode,
-      finalRunStats,
-    );
-
-    setStatus(`${scope} finished`, completedDetails);
-    setCompletedTrackDownloadNote(totalTopics, topicWord, finalRunStats);
-  }
-
   async function processTrackQueueTopic(
     context: TrackQueueTopicContext,
   ): Promise<boolean> {
-    const {
-      index,
-      item,
-      totalTopics,
-      initialPlan,
-      queueState,
-      runStats,
-      failures,
-      settledRoots,
-    } = context;
+    const { index, item, totalTopics, initialPlan, settledRoots } = context;
 
     appState.currentTrackTopicOrder = index;
 
@@ -341,33 +368,29 @@ export function createTrackTopicQueue(
       appState.trackDownloadedDocumentsByKey,
     );
 
-    if (attempt.status === "cancelled") {
-      appState.trackDownloadCancelled = true;
-
-      return false;
-    }
-
-    if (attempt.status === "completed") {
-      queueState.consecutiveAuthFailures = 0;
-      runStats.completedTopics += 1;
-
-      runStats.skippedVideoCount += attempt.skippedVideoCount || 0;
-
-      if (attempt.skippedExisting) {
-        runStats.skippedExisting += 1;
-
-        return true;
-      }
-
-      runStats.downloaded += 1;
-
-      return true;
-    }
-
-    failures.push(item.title || `Topic ${index + 1}`);
-
-    return !shouldHaltTrackQueue(attempt.kind, queueState);
+    return handleTrackTopicAttempt(attempt, context, appState);
   }
 
-  return Object.freeze({ finalizeTrackQueueStatus, processTrackQueueTopic });
+  return Object.freeze({
+    finalizeTrackQueueStatus: (
+      totalTopics: number,
+      failures: readonly string[],
+      haltedKind: TrackTopicFailureKind | null,
+      mode?: TrackDownloadMode,
+      runStats?: TrackRunStatistics,
+    ) =>
+      finalizeTrackQueueStatus(
+        {
+          appState,
+          trackDownloadNote,
+          setStatus,
+          totalTopics,
+          failures,
+          haltedKind,
+          mode,
+          runStats,
+        },
+      ),
+    processTrackQueueTopic,
+  });
 }

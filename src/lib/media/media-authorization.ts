@@ -24,13 +24,17 @@ interface MediaAuthorizationRule {
   readonly condition: AuthorizationCondition;
 }
 
+const MAX_QUALITY_DIRECTORY_HEIGHT = 9999;
+const QUALITY_DIRECTORY_PATH_OFFSET = -2;
+const MEDIA_ASSET_PATH_END_OFFSET = -2;
+
 function isQualityDirectory(value: string): boolean {
   const height = Number.parseInt(value, 10);
 
   return (
     Number.isSafeInteger(height) &&
     height >= 100 &&
-    height <= 9999 &&
+    height <= MAX_QUALITY_DIRECTORY_HEIGHT &&
     value === `${height}p`
   );
 }
@@ -44,7 +48,7 @@ function hlsAssetDirectory(pathname: string): string | null {
     return null;
   }
 
-  const qualityDirectory = parts.at(-2);
+  const qualityDirectory = parts.at(QUALITY_DIRECTORY_PATH_OFFSET);
 
   const namedMaster =
     filename === "master.m3u8" || filename === "playlist.m3u8";
@@ -59,7 +63,7 @@ function hlsAssetDirectory(pathname: string): string | null {
   }
 
   const assetSegments = hasQualityDirectory
-    ? parts.slice(0, -2)
+    ? parts.slice(0, MEDIA_ASSET_PATH_END_OFFSET)
     : parts.slice(0, -1);
 
   return assetSegments.length ? `/${assetSegments.join("/")}` : null;

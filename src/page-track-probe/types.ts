@@ -1,5 +1,5 @@
 import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 
 export interface ProbeWindow extends Window {
   __opfsMediaPackagerProbeLoaded?: boolean;
@@ -123,7 +123,7 @@ export interface PropsMediaAndTitle {
 }
 
 export interface GenericPayloadOutcome {
-  readonly payload: ExternalValue;
+  readonly payload: unknown;
   readonly rateLimited: boolean;
 }
 
@@ -185,7 +185,7 @@ export interface ProbeTopicInput {
 }
 
 export interface TopicStackEntry {
-  readonly node: ExternalValue;
+  readonly node: unknown;
   readonly sectionId: string;
   readonly sectionTitle: string;
 }

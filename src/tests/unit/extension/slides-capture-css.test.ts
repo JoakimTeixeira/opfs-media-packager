@@ -1,5 +1,10 @@
-import { describe, expect, test } from "vitest";
-import { collectSlideCssUrlTokens } from "../../../background/slides-capture.ts";
+// @vitest-environment happy-dom
+import { describe, expect, test, vi } from "vitest";
+import {
+  collectSlideCssUrlTokens,
+  runHeadlessSlidesCapture,
+} from "../../../background/slides-capture.ts";
+import { captureSlidesPage } from "../../../background/slides-capture-page.ts";
 
 describe("slide capture CSS URL collection", () => {
   test("should group repeated quoted and unquoted asset URLs by resolved address", () => {
@@ -25,5 +30,47 @@ describe("slide capture CSS URL collection", () => {
         "https://slides.example.test/course/",
       ),
     ).toEqual(new Map());
+  });
+
+  test("should capture a single page when the document has no slide deck", async () => {
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: { ready: Promise.resolve() },
+    });
+
+    const canvasContext = {
+      fillStyle: "",
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+    };
+
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () => canvasContext as never,
+    );
+
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(
+      "data:image/jpeg;base64,slide",
+    );
+
+    class ImageStub {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+
+      set src(_source: string) {
+        this.onload?.();
+      }
+    }
+
+    vi.stubGlobal("Image", ImageStub);
+
+    await expect(captureSlidesPage()).resolves.toEqual({
+      ok: true,
+      frames: ["data:image/jpeg;base64,slide"],
+    });
+
+    await expect(runHeadlessSlidesCapture()).resolves.toEqual({
+      ok: true,
+      frames: ["data:image/jpeg;base64,slide"],
+    });
   });
 });

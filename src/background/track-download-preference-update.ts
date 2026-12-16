@@ -1,14 +1,11 @@
 import { clampConcurrency } from "../lib/downloads/segments.ts";
 import { boundedText } from "../lib/security/security.ts";
-import type {
-  ExternalRecord,
-  ExternalValue,
-} from "../lib/security/external-values.ts";
+import type { ExternalRecord } from "../lib/security/external-values.ts";
 import { outputFormatOrDefault } from "../lib/downloads/download-preferences.ts";
 
 function updatedTrackQualityPreference(
-  rawValue: ExternalValue,
-  fallback: ExternalValue,
+  rawValue: unknown,
+  fallback: unknown,
 ): string | undefined {
   const existing = typeof fallback === "string" ? fallback : undefined;
 

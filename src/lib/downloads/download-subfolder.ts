@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../security/external-values.ts";
+
 import { sanitizeFilenameStem } from "../shared/filename.ts";
 
 export const DEFAULT_DOWNLOAD_SUBFOLDER = "HLS Videos";
@@ -7,7 +7,7 @@ export const DEFAULT_DOWNLOAD_SUBFOLDER = "HLS Videos";
  * Returns a safe relative folder below Chrome Downloads. Absolute paths,
  * traversal segments, and empty values use the extension's default folder.
  */
-export function downloadSubfolderOrDefault(value: ExternalValue): string {
+export function downloadSubfolderOrDefault(value: unknown): string {
   if (typeof value !== "string") {
     return DEFAULT_DOWNLOAD_SUBFOLDER;
   }
@@ -38,7 +38,7 @@ export function downloadSubfolderOrDefault(value: ExternalValue): string {
  * the user's Downloads location and cannot escape the configured subfolder.
  */
 export function downloadRelativePath(
-  subfolder: ExternalValue,
+  subfolder: unknown,
   filename: string,
 ): string {
   return `${downloadSubfolderOrDefault(subfolder)}/${filename}`;

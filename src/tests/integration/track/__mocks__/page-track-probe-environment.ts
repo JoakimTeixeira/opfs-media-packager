@@ -1,5 +1,5 @@
 import { repositoryRoot } from "../../../support/repository.ts";
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import nodeVm from "node:vm";
 import { readFile } from "node:fs/promises";
 import { deflateSync } from "node:zlib";
@@ -37,9 +37,9 @@ export interface ProbeBatchResult {
 }
 
 export interface ProbeMessageEvent {
-  readonly source: ExternalValue;
+  readonly source: unknown;
   readonly origin: string;
-  readonly data: ExternalValue;
+  readonly data: unknown;
 }
 
 export interface ProbeIncomingMessage {
@@ -64,8 +64,8 @@ export type ProbeFetch = (
 export interface ProbeSandboxOptions {
   readonly pageUrl?: string;
   readonly fetchImpl: ProbeFetch;
-  readonly performanceEntries?: readonly Record<string, ExternalValue>[];
-  readonly domProps?: readonly Record<string, ExternalValue>[];
+  readonly performanceEntries?: readonly Record<string, unknown>[];
+  readonly domProps?: readonly Record<string, unknown>[];
 }
 
 export class FakeXHR {
@@ -83,14 +83,14 @@ export class FakeXHR {
 }
 
 export interface ProbeWindow {
-  [key: string]: ExternalValue;
+  [key: string]: unknown;
   location: URL;
   addEventListener(type: string, listener: MessageListener): void;
-  postMessage(data: ExternalValue, origin: string): void;
+  postMessage(data: unknown, origin: string): void;
   fetch: ProbeFetch;
   XMLHttpRequest: typeof FakeXHR;
   performance: {
-    getEntriesByType(type: string): readonly Record<string, ExternalValue>[];
+    getEntriesByType(type: string): readonly Record<string, unknown>[];
   };
   document: {
     querySelectorAll(
@@ -106,7 +106,7 @@ export interface ProbeWindow {
   atob: typeof atob;
   btoa: typeof btoa;
   setTimeout(
-    callback: (...args: ExternalValue[]) => void,
+    callback: (...args: unknown[]) => void,
     delay?: number,
   ): ReturnType<typeof setTimeout>;
   clearTimeout: typeof clearTimeout;
@@ -131,7 +131,7 @@ export interface ProbeSandbox {
   readonly windowObj: ProbeWindow;
   readonly context: nodeVm.Context;
   readonly postedMessages: readonly {
-    readonly data: ExternalValue;
+    readonly data: unknown;
     readonly origin: string;
   }[];
   readonly scheduledDelays: readonly number[];
@@ -153,7 +153,7 @@ export const compiledProbeScript = new nodeVm.Script(probeSource, {
 });
 
 export function encodeDeflatedEnvelope(
-  payload: Record<string, ExternalValue>,
+  payload: Record<string, unknown>,
 ): string {
   const compressed = deflateSync(Buffer.from(JSON.stringify(payload), "utf8"));
 
@@ -161,7 +161,7 @@ export function encodeDeflatedEnvelope(
 }
 
 export function asProbeMessage(
-  data: ExternalValue,
+  data: unknown,
 ): ProbeIncomingMessage | null {
   return data && typeof data === "object"
     ? (data as ProbeIncomingMessage)

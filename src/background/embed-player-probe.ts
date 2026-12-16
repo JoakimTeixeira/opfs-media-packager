@@ -37,69 +37,141 @@ interface EmbedPlayerProbeDependencies {
   ) => Promise<SubtitleTrack[]>;
 }
 
+function directEmbedCandidateFromDocument(
+  documentData: {
+    readonly finalUrl: string;
+    readonly htmlText: string;
+  },
+  isDirectUrl: typeof isDirectEmbedPlayerUrl,
+  extractNestedUrl: typeof extractNestedEmbedPlayerUrl,
+): string | null {
+  if (isDirectUrl(documentData.finalUrl)) {
+    return documentData.finalUrl;
+  }
+
+  return extractNestedUrl(documentData.htmlText, documentData.finalUrl);
+}
+
+async function fetchEmbedPlayerDocument(
+  targetUrl: string,
+  sourceUrl: string,
+  ruleId: number,
+  toMutableSessionRule: EmbedPlayerProbeDependencies["toMutableSessionRule"],
+): Promise<{ readonly finalUrl: string; readonly htmlText: string } | null> {
+  const rule = embedPlayerAuthorizationRule(
+    targetUrl,
+    sourceUrl,
+    chrome.runtime.id,
+    ruleId,
+  );
+
+  if (rule) {
+    await chrome.declarativeNetRequest
+      .updateSessionRules({
+        removeRuleIds: [ruleId],
+        addRules: [toMutableSessionRule(rule, ruleId)],
+      })
+      .catch(() => {});
+  }
+
+  try {
+    const response = await fetch(targetUrl, {
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "follow",
+    }).catch(() => null);
+
+    if (!response?.ok) {
+      return null;
+    }
+
+    const finalUrl = normalizeEmbedPlayerUrl(response.url) || targetUrl;
+
+    return { finalUrl, htmlText: await response.text() };
+  } finally {
+    if (rule) {
+      await chrome.declarativeNetRequest
+        .updateSessionRules({ removeRuleIds: [ruleId] })
+        .catch(() => {});
+    }
+  }
+}
+
+async function buildHlsEmbedStream(options: {
+  readonly config: NonNullable<ReturnType<typeof parseEmbedPlayerConfig>>;
+  readonly sourceUrl: string;
+  readonly extraSubtitleUrls: readonly SubtitleCandidate[];
+  readonly ruleId: number;
+  readonly title: string;
+  readonly sourceTabId: number | null;
+  readonly buildProbedStream: EmbedPlayerProbeDependencies["buildProbedStream"];
+}): Promise<ProbedStream | null> {
+  const { config, sourceUrl, extraSubtitleUrls, ruleId, title, sourceTabId } =
+    options;
+
+  if (!config.hlsUrl) {
+    return null;
+  }
+
+  const stream = await options.buildProbedStream(
+    config.hlsUrl,
+    sourceUrl,
+    extraSubtitleUrls,
+    ruleId,
+    title,
+    sourceTabId,
+  );
+
+  if (!stream || !title) {
+    return stream;
+  }
+
+  return Object.freeze({ ...stream, title });
+}
+
+async function buildProgressiveEmbedStream(options: {
+  readonly config: NonNullable<ReturnType<typeof parseEmbedPlayerConfig>>;
+  readonly sourceUrl: string;
+  readonly extraSubtitleUrls: readonly SubtitleCandidate[];
+  readonly title: string;
+  readonly sourceTabId: number | null;
+  readonly resolveExtraSubtitleList: EmbedPlayerProbeDependencies["resolveExtraSubtitleList"];
+}): Promise<ProbedStream | null> {
+  const { config, sourceUrl, extraSubtitleUrls, title, sourceTabId } = options;
+
+  const subtitles = await options.resolveExtraSubtitleList(
+    extraSubtitleUrls,
+    sourceUrl,
+    title,
+    sourceTabId,
+  );
+
+  const bestUrl = config.progressiveOptions[0].url;
+
+  return Object.freeze({
+    key: streamIdentity(bestUrl) || bestUrl,
+    url: bestUrl,
+    host: new URL(bestUrl).host,
+    title: title || "Track stream",
+    sourceUrl,
+    kind: "direct" as const,
+    qualityOptions: config.progressiveOptions,
+    subtitles: uniqueSubtitles(subtitles),
+    detectedAt: Date.now(),
+  });
+}
+
 export function createEmbedPlayerProbe({
   authorizationRuleId,
   toMutableSessionRule,
   buildProbedStream,
   resolveExtraSubtitleList,
 }: EmbedPlayerProbeDependencies) {
-  async function fetchEmbedPlayerDocument(
+  const fetchDocument = (
     targetUrl: string,
     sourceUrl: string,
     ruleId: number,
-  ): Promise<{ readonly finalUrl: string; readonly htmlText: string } | null> {
-    const rule = embedPlayerAuthorizationRule(
-      targetUrl,
-      sourceUrl,
-      chrome.runtime.id,
-      ruleId,
-    );
-
-    if (rule) {
-      await chrome.declarativeNetRequest
-        .updateSessionRules({
-          removeRuleIds: [ruleId],
-          addRules: [toMutableSessionRule(rule, ruleId)],
-        })
-        .catch(() => {});
-    }
-
-    try {
-      const response = await fetch(targetUrl, {
-        cache: "no-store",
-        credentials: "omit",
-        redirect: "follow",
-      }).catch(() => null);
-
-      if (!response?.ok) {
-        return null;
-      }
-
-      const finalUrl = normalizeEmbedPlayerUrl(response.url) || targetUrl;
-
-      return { finalUrl, htmlText: await response.text() };
-    } finally {
-      if (rule) {
-        await chrome.declarativeNetRequest
-          .updateSessionRules({ removeRuleIds: [ruleId] })
-          .catch(() => {});
-      }
-    }
-  }
-
-  function directEmbedCandidateFromDocument(documentData: {
-    readonly finalUrl: string;
-    readonly htmlText: string;
-  }): string | null {
-    if (isDirectEmbedPlayerUrl(documentData.finalUrl)) {
-      return documentData.finalUrl;
-    }
-
-    return extractNestedEmbedPlayerUrl(
-      documentData.htmlText,
-      documentData.finalUrl,
-    );
-  }
+  ) => fetchEmbedPlayerDocument(targetUrl, sourceUrl, ruleId, toMutableSessionRule);
 
   async function resolveEmbedFallbackPayload(
     embedUrl: string,
@@ -116,7 +188,7 @@ export function createEmbedPlayerProbe({
       return { directUrl: null, parsedConfig: null, resolvedUrl: "" };
     }
 
-    const fallbackDoc = await fetchEmbedPlayerDocument(
+    const fallbackDoc = await fetchDocument(
       fallbackUrl,
       sourceUrl,
       ruleId,
@@ -140,7 +212,11 @@ export function createEmbedPlayerProbe({
     }
 
     return {
-      directUrl: directEmbedCandidateFromDocument(fallbackDoc),
+      directUrl: directEmbedCandidateFromDocument(
+        fallbackDoc,
+        isDirectEmbedPlayerUrl,
+        extractNestedEmbedPlayerUrl,
+      ),
       parsedConfig: null,
       resolvedUrl: fallbackDoc.finalUrl,
     };
@@ -154,7 +230,7 @@ export function createEmbedPlayerProbe({
     readonly config: NonNullable<ReturnType<typeof parseEmbedPlayerConfig>>;
     readonly resolvedUrl: string;
   } | null> {
-    const initialDoc = await fetchEmbedPlayerDocument(
+    const initialDoc = await fetchDocument(
       embedUrl,
       sourceUrl,
       ruleId,
@@ -172,7 +248,11 @@ export function createEmbedPlayerProbe({
     }
 
     const initialDirect = initialDoc
-      ? directEmbedCandidateFromDocument(initialDoc)
+      ? directEmbedCandidateFromDocument(
+          initialDoc,
+          isDirectEmbedPlayerUrl,
+          extractNestedEmbedPlayerUrl,
+        )
       : null;
 
     const fallbackOutcome = initialDirect
@@ -186,21 +266,38 @@ export function createEmbedPlayerProbe({
       };
     }
 
-    const directCandidate = initialDirect || fallbackOutcome?.directUrl || "";
+    return fetchDirectEmbedPayload(
+      initialDirect || fallbackOutcome?.directUrl || "",
+      initialDoc?.finalUrl || "",
+      fallbackOutcome?.resolvedUrl || "",
+      sourceUrl,
+      ruleId,
+    );
+  }
 
+  async function fetchDirectEmbedPayload(
+    directCandidate: string,
+    initialFinalUrl: string,
+    fallbackResolvedUrl: string,
+    sourceUrl: string,
+    ruleId: number,
+  ): Promise<{
+    readonly config: NonNullable<ReturnType<typeof parseEmbedPlayerConfig>>;
+    readonly resolvedUrl: string;
+  } | null> {
     if (!directCandidate) {
       return null;
     }
 
-    if (initialDoc?.finalUrl === directCandidate) {
+    if (initialFinalUrl === directCandidate) {
       return null;
     }
 
-    if (directCandidate === fallbackOutcome?.resolvedUrl) {
+    if (directCandidate === fallbackResolvedUrl) {
       return null;
     }
 
-    const directDoc = await fetchEmbedPlayerDocument(
+    const directDoc = await fetchDocument(
       directCandidate,
       sourceUrl,
       ruleId,
@@ -215,7 +312,11 @@ export function createEmbedPlayerProbe({
       directDoc.finalUrl,
     );
 
-    return parsed ? { config: parsed, resolvedUrl: directDoc.finalUrl } : null;
+    if (!parsed) {
+      return null;
+    }
+
+    return { config: parsed, resolvedUrl: directDoc.finalUrl };
   }
 
   async function resolveEmbedPlayerStream(
@@ -242,55 +343,40 @@ export function createEmbedPlayerProbe({
       return null;
     }
 
-    const parsed = resolved.config;
+    const config = resolved.config;
 
     const combinedSubtitles: SubtitleCandidate[] = [
-      ...parsed.subtitles,
+      ...config.subtitles,
       ...extraSubtitleUrls,
     ];
 
-    const resolvedTitle = parsed.title || fallbackText;
+    const resolvedTitle = config.title || fallbackText;
 
-    if (parsed.hlsUrl) {
-      const hlsStream = await buildProbedStream(
-        parsed.hlsUrl,
-        sourceUrl,
-        combinedSubtitles,
-        ruleId,
-        resolvedTitle,
-        sourceTabId,
-      );
+    const hlsStream = await buildHlsEmbedStream({
+      config,
+      sourceUrl,
+      extraSubtitleUrls: combinedSubtitles,
+      ruleId,
+      title: resolvedTitle,
+      sourceTabId,
+      buildProbedStream,
+    });
 
-      if (hlsStream) {
-        return resolvedTitle
-          ? Object.freeze({ ...hlsStream, title: resolvedTitle })
-          : hlsStream;
-      }
+    if (hlsStream) {
+      return hlsStream;
     }
 
-    if (!parsed.progressiveOptions.length) {
+    if (!config.progressiveOptions.length) {
       return null;
     }
 
-    const subtitles = await resolveExtraSubtitleList(
-      combinedSubtitles,
+    return buildProgressiveEmbedStream({
+      config,
       sourceUrl,
-      resolvedTitle,
+      extraSubtitleUrls: combinedSubtitles,
+      title: resolvedTitle,
       sourceTabId,
-    );
-
-    const bestUrl = parsed.progressiveOptions[0].url;
-
-    return Object.freeze({
-      key: streamIdentity(bestUrl) || bestUrl,
-      url: bestUrl,
-      host: new URL(bestUrl).host,
-      title: resolvedTitle || "Track stream",
-      sourceUrl,
-      kind: "direct" as const,
-      qualityOptions: parsed.progressiveOptions,
-      subtitles: uniqueSubtitles(subtitles),
-      detectedAt: Date.now(),
+      resolveExtraSubtitleList,
     });
   }
 

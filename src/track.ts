@@ -33,6 +33,8 @@ import {
 } from "./lib/downloads/segments.ts";
 import { externalString } from "./lib/security/external-values.ts";
 
+const TRACK_SCAN_REFRESH_DELAY_MS = 250;
+
 const scanId = new URLSearchParams(location.search).get("scan");
 const title = requireElement<HTMLElement>("#title");
 const summary = requireElement<HTMLElement>("#summary");
@@ -182,7 +184,7 @@ async function refresh(): Promise<void> {
   if (scan.status !== "ready") {
     setTimeout(() => {
       refresh().catch(setTrackFailure);
-    }, 250);
+    }, TRACK_SCAN_REFRESH_DELAY_MS);
   }
 }
 
@@ -345,4 +347,8 @@ downloadAll.addEventListener("click", async () => {
 globalThis.addEventListener("error", setTrackFailure);
 globalThis.addEventListener("unhandledrejection", setTrackFailure);
 
-refresh().catch(setTrackFailure);
+try {
+  await refresh();
+} catch {
+  setTrackFailure();
+}

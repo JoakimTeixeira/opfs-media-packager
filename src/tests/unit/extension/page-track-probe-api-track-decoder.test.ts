@@ -1,5 +1,5 @@
 // @vitest-environment node
-import type { ExternalValue } from "../../../lib/security/external-values.ts";
+
 import { createApiTrackDecoder } from "../../../page-track-probe/api-track-decoder.ts";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -11,7 +11,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function compressedEnvelope(payload: ExternalValue): Promise<string> {
+async function compressedEnvelope(payload: unknown): Promise<string> {
   const compressed = await new Response(
     new Blob([JSON.stringify(payload)])
       .stream()

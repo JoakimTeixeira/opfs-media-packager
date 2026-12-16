@@ -22,6 +22,61 @@ interface SidebarOutlineDependencies {
   readonly buttonSidebarTopics: (current: URL) => ButtonSidebarTopic[];
 }
 
+function assembleTrackOutline(
+  trackTitle: string,
+  found: readonly SidebarTopicEntry[],
+): TrackOutline {
+  const sections = new Map<string, SidebarSectionAccumulator>();
+
+  for (const item of found) {
+    const existing = sections.get(item.sectionKey);
+
+    const section = existing || {
+      number: sections.size + 1,
+      title: `Section ${sections.size + 1}`,
+      titled: false,
+      count: 0,
+    };
+
+    if (!existing) {
+      sections.set(item.sectionKey, section);
+    }
+
+    if (!section.titled && item.sectionTitle) {
+      section.title = item.sectionTitle;
+      section.titled = true;
+    }
+  }
+
+  const topics = found.flatMap((item): TrackOutlineTopic[] => {
+    const section = sections.get(item.sectionKey);
+
+    if (!section) {
+      return [];
+    }
+
+    section.count += 1;
+
+    return [
+      {
+        id: item.id,
+        url: item.url,
+        fileTitle: `${section.number}.${section.count} ${item.title}`,
+        folderPath: [
+          trackRootFolderName(trackTitle, location.href),
+          `${section.number}. ${section.title}`,
+        ],
+        ...(typeof item.navigationIndex === "number" &&
+        Number.isInteger(item.navigationIndex)
+          ? { navigationIndex: item.navigationIndex }
+          : {}),
+      },
+    ];
+  });
+
+  return { title: trackTitle, topics };
+}
+
 export function createSidebarOutlineService(
   dependencies: SidebarOutlineDependencies,
 ) {
@@ -60,7 +115,7 @@ export function createSidebarOutlineService(
 
     const slug = /^\/c\/([^/]+)/i.exec(location.pathname)?.[1] || "Track";
 
-    return cleanText(decodeURIComponent(slug).replace(/-/g, " "));
+    return cleanText(decodeURIComponent(slug).replaceAll("-", " "));
   }
 
   /**
@@ -139,6 +194,30 @@ export function createSidebarOutlineService(
   /** Opens collapsed sidebar sections once so that all of their topics render. */
   const expandedSidebarControls = new WeakSet<Element>();
 
+  function isExpandableSidebarControl(
+    control: Element,
+    label: string,
+  ): boolean {
+    if (
+      expandedSidebarControls.has(control) ||
+      control.hasAttribute("aria-haspopup") ||
+      control.closest("header")
+    ) {
+      return false;
+    }
+
+    if (
+      !label ||
+      /^(?:fechar|abrir|barra|sidebar|menu|close|toggle|mostrar)\b/i.test(
+        label,
+      )
+    ) {
+      return false;
+    }
+
+    return true;
+  }
+
   function expandSidebarSections(): boolean {
     const controls = [
       ...document.querySelectorAll(
@@ -149,15 +228,7 @@ export function createSidebarOutlineService(
         control.getAttribute("aria-label") || control.textContent || "",
       );
 
-      return (
-        !expandedSidebarControls.has(control) &&
-        !control.hasAttribute("aria-haspopup") &&
-        !control.closest("header") &&
-        Boolean(label) &&
-        !/^(?:fechar|abrir|barra|sidebar|menu|close|toggle|mostrar)\b/i.test(
-          label,
-        )
-      );
+      return isExpandableSidebarControl(control, label);
     });
 
     for (const control of controls) {
@@ -183,61 +254,6 @@ export function createSidebarOutlineService(
     const links = sidebarTopicLinks(current, buttons.length >= 2);
 
     return buttons.length > links.length ? buttons : links;
-  }
-
-  function assembleTrackOutline(
-    trackTitle: string,
-    found: readonly SidebarTopicEntry[],
-  ): TrackOutline {
-    const sections = new Map<string, SidebarSectionAccumulator>();
-
-    for (const item of found) {
-      const existing = sections.get(item.sectionKey);
-
-      const section = existing || {
-        number: sections.size + 1,
-        title: `Section ${sections.size + 1}`,
-        titled: false,
-        count: 0,
-      };
-
-      if (!existing) {
-        sections.set(item.sectionKey, section);
-      }
-
-      if (!section.titled && item.sectionTitle) {
-        section.title = item.sectionTitle;
-        section.titled = true;
-      }
-    }
-
-    const topics = found.flatMap((item): TrackOutlineTopic[] => {
-      const section = sections.get(item.sectionKey);
-
-      if (!section) {
-        return [];
-      }
-
-      section.count += 1;
-
-      return [
-        {
-          id: item.id,
-          url: item.url,
-          fileTitle: `${section.number}.${section.count} ${item.title}`,
-          folderPath: [
-            trackRootFolderName(trackTitle, location.href),
-            `${section.number}. ${section.title}`,
-          ],
-          ...(typeof item.navigationIndex === "number" &&
-          Number.isInteger(item.navigationIndex)
-            ? { navigationIndex: item.navigationIndex }
-            : {}),
-        },
-      ];
-    });
-
-    return { title: trackTitle, topics };
   }
 
   function buildSidebarTrackOutline(): TrackOutline | null {

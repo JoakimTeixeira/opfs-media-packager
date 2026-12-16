@@ -17,6 +17,27 @@ test("should decode text and discard script and file-card content", () => {
   ]);
 });
 
+test("should parse quoted, unquoted, and boolean HTML attributes", () => {
+  expect(
+    parseHtmlToElements(
+      '<a DATA-label="First &amp; second" href=relative-path disabled title=\'a value\'>Link</a>',
+    ),
+  ).toEqual([
+    {
+      kind: "element",
+      tag: "a",
+      attrs: {
+        "data-label": "First & second",
+        href: "relative-path",
+        disabled: "",
+        title: "a value",
+      },
+      skip: false,
+      children: [{ kind: "text", text: "Link" }],
+    },
+  ]);
+});
+
 test("should handle an unclosed raw HTML element without exposing its contents", () => {
   expect(parseHtmlToElements("<script>unfinished code")).toEqual([]);
 });

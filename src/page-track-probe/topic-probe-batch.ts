@@ -1,5 +1,7 @@
 import type { HeadlessProbeResult, ProbeTopicInput } from "./types.ts";
 
+const PROBE_MESSAGE_SOURCE = "opfs-media-packager";
+
 interface ProbeRateLimiterState {
   tripped: boolean;
   consecutive429s: number;
@@ -13,47 +15,47 @@ interface TopicProbeBatchDependencies {
   ) => Promise<HeadlessProbeResult>;
 }
 
+function emitUnresolvedProbeTopic(
+  requestId: string,
+  topicIndex: number,
+  result: HeadlessProbeResult,
+  unresolvedIndices: number[],
+  unresolvedLinks: Record<string, string>,
+  unresolvedLinkLists: Record<string, readonly string[]>,
+): void {
+  if (
+    result.stream &&
+    (result.stream.mediaUrl || result.stream.url || result.stream.documents)
+  ) {
+    window.postMessage(
+      {
+        source: PROBE_MESSAGE_SOURCE,
+        type: "track-topic-probed",
+        requestId,
+        topicIndex,
+        stream: result.stream,
+        partial: true,
+      },
+      location.origin,
+    );
+  }
+
+  unresolvedIndices.push(topicIndex);
+
+  if (result.linkedUrl) {
+    unresolvedLinks[String(topicIndex)] = result.linkedUrl;
+  }
+
+  if (result.linkedUrls?.length) {
+    unresolvedLinkLists[String(topicIndex)] = result.linkedUrls;
+  }
+}
+
 export function createTopicProbeBatch(
   dependencies: TopicProbeBatchDependencies,
 ) {
   const { apiTrackConcurrency, originRateLimiter, probeSingleTopicHeadless } =
     dependencies;
-
-  function emitUnresolvedProbeTopic(
-    requestId: string,
-    topicIndex: number,
-    result: HeadlessProbeResult,
-    unresolvedIndices: number[],
-    unresolvedLinks: Record<string, string>,
-    unresolvedLinkLists: Record<string, readonly string[]>,
-  ): void {
-    if (
-      result.stream &&
-      (result.stream.mediaUrl || result.stream.url || result.stream.documents)
-    ) {
-      window.postMessage(
-        {
-          source: "opfs-media-packager",
-          type: "track-topic-probed",
-          requestId,
-          topicIndex,
-          stream: result.stream,
-          partial: true,
-        },
-        location.origin,
-      );
-    }
-
-    unresolvedIndices.push(topicIndex);
-
-    if (result.linkedUrl) {
-      unresolvedLinks[String(topicIndex)] = result.linkedUrl;
-    }
-
-    if (result.linkedUrls?.length) {
-      unresolvedLinkLists[String(topicIndex)] = result.linkedUrls;
-    }
-  }
 
   async function handleBatchProbe(
     requestId: string,
@@ -61,7 +63,7 @@ export function createTopicProbeBatch(
   ): Promise<void> {
     window.postMessage(
       {
-        source: "opfs-media-packager",
+        source: PROBE_MESSAGE_SOURCE,
         type: "probe-track-topics-ack",
         requestId,
       },
@@ -113,7 +115,7 @@ export function createTopicProbeBatch(
 
           window.postMessage(
             {
-              source: "opfs-media-packager",
+              source: PROBE_MESSAGE_SOURCE,
               type: "track-topic-probed",
               requestId,
               topicIndex: item.topicIndex,
@@ -133,7 +135,7 @@ export function createTopicProbeBatch(
 
     window.postMessage(
       {
-        source: "opfs-media-packager",
+        source: PROBE_MESSAGE_SOURCE,
         type: "track-topics-probe-done",
         requestId,
         unresolvedIndices,

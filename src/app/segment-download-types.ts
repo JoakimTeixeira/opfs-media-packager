@@ -1,4 +1,4 @@
-import type { ThrownValue } from "../lib/security/external-values.ts";
+
 
 interface SourcePageFetchResponse {
   readonly handled: boolean;
@@ -21,7 +21,7 @@ export interface SegmentRetryState {
   transientAttempts: number;
   rateLimitRetries: number;
   totalAttempts: number;
-  lastError: ThrownValue;
+  lastError: unknown;
 }
 
 export interface SegmentDownloaderDependencies {

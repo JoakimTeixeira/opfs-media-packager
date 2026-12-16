@@ -50,6 +50,44 @@ interface CompletedTopicSeedContext {
   readonly ordinalBySource: ReadonlyMap<string, number>;
 }
 
+function seedTopicAssetRecord(
+  asset: TopicFileAsset | TopicLinkAsset,
+  filenameValue: string,
+  folderPath: readonly string[],
+  usedFilenames: Set<string>,
+  downloadedDocumentsByKey: Map<string, DownloadedDocumentRecord>,
+): void {
+  const { url, kind } = asset;
+  const fallbackUrl = "fallbackUrl" in asset ? asset.fallbackUrl : undefined;
+
+  usedFilenames.add(filenameValue.toLowerCase());
+
+  const primaryKey = canonicalDocumentUrlKey(url, kind);
+
+  if (!primaryKey || downloadedDocumentsByKey.has(primaryKey)) {
+    return;
+  }
+
+  const record: DownloadedDocumentRecord = {
+    url,
+    canonicalKey: primaryKey,
+    kind,
+    filename: filenameValue,
+    folderPath: [...folderPath],
+    status: "downloaded",
+  };
+
+  downloadedDocumentsByKey.set(primaryKey, record);
+
+  const fallbackKey = fallbackUrl
+    ? canonicalDocumentUrlKey(fallbackUrl, kind)
+    : "";
+
+  if (fallbackKey && fallbackKey !== primaryKey) {
+    downloadedDocumentsByKey.set(fallbackKey, record);
+  }
+}
+
 export function createCompletedDocumentSeeding(
   dependencies: CompletedDocumentSeedingDependencies,
 ) {
@@ -60,44 +98,6 @@ export function createCompletedDocumentSeeding(
     collectDocumentSourceUrls,
     isAlreadyDownloadedFile,
   } = dependencies;
-
-  function seedTopicAssetRecord(
-    asset: TopicFileAsset | TopicLinkAsset,
-    filenameValue: string,
-    folderPath: readonly string[],
-    usedFilenames: Set<string>,
-    downloadedDocumentsByKey: Map<string, DownloadedDocumentRecord>,
-  ): void {
-    const { url, kind } = asset;
-    const fallbackUrl = "fallbackUrl" in asset ? asset.fallbackUrl : undefined;
-
-    usedFilenames.add(filenameValue.toLowerCase());
-
-    const primaryKey = canonicalDocumentUrlKey(url, kind);
-
-    if (!primaryKey || downloadedDocumentsByKey.has(primaryKey)) {
-      return;
-    }
-
-    const record: DownloadedDocumentRecord = {
-      url,
-      canonicalKey: primaryKey,
-      kind,
-      filename: filenameValue,
-      folderPath: [...folderPath],
-      status: "downloaded",
-    };
-
-    downloadedDocumentsByKey.set(primaryKey, record);
-
-    const fallbackKey = fallbackUrl
-      ? canonicalDocumentUrlKey(fallbackUrl, kind)
-      : "";
-
-    if (fallbackKey && fallbackKey !== primaryKey) {
-      downloadedDocumentsByKey.set(fallbackKey, record);
-    }
-  }
 
   function seedCompletedTopicFileGroup(
     assets: readonly TopicFileAsset[],

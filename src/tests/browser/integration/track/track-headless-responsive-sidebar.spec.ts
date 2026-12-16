@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import { test, expect } from "../../support/extension.ts";
 import { contentScript } from "./support/track-page.ts";
 
@@ -83,11 +83,11 @@ test("should extract all 21 lessons across large, medium, and small responsive b
         .poll(
           async () => {
             return await page.evaluate(() => {
-              const mockWindow = window as ExternalValue as {
+              const mockWindow = window as unknown as {
                 readonly __messages: readonly {
                   readonly type?: string;
                   readonly outline?: {
-                    readonly topics?: readonly ExternalValue[];
+                    readonly topics?: readonly unknown[];
                   };
                 }[];
               };
@@ -190,7 +190,7 @@ test("should collect the current sidebar while the previous Topic's desktop fram
       .poll(
         () =>
           page.evaluate(() =>
-            (window as ExternalValue as { __outlines: string[] }).__outlines.at(
+            (window as unknown as { __outlines: string[] }).__outlines.at(
               -1,
             ),
           ),
@@ -203,7 +203,7 @@ test("should collect the current sidebar while the previous Topic's desktop fram
 
     expect(
       await page.evaluate(
-        () => (window as ExternalValue as { __outlines: string[] }).__outlines,
+        () => (window as unknown as { __outlines: string[] }).__outlines,
       ),
     ).not.toContain("First Track");
   } finally {

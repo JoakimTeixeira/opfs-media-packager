@@ -9,7 +9,7 @@ import {
   checkpointPartSize,
   classifyRemuxErrorKind,
   expiredResumeJobNames,
-  nextAdaptiveConcurrency,
+  reduceAdaptiveConcurrency,
   parseFfmpegProgressLine,
   parseRetryAfterMs,
   segmentRetryDelayMs,
@@ -209,9 +209,8 @@ test("should parse Retry-After delays, backoff durations, and adaptive concurren
   assert.equal(segmentRetryDelayMs(2, 503), 3500);
   assert.equal(segmentRetryDelayMs(1, 429, "3"), 3000);
 
-  assert.equal(nextAdaptiveConcurrency(10, true), 5);
-  assert.equal(nextAdaptiveConcurrency(1, true), 1);
-  assert.equal(nextAdaptiveConcurrency(6, false), 6);
+  assert.equal(reduceAdaptiveConcurrency(10), 5);
+  assert.equal(reduceAdaptiveConcurrency(1), 1);
 });
 
 test("should validate OPFS resume checkpoints against verified sealed part sizes", () => {
@@ -334,6 +333,25 @@ test("should validate OPFS resume checkpoints against verified sealed part sizes
     ),
     null,
   );
+});
+
+test("should reject checkpoints with invalid completed segment counts", () => {
+  const sizes = new Map<string, number>([["part-000001.ts", 4096]]);
+
+  for (const completedSegments of [0, 101, 1.5]) {
+    assert.equal(
+      validateResumeCheckpoint(
+        {
+          totalSegments: 100,
+          completedSegments,
+          parts: [{ name: "part-000001.ts", segments: 100, bytes: 4096 }],
+        },
+        100,
+        sizes,
+      ),
+      null,
+    );
+  }
 });
 
 test("should prune expired and excess OPFS resume directories while keeping newest ones", () => {

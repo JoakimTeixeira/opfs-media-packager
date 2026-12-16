@@ -8,8 +8,10 @@ import {
   isStoryboardSubtitleUrl,
   isTranscriptMetadataUrl,
 } from "../lib/subtitles/subtitle-tracks.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type { SubtitleCandidate, SubtitleTrack } from "./types.ts";
+
+const MAX_SUBTITLE_LABEL_LENGTH = 160;
 
 interface SubtitleInspection {
   readonly language: string;
@@ -23,6 +25,45 @@ type SubtitleInspector = (
   sourceTabId: number | null,
 ) => Promise<SubtitleInspection | null>;
 
+function candidateSubtitleRawUrl(candidate: SubtitleCandidate): unknown {
+  if (typeof candidate === "string") {
+    return candidate;
+  }
+
+  return (
+    candidate?.url ??
+    candidate?.webvtt_file_url ??
+    candidate?.transcript_url ??
+    candidate?.transcript
+  );
+}
+
+function candidateSubtitleLanguage(candidate: SubtitleCandidate): string {
+  if (typeof candidate !== "object" || typeof candidate?.language !== "string") {
+    return "";
+  }
+
+  return languageLabel(candidate.language) || languageInName(candidate.language);
+}
+
+function candidateSubtitleLabel(candidate: SubtitleCandidate): string {
+  if (typeof candidate !== "object" || typeof candidate?.label !== "string") {
+    return "";
+  }
+
+  return boundedText(candidate.label, MAX_SUBTITLE_LABEL_LENGTH);
+}
+
+function knownSubtitleLanguage(
+  candidateLanguage: string,
+  candidateLabel: string,
+  safeUrl: string,
+): string {
+  return (
+    candidateLanguage || languageInName(candidateLabel) || languageInUrl(safeUrl)
+  );
+}
+
 export function uniqueSubtitles(
   tracks: readonly SubtitleTrack[],
 ): SubtitleTrack[] {
@@ -34,21 +75,6 @@ export function uniqueSubtitles(
 }
 
 export function createSubtitleResolver(inspectSubtitle: SubtitleInspector) {
-  function candidateSubtitleRawUrl(
-    candidate: SubtitleCandidate,
-  ): ExternalValue {
-    if (typeof candidate === "string") {
-      return candidate;
-    }
-
-    return (
-      candidate?.url ??
-      candidate?.webvtt_file_url ??
-      candidate?.transcript_url ??
-      candidate?.transcript
-    );
-  }
-
   async function resolveExtraSubtitle(
     candidate: SubtitleCandidate,
     sourceUrl: string,
@@ -61,21 +87,14 @@ export function createSubtitleResolver(inspectSubtitle: SubtitleInspector) {
       return null;
     }
 
-    const candidateLang =
-      typeof candidate === "object" && typeof candidate?.language === "string"
-        ? languageLabel(candidate.language) ||
-          languageInName(candidate.language)
-        : "";
+    const candidateLang = candidateSubtitleLanguage(candidate);
+    const candidateLabel = candidateSubtitleLabel(candidate);
 
-    const candidateLabel =
-      typeof candidate === "object" && typeof candidate?.label === "string"
-        ? boundedText(candidate.label, 160)
-        : "";
-
-    const knownLanguage =
-      candidateLang ||
-      languageInName(candidateLabel) ||
-      languageInUrl(safeSubUrl);
+    const knownLanguage = knownSubtitleLanguage(
+      candidateLang,
+      candidateLabel,
+      safeSubUrl,
+    );
 
     const inspected =
       knownLanguage && !isTranscriptMetadataUrl(safeSubUrl)

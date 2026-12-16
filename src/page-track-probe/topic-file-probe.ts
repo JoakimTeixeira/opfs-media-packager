@@ -1,4 +1,3 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
 import {
   countTopicCompanionDocuments,
   extractTopicFileAttachments,
@@ -18,6 +17,9 @@ import type {
   ProbedStream,
 } from "./types.ts";
 
+const MAX_PAYLOAD_LINKED_URLS = 5;
+const MAX_TOPIC_FILE_PAGES = 5;
+
 interface TopicFileProbeDependencies {
   readonly spaceId: () => string;
   readonly cachedFileAttachmentsByTopicId: Map<string, TopicCompanionDocuments>;
@@ -27,27 +29,95 @@ interface TopicFileProbeDependencies {
   ) => Promise<OriginFetchOutcome>;
 }
 
-export function createTopicFileProbe(dependencies: TopicFileProbeDependencies) {
-  function collectPayloadLinkedUrls(
-    payload: ExternalValue,
+interface TopicFilesPageResult {
+  readonly documents: TopicCompanionDocuments | null;
+  readonly hasMore: boolean;
+  readonly rateLimited: boolean;
+}
+
+interface TopicFilePageCollectionInput {
+  readonly spaceId: string;
+  readonly topicId: string;
+  readonly fallbackPageUrl: string;
+  readonly template: GenericTopicTemplate;
+  readonly fetchPage: (
+    spaceId: string,
+    topicId: string,
+    page: number,
     fallbackPageUrl: string,
-  ): string[] {
-    const embedNode = nestedTopicField(payload, "featured_media_embed");
-    const richText = extractRichTextField(payload);
+    template: GenericTopicTemplate,
+  ) => Promise<TopicFilesPageResult>;
+  readonly cachedFilesByTopicId: Map<string, TopicCompanionDocuments>;
+}
 
-    const embedUrls = embedNode
-      ? extractLinkedUrlsFromJson(embedNode, fallbackPageUrl)
-      : [];
+async function collectTopicFilePages({
+  spaceId,
+  topicId,
+  fallbackPageUrl,
+  template,
+  fetchPage,
+  cachedFilesByTopicId,
+}: TopicFilePageCollectionInput): Promise<{
+  readonly documents: TopicCompanionDocuments | null;
+  readonly rateLimited: boolean;
+}> {
+  const pageState: {
+    page: number;
+    hasMore: boolean;
+    merged: TopicCompanionDocuments | null;
+  } = { page: 1, hasMore: true, merged: null };
 
-    const bodyUrls = richText
-      ? extractRichTextLinkedPostUrls(richText, fallbackPageUrl)
-      : extractLinkedUrlsFromJson(payload, fallbackPageUrl);
+  while (pageState.hasMore && pageState.page <= MAX_TOPIC_FILE_PAGES) {
+    const pageResult = await fetchPage(
+      spaceId,
+      topicId,
+      pageState.page,
+      fallbackPageUrl,
+      template,
+    );
 
-    return [...embedUrls, ...bodyUrls]
-      .filter((url, index, all) => all.indexOf(url) === index)
-      .slice(0, 5);
+    if (pageResult.rateLimited) {
+      return { documents: null, rateLimited: true };
+    }
+
+    if (pageResult.documents) {
+      pageState.merged =
+        mergeTopicCompanionDocuments(pageState.merged, pageResult.documents) ??
+        null;
+    }
+
+    pageState.hasMore = pageResult.hasMore;
+    pageState.page += 1;
   }
 
+  if (pageState.merged) {
+    cachedFilesByTopicId.set(topicId, pageState.merged);
+  }
+
+  return { documents: pageState.merged ?? null, rateLimited: false };
+}
+
+function collectPayloadLinkedUrls(
+  payload: unknown,
+  fallbackPageUrl: string,
+): string[] {
+  const embedNode = nestedTopicField(payload, "featured_media_embed");
+  const richText = extractRichTextField(payload);
+
+  const embedUrls = embedNode
+    ? extractLinkedUrlsFromJson(embedNode, fallbackPageUrl)
+    : [];
+
+  const bodyUrls = richText
+    ? extractRichTextLinkedPostUrls(richText, fallbackPageUrl)
+    : extractLinkedUrlsFromJson(payload, fallbackPageUrl);
+
+  return [...embedUrls, ...bodyUrls]
+    .filter((url, index, all) => all.indexOf(url) === index)
+    .slice(0, MAX_PAYLOAD_LINKED_URLS);
+}
+
+export function createTopicFileProbe(dependencies: TopicFileProbeDependencies) {
   function documentsOnlyStream(
     fallbackPageUrl: string,
     documents: TopicCompanionDocuments,
@@ -74,11 +144,7 @@ export function createTopicFileProbe(dependencies: TopicFileProbeDependencies) {
     page: number,
     fallbackPageUrl: string,
     template: GenericTopicTemplate,
-  ): Promise<{
-    readonly documents: TopicCompanionDocuments | null;
-    readonly hasMore: boolean;
-    readonly rateLimited: boolean;
-  }> {
+  ): Promise<TopicFilesPageResult> {
     const filesUrl = new URL(
       `/internal_api/courses/${encodeURIComponent(spaceId)}/lessons/${encodeURIComponent(topicId)}/files?per_page=20&page=${page}`,
       location.origin,
@@ -140,44 +206,14 @@ export function createTopicFileProbe(dependencies: TopicFileProbeDependencies) {
       return { documents: null, rateLimited: false };
     }
 
-    const pageState: {
-      page: number;
-      hasMore: boolean;
-      merged: TopicCompanionDocuments | undefined;
-    } = { page: 1, hasMore: true, merged: undefined };
-
-    while (pageState.hasMore && pageState.page <= 5) {
-      const pageResult = await fetchTopicFilesPage(
-        spaceId,
-        topicId,
-        pageState.page,
-        fallbackPageUrl,
-        template,
-      );
-
-      if (pageResult.rateLimited) {
-        return { documents: null, rateLimited: true };
-      }
-
-      if (pageResult.documents) {
-        pageState.merged = mergeTopicCompanionDocuments(
-          pageState.merged,
-          pageResult.documents,
-        );
-      }
-
-      pageState.hasMore = pageResult.hasMore;
-      pageState.page += 1;
-    }
-
-    if (pageState.merged) {
-      dependencies.cachedFileAttachmentsByTopicId.set(
-        topicId,
-        pageState.merged,
-      );
-    }
-
-    return { documents: pageState.merged ?? null, rateLimited: false };
+    return collectTopicFilePages({
+      spaceId,
+      topicId,
+      fallbackPageUrl,
+      template,
+      fetchPage: fetchTopicFilesPage,
+      cachedFilesByTopicId: dependencies.cachedFileAttachmentsByTopicId,
+    });
   }
 
   return Object.freeze({

@@ -6,7 +6,7 @@ import {
 import { normalizeEmbedPlayerUrl } from "../lib/media/embed-player.ts";
 import { extractDocumentsFromPayload } from "./topic-payload.ts";
 import { extractMediaFromJson } from "./media-extraction.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type {
   ExtractedMedia,
   GenericTopicTemplate,
@@ -27,7 +27,7 @@ interface GenericTopicApiProbeDependencies {
     sectionId: string,
   ) => Promise<{
     readonly rateLimited: boolean;
-    readonly payload: ExternalValue | null;
+    readonly payload: unknown;
   }>;
   readonly fetchTopicFileAttachments: (
     topicId: string,
@@ -45,7 +45,7 @@ interface GenericTopicApiProbeDependencies {
     stream: ProbedStream,
   ) => ProbedStream;
   readonly collectSupplementaryLinkedPostUrls: (
-    payload: ExternalValue,
+    payload: unknown,
     pageUrl: string,
   ) => readonly string[];
   readonly cacheExtractedStream: (
@@ -55,7 +55,7 @@ interface GenericTopicApiProbeDependencies {
     linkedUrls: readonly string[],
   ) => ProbedStream;
   readonly collectPayloadLinkedUrls: (
-    payload: ExternalValue,
+    payload: unknown,
     pageUrl: string,
   ) => readonly string[];
   readonly optionalDocumentsStream: (
@@ -90,7 +90,7 @@ export function createGenericTopicApiProbe({
 
   function resolveEmbedTopicProbeResult(
     topicId: string,
-    payload: ExternalValue,
+    payload: unknown,
     media: ExtractedMedia,
     documents: TopicCompanionDocuments | null,
     fallbackPageUrl: string,

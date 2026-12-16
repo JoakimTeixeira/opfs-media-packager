@@ -1,4 +1,5 @@
 import { currentStackElement } from "./html-tree-stack.ts";
+import { parseHtmlAttributes } from "./html-attributes.ts";
 
 export interface HtmlElementNode {
   readonly kind: "element";
@@ -105,22 +106,6 @@ function decodeHtmlEntities(text: string): string {
   );
 }
 
-function parseHtmlAttributes(rawAttrs: string): Record<string, string> {
-  const attrs: Record<string, string> = {};
-
-  const attrPattern =
-    /([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-
-  for (const match of rawAttrs.matchAll(attrPattern)) {
-    const name = match[1].toLowerCase();
-    const rawValue = match[2] ?? match[3] ?? match[4] ?? "";
-
-    attrs[name] = decodeHtmlEntities(rawValue);
-  }
-
-  return attrs;
-}
-
 function isSkippedElement(tag: string, attrs: Record<string, string>): boolean {
   if (SKIP_HTML_TAGS.has(tag)) {
     return true;
@@ -148,7 +133,7 @@ function handleOpeningTag(
   const trimmedAttrs = rawAttrs.trimEnd();
   const selfClosing = trimmedAttrs.endsWith("/");
   const cleanAttrs = selfClosing ? trimmedAttrs.slice(0, -1) : trimmedAttrs;
-  const attrs = parseHtmlAttributes(cleanAttrs);
+  const attrs = parseHtmlAttributes(cleanAttrs, decodeHtmlEntities);
   const insideSkip = stack.some((frame) => frame.skip);
 
   if (VOID_HTML_TAGS.has(tag) || selfClosing) {

@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import {
   extractRichTextLinkedPostUrls,
   mergeTopicCompanionDocuments,
@@ -20,8 +20,18 @@ import type {
   TopicStackEntry,
 } from "./types.ts";
 import { dataAttributeValue } from "../lib/shared/dom.ts";
+import {
+  hasTopicRecordMarker,
+  inheritedTopicSectionId,
+  nestedTopicRecords,
+  queueNestedRecordValues,
+  queueNestedTopicRecords,
+  validIdentifierString,
+} from "./topic-record-index-helpers.ts";
 
 const MAX_TOPIC_RECORD_ATTRIBUTE_LENGTH = 4_000_000;
+const MAX_LINKED_POST_URLS_PER_TOPIC = 5;
+const MAX_TOPIC_JSON_NODES_TO_VISIT = 6000;
 
 interface TopicRecordIndexDependencies {
   readonly observedState: { scannedDomProps: boolean };
@@ -34,32 +44,41 @@ interface TopicRecordIndexDependencies {
   ) => void;
 }
 
-const itemMarkerKeys = Object.freeze([
-  "section_id",
-  "sectionId",
-  "course_section_id",
-  "capitulo_id",
-  "lesson_type",
-  "lessonType",
-  "tipo",
-  "is_completed",
-  "completed",
-  "status",
-  "featured_media",
-  "duration",
-  "video",
-]);
+function collectSupplementaryLinkedPostUrls(
+  payload: unknown,
+  fallbackPageUrl: string,
+): string[] {
+  const richText = extractRichTextField(payload);
 
-function validIdentifierString(rawValue: ExternalValue): string {
-  if (typeof rawValue === "number") {
-    return String(rawValue);
+  if (!richText) {
+    return [];
   }
 
-  if (typeof rawValue === "string" && /^[a-z0-9-]{1,64}$/i.test(rawValue)) {
-    return rawValue;
+  return extractRichTextLinkedPostUrls(richText, fallbackPageUrl)
+    .filter((url) => isSupplementaryLinkedPostUrl(url, fallbackPageUrl))
+    .filter((url, index, all) => all.indexOf(url) === index)
+    .slice(0, MAX_LINKED_POST_URLS_PER_TOPIC);
+}
+
+function emitObservedMediaTracks(
+  media: ExtractedMedia,
+  emitCurrentTrackStream: TopicRecordIndexDependencies["emitCurrentTrackStream"],
+): void {
+  if (media.subtitles.length > 0) {
+    window.postMessage(
+      {
+        source: "opfs-media-packager",
+        type: "page-subtitle-tracks",
+        pageUrl: location.href,
+        tracks: media.subtitles,
+      },
+      location.origin,
+    );
   }
 
-  return "";
+  if (media.mediaUrl) {
+    emitCurrentTrackStream({ url: "", mediaUrl: media.mediaUrl });
+  }
 }
 
 export function createTopicRecordIndex(
@@ -73,22 +92,6 @@ export function createTopicRecordIndex(
     knownTopicsById,
     emitCurrentTrackStream,
   } = dependencies;
-
-  function collectSupplementaryLinkedPostUrls(
-    payload: ExternalValue,
-    fallbackPageUrl: string,
-  ): string[] {
-    const richText = extractRichTextField(payload);
-
-    if (!richText) {
-      return [];
-    }
-
-    return extractRichTextLinkedPostUrls(richText, fallbackPageUrl)
-      .filter((url) => isSupplementaryLinkedPostUrl(url, fallbackPageUrl))
-      .filter((url, index, all) => all.indexOf(url) === index)
-      .slice(0, 5);
-  }
 
   function cacheExtractedStream(
     topicId: string,
@@ -142,7 +145,7 @@ export function createTopicRecordIndex(
   }
 
   function indexTopicRecord(
-    record: Record<string, ExternalValue>,
+    record: Record<string, unknown>,
     id: string,
     rawTitle: string,
     topicSectionId: string,
@@ -191,7 +194,7 @@ export function createTopicRecordIndex(
   }
 
   function processTopicCandidateRecord(
-    record: Record<string, ExternalValue>,
+    record: Record<string, unknown>,
     inheritedSectionId: string,
     inheritedSectionTitle: string,
     stack: TopicStackEntry[],
@@ -207,36 +210,18 @@ export function createTopicRecordIndex(
       "nome",
     ]);
 
-    const topicSectionId =
-      validIdentifierString(
-        record.section_id ??
-          record.sectionId ??
-          record.track_section_id ??
-          record.capitulo_id,
-      ) || inheritedSectionId;
+    const topicSectionId = inheritedTopicSectionId(record, inheritedSectionId);
+    const nestedTopics = nestedTopicRecords(record);
 
-    const nestedTopics =
-      record.lessons ||
-      record.course_lessons ||
-      record.conteudos ||
-      record.aulas ||
-      record.items;
+    queueNestedTopicRecords(
+      nestedTopics,
+      id,
+      rawTitle,
+      inheritedSectionTitle,
+      stack,
+    );
 
-    if (Array.isArray(nestedTopics) && id) {
-      const childSectionTitle = rawTitle || inheritedSectionTitle;
-
-      for (const child of nestedTopics) {
-        stack.push({
-          node: child,
-          sectionId: id,
-          sectionTitle: childSectionTitle,
-        });
-      }
-    }
-
-    const hasMarker =
-      Boolean(inheritedSectionId) ||
-      itemMarkerKeys.some((marker) => marker in record);
+    const hasMarker = hasTopicRecordMarker(inheritedSectionId, record);
 
     if (id && rawTitle && !Array.isArray(nestedTopics) && hasMarker) {
       indexTopicRecord(
@@ -248,29 +233,22 @@ export function createTopicRecordIndex(
       );
     }
 
-    for (const [key, value] of Object.entries(record)) {
-      if (
-        value &&
-        typeof value === "object" &&
-        !["lessons", "course_lessons", "items"].includes(key)
-      ) {
-        stack.push({
-          node: value,
-          sectionId: inheritedSectionId,
-          sectionTitle: inheritedSectionTitle,
-        });
-      }
-    }
+    queueNestedRecordValues(
+      record,
+      inheritedSectionId,
+      inheritedSectionTitle,
+      stack,
+    );
   }
 
-  function extractTopicsFromJson(root: ExternalValue): void {
+  function extractTopicsFromJson(root: unknown): void {
     const stack: TopicStackEntry[] = [
       { node: root, sectionId: "", sectionTitle: "" },
     ];
 
     const cursor = { visited: 0 };
 
-    while (stack.length && cursor.visited < 6000) {
+    while (stack.length && cursor.visited < MAX_TOPIC_JSON_NODES_TO_VISIT) {
       cursor.visited += 1;
       const item = stack.pop();
 
@@ -291,7 +269,7 @@ export function createTopicRecordIndex(
       }
 
       processTopicCandidateRecord(
-        item.node as Record<string, ExternalValue>,
+        item.node as Record<string, unknown>,
         item.sectionId,
         item.sectionTitle,
         stack,
@@ -321,28 +299,11 @@ export function createTopicRecordIndex(
     }
   }
 
-  function emitObservedMediaTracks(media: ExtractedMedia): void {
-    if (media.subtitles.length > 0) {
-      window.postMessage(
-        {
-          source: "opfs-media-packager",
-          type: "page-subtitle-tracks",
-          pageUrl: location.href,
-          tracks: media.subtitles,
-        },
-        location.origin,
-      );
-    }
-
-    if (media.mediaUrl) {
-      emitCurrentTrackStream({ url: "", mediaUrl: media.mediaUrl });
-    }
-  }
-
   return Object.freeze({
     extractTopicsFromJson,
     scanDomPropsOnce,
-    emitObservedMediaTracks,
+    emitObservedMediaTracks: (media: ExtractedMedia) =>
+      emitObservedMediaTracks(media, emitCurrentTrackStream),
     validIdentifierString,
     cacheExtractedStream,
     collectSupplementaryLinkedPostUrls,

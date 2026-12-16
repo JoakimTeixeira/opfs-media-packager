@@ -10,6 +10,8 @@ import type {
   RunFfmpegConcatRemux,
 } from "./remux-types.ts";
 
+const PROGRESS_STATUS_UPDATE_INTERVAL_MS = 350;
+
 interface RemuxEngineDependencies {
   readonly setStatus: (message: string, details?: string) => void;
   readonly createFfmpeg: (signal: AbortSignal) => Promise<FFmpeg>;
@@ -61,7 +63,10 @@ export function createRemuxEngine({
 
       const now = Date.now();
 
-      if (progressState.faststart || now - progressState.lastUpdateAt < 350) {
+      if (
+        progressState.faststart ||
+        now - progressState.lastUpdateAt < PROGRESS_STATUS_UPDATE_INTERVAL_MS
+      ) {
         return;
       }
 

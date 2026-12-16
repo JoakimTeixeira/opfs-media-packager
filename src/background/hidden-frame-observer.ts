@@ -11,6 +11,10 @@ import type {
   TimerHandle,
 } from "./types.ts";
 
+const HIDDEN_FRAME_QUICK_CAPTURE_DELAY_MS = 400;
+const HIDDEN_FRAME_STANDARD_CAPTURE_DELAY_MS = 1200;
+const HIDDEN_FRAME_OBSERVATION_TIMEOUT_MS = 7500;
+
 export interface HiddenFrameObserver {
   readonly promise: Promise<HiddenFrameTopicOutcome>;
   readonly abort: () => void;
@@ -32,64 +36,74 @@ interface HiddenFrameObserverDependencies {
   ) => Promise<HiddenFrameTopicOutcome>;
 }
 
+function scheduleObserverFinish(
+  finish: () => Promise<void>,
+  delayMs: number,
+): TimerHandle {
+  return setTimeout(() => {
+    finish().catch(() => {});
+  }, delayMs);
+}
+
+function buildHiddenFrameObserverEntry(
+  options: HiddenFrameObservationOptions,
+  state: HiddenFrameObserverState,
+  slotRuleId: number,
+  schedule: (delayMs: number) => void,
+): HiddenFrameProbe {
+  const isApi = isApiTrackPage(options.targetUrl);
+
+  return {
+    scanId: options.scanId,
+    topicIndex: options.topicIndex,
+    sourceUrl: options.targetUrl,
+    topicTitle: options.item.fileTitle,
+    ruleId: slotRuleId,
+    onStream(stream) {
+      if (state.done) {
+        return;
+      }
+
+      if (
+        (options.previousStreamKey &&
+          stream.key === options.previousStreamKey) ||
+        options.excludedStreamKeys?.has(stream.key)
+      ) {
+        return;
+      }
+
+      state.capturedStream = mergeCapturedStream(state.capturedStream, stream);
+
+      const hasSubtitles =
+        (state.capturedStream.subtitles?.length || 0) > 0 ||
+        state.subtitles.length > 0;
+
+      schedule(
+        hasSubtitles || isApi
+          ? HIDDEN_FRAME_QUICK_CAPTURE_DELAY_MS
+          : HIDDEN_FRAME_STANDARD_CAPTURE_DELAY_MS,
+      );
+    },
+    onSubtitles(tracks) {
+      if (state.done || !tracks.length) {
+        return;
+      }
+
+      state.subtitles.push(...tracks);
+
+      if (state.capturedStream) {
+        schedule(STREAM_RECHECK_DELAY_MILLISECONDS);
+      }
+    },
+  };
+}
+
 export function createHiddenFrameObserverService({
   hiddenFrameKey,
   nextAuthorizationRuleId,
   hiddenFrameProbes,
   finalizeHiddenFrameTopic,
 }: HiddenFrameObserverDependencies) {
-  function buildHiddenFrameObserverEntry(
-    options: HiddenFrameObservationOptions,
-    state: HiddenFrameObserverState,
-    slotRuleId: number,
-    schedule: (delayMs: number) => void,
-  ): HiddenFrameProbe {
-    const isApi = isApiTrackPage(options.targetUrl);
-
-    return {
-      scanId: options.scanId,
-      topicIndex: options.topicIndex,
-      sourceUrl: options.targetUrl,
-      topicTitle: options.item.fileTitle,
-      ruleId: slotRuleId,
-      onStream(stream) {
-        if (state.done) {
-          return;
-        }
-
-        if (
-          (options.previousStreamKey &&
-            stream.key === options.previousStreamKey) ||
-          options.excludedStreamKeys?.has(stream.key)
-        ) {
-          return;
-        }
-
-        state.capturedStream = mergeCapturedStream(
-          state.capturedStream,
-          stream,
-        );
-
-        const hasSubtitles =
-          (state.capturedStream.subtitles?.length || 0) > 0 ||
-          state.subtitles.length > 0;
-
-        schedule(hasSubtitles || isApi ? 400 : 1200);
-      },
-      onSubtitles(tracks) {
-        if (state.done || !tracks.length) {
-          return;
-        }
-
-        state.subtitles.push(...tracks);
-
-        if (state.capturedStream) {
-          schedule(STREAM_RECHECK_DELAY_MILLISECONDS);
-        }
-      },
-    };
-  }
-
   function createHiddenFrameObserver(
     options: HiddenFrameObservationOptions,
   ): HiddenFrameObserver {
@@ -159,9 +173,7 @@ export function createHiddenFrameObserverService({
           clearTimeout(state.timer);
         }
 
-        state.timer = setTimeout(() => {
-          finish().catch(() => {});
-        }, delayMs);
+        state.timer = scheduleObserverFinish(finish, delayMs);
       };
 
       hiddenFrameProbes.set(
@@ -169,7 +181,7 @@ export function createHiddenFrameObserverService({
         buildHiddenFrameObserverEntry(options, state, slotRuleId, schedule),
       );
 
-      schedule(options.initialTimeoutMs || 7500);
+      schedule(options.initialTimeoutMs || HIDDEN_FRAME_OBSERVATION_TIMEOUT_MS);
     });
 
     return Object.freeze({ promise, abort: () => holder.abort() });

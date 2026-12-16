@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import { test, expect } from "../../support/extension.ts";
 import { contentScript } from "./support/track-page.ts";
 
@@ -75,18 +75,18 @@ test("should recover eager page transcript VTTs while ignoring blob tracks and m
     await page.addScriptTag({ content: contentScript });
 
     const inspection = await page.evaluate(() => {
-      const mockWindow = window as ExternalValue as {
+      const mockWindow = window as unknown as {
         readonly __runtimeListeners: ((
-          runtimeMessage: Record<string, ExternalValue>,
-          sender: Record<string, ExternalValue>,
-          sendResponse: (value: ExternalValue) => void,
-        ) => ExternalValue)[];
+          runtimeMessage: Record<string, unknown>,
+          sender: Record<string, unknown>,
+          sendResponse: (value: unknown) => void,
+        ) => unknown)[];
       };
 
       const dispatch = (
-        runtimeMessage: Record<string, ExternalValue>,
-      ): ExternalValue => {
-        const result = { value: null as ExternalValue };
+        runtimeMessage: Record<string, unknown>,
+      ): unknown => {
+        const result = { value: null as unknown };
 
         for (const listener of mockWindow.__runtimeListeners) {
           listener(runtimeMessage, {}, (response) => {

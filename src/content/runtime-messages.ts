@@ -1,5 +1,5 @@
 import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import type {
   LinkedVideoResult,
   PageSubtitleTrack,
@@ -10,6 +10,7 @@ import type {
 } from "./types.ts";
 
 const TRACK_OUTLINE_EXPANSION_DELAY_MS = 500;
+const TRACK_PROBE_ACK_TIMEOUT_MS = 500;
 
 interface RuntimeMessageDependencies {
   readonly pendingMediaFetches: Set<string>;
@@ -21,7 +22,7 @@ interface RuntimeMessageDependencies {
   readonly expandSidebarSections: () => boolean;
   readonly reportTrackOutline: (
     force?: boolean,
-  ) => Promise<ExternalValue> | undefined;
+  ) => Promise<unknown> | undefined;
   readonly reportTracks: (force?: boolean) => void;
   readonly reportEmbedPlayerIframes: (force?: boolean) => void;
   readonly findLinkedVideoInPage: () => LinkedVideoResult;
@@ -60,7 +61,7 @@ export function createRuntimeMessageHandlers(
 
   const handleProbeTrackTopics = (
     message: RuntimeMessage,
-    sendResponse: (response: ExternalValue) => void,
+    sendResponse: (response: unknown) => void,
   ): boolean => {
     const requestId = message.requestId;
 
@@ -75,7 +76,7 @@ export function createRuntimeMessageHandlers(
 
       pendingTrackProbes.delete(requestId);
       sendResponse({ ok: false, reason: "probe-not-ready" });
-    }, 500);
+    }, TRACK_PROBE_ACK_TIMEOUT_MS);
 
     pendingTrackProbes.set(requestId, {
       ackTimer,

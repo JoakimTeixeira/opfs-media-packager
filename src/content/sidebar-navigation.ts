@@ -14,9 +14,90 @@ import {
 import { normalizeTopicTitleKey } from "../lib/track/track-plan.ts";
 import type { SidebarClickResult } from "./types.ts";
 
+const SIDEBAR_NAVIGATION_TIMEOUT_MS = 5000;
+
 interface SidebarNavigationDependencies {
   readonly resetSubtitleTrackingForNavigation: () => void;
   readonly expandSidebarSections: () => boolean;
+}
+
+function normalizeTopicKey(value: string): string {
+  return normalizeTopicTitleKey(cleanText(value));
+}
+
+function activeRowFromBadge(
+  candidate: Element,
+  sidebar: Element,
+  buttonSet: ReadonlySet<Element>,
+): Element | null {
+  const validAncestors: Element[] = [];
+
+  for (const current of ancestorChainWithin(candidate, sidebar)) {
+    if (
+      buttonSet.has(current) ||
+      current.querySelector("button") ||
+      elementTextLines(current).some((line) => SECTION_COUNT_PATTERN.test(line))
+    ) {
+      break;
+    }
+
+    const badgeCount = elementTextLines(current).filter((line) =>
+      TOPIC_BADGE_PATTERN.test(line),
+    ).length;
+
+    if (badgeCount > 1) {
+      break;
+    }
+
+    if (isSidebarTopicElement(current)) {
+      validAncestors.push(current);
+    }
+  }
+
+  return validAncestors.at(-1) || null;
+}
+
+function findActiveSidebarTopic(
+  sidebar: Element,
+  buttons: readonly Element[],
+): Element | null {
+  const buttonSet = new Set(buttons);
+
+  const byBadge =
+    [...sidebar.querySelectorAll("span, div, p")]
+      .filter((candidate) => !candidate.closest("button"))
+      .filter((candidate) =>
+        TOPIC_BADGE_PATTERN.test(
+          cleanText(elementTextLines(candidate).join(" ")),
+        ),
+      )
+      .map((candidate) => activeRowFromBadge(candidate, sidebar, buttonSet))
+      .find((row): row is Element => row !== null) || null;
+
+  if (byBadge) {
+    return byBadge;
+  }
+
+  const buttonParents = new Set(
+    buttons
+      .map((button) => button.parentElement)
+      .filter((parent): parent is HTMLElement => parent !== null),
+  );
+
+  for (const parent of buttonParents) {
+    const siblingRow = [...parent.children].find(
+      (child) =>
+        !buttonSet.has(child) &&
+        !child.querySelector("button") &&
+        isSidebarTopicElement(child),
+    );
+
+    if (siblingRow) {
+      return siblingRow;
+    }
+  }
+
+  return null;
 }
 
 export function createSidebarNavigationService(
@@ -24,10 +105,6 @@ export function createSidebarNavigationService(
 ) {
   const { resetSubtitleTrackingForNavigation, expandSidebarSections } =
     dependencies;
-
-  function normalizeTopicKey(value: string): string {
-    return normalizeTopicTitleKey(cleanText(value));
-  }
 
   const SIDEBAR_TRUNCATED_MIN_KEY_LENGTH = 12;
 
@@ -166,9 +243,9 @@ export function createSidebarNavigationService(
       return { ok: true };
     };
 
-    const tryClick = (
+    function tryClick(
       allowIndexFallback = false,
-    ): SidebarClickResult | null => {
+    ): SidebarClickResult | null {
       const expanded = expandSidebarSections();
       const buttons = sidebarTopicButtons();
 
@@ -215,7 +292,7 @@ export function createSidebarNavigationService(
           : null;
 
       return button instanceof HTMLElement ? clickButton(button) : null;
-    };
+    }
 
     const immediate = tryClick(false);
 
@@ -238,96 +315,16 @@ export function createSidebarNavigationService(
         }
       });
 
-      const timeout = setTimeout(() => finish(tryClick(true)), 5000);
+      const timeout = setTimeout(
+        () => finish(tryClick(true)),
+        SIDEBAR_NAVIGATION_TIMEOUT_MS,
+      );
 
       observer.observe(document.documentElement || document, {
         childList: true,
         subtree: true,
       });
     });
-  }
-
-  function activeRowFromBadge(
-    candidate: Element,
-    sidebar: Element,
-    buttonSet: ReadonlySet<Element>,
-  ): Element | null {
-    const validAncestors: Element[] = [];
-
-    for (const current of ancestorChainWithin(candidate, sidebar)) {
-      if (
-        buttonSet.has(current) ||
-        current.querySelector("button") ||
-        elementTextLines(current).some((line) =>
-          SECTION_COUNT_PATTERN.test(line),
-        )
-      ) {
-        break;
-      }
-
-      const badgeCount = elementTextLines(current).filter((line) =>
-        TOPIC_BADGE_PATTERN.test(line),
-      ).length;
-
-      if (badgeCount > 1) {
-        break;
-      }
-
-      if (isSidebarTopicElement(current)) {
-        validAncestors.push(current);
-      }
-    }
-
-    return validAncestors.at(-1) || null;
-  }
-
-  /**
-   * Finds the active (currently open) item row when the player renders it as a
-   * non-button container alongside the sidebar item buttons.
-   */
-  function findActiveSidebarTopic(
-    sidebar: Element,
-    buttons: readonly Element[],
-  ): Element | null {
-    const buttonSet = new Set(buttons);
-
-    const byBadge =
-      [...sidebar.querySelectorAll("span, div, p")]
-        .filter((candidate) => !candidate.closest("button"))
-        .filter((candidate) =>
-          TOPIC_BADGE_PATTERN.test(
-            cleanText(elementTextLines(candidate).join(" ")),
-          ),
-        )
-        .map((candidate) => activeRowFromBadge(candidate, sidebar, buttonSet))
-        .find((row): row is Element => row !== null) || null;
-
-    if (byBadge) {
-      return byBadge;
-    }
-
-    // Fallback for custom track nouns (e.g., "Mentoria", "Desafio") when the
-    // active row is a non-button thumbnail card rendered beside topic buttons.
-    const buttonParents = new Set(
-      buttons
-        .map((button) => button.parentElement)
-        .filter((parent): parent is HTMLElement => parent !== null),
-    );
-
-    for (const parent of buttonParents) {
-      const siblingRow = [...parent.children].find(
-        (child) =>
-          !buttonSet.has(child) &&
-          !child.querySelector("button") &&
-          isSidebarTopicElement(child),
-      );
-
-      if (siblingRow) {
-        return siblingRow;
-      }
-    }
-
-    return null;
   }
 
   /**

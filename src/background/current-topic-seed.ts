@@ -11,6 +11,7 @@ import type {
   SubtitleCandidate,
   SubtitleTrack,
   TabDetectionState,
+  TrackProbeTopicStorage,
   TrackScan,
 } from "./types.ts";
 
@@ -32,8 +33,106 @@ interface CurrentTopicSeedDependencies {
     scanId: string,
     topicIndex: number,
     stream: ProbedStream,
-    countChecked?: boolean,
+    options?: LastFunctionParameter<
+      TrackProbeTopicStorage["storeDiscoveredTopic"]
+    >,
   ) => Promise<void>;
+  readonly storeDiscoveredTopicAndAdvance: (
+    scanId: string,
+    topicIndex: number,
+    stream: ProbedStream,
+    options?: LastFunctionParameter<
+      TrackProbeTopicStorage["storeDiscoveredTopicAndAdvance"]
+    >,
+  ) => Promise<void>;
+}
+
+type LastFunctionParameter<
+  FunctionType extends (...arguments_: never[]) => unknown,
+> = Parameters<FunctionType> extends [...unknown[], infer LastParameter]
+  ? LastParameter
+  : never;
+
+function isPresent<Value>(value: Value | null | undefined): value is Value {
+  return value !== null && value !== undefined;
+}
+
+function markdownHasSupplementaryLinkedPost(
+  markdown: string,
+  pageUrl: string,
+): boolean {
+  if (!markdown || !pageUrl) {
+    return false;
+  }
+
+  for (const match of markdown.matchAll(/https?:\/\/[^\s)>"]+/gi)) {
+    if (isSupplementaryLinkedPostUrl(match[0], pageUrl)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function currentTopicIndex(
+  scan: TrackScan,
+  sourceState: TabDetectionState,
+): number {
+  return scan.topics.findIndex(
+    (item) =>
+      item.navigationIndex === -1 ||
+      (sourceState.pageUrl && item.url === sourceState.pageUrl),
+  );
+}
+
+async function collectCurrentPageSubtitles(
+  sourceTabId: number,
+  sourceState: TabDetectionState,
+  scan: TrackScan,
+  topicIndex: number,
+  resolveExtraSubtitle: CurrentTopicSeedDependencies["resolveExtraSubtitle"],
+): Promise<SubtitleTrack[]> {
+  const pageTracks = externalRecord(
+    await chrome.tabs
+      .sendMessage(sourceTabId, { type: "collect-page-subtitles" })
+      .catch(() => null),
+  );
+
+  if (!Array.isArray(pageTracks?.tracks)) {
+    return [];
+  }
+
+  const candidates = pageTracks.tracks as SubtitleCandidate[];
+
+  const resolvedSubtitles = await Promise.all(
+    candidates.map((track) =>
+      resolveExtraSubtitle(
+        track,
+        sourceState.pageUrl || "",
+        scan.topics[topicIndex]?.fileTitle || scan.title || "",
+        sourceTabId,
+      ),
+    ),
+  );
+
+  return resolvedSubtitles.filter(isPresent);
+}
+
+function isCurrentTopicFullyResolved(
+  sourceState: TabDetectionState,
+  documents: TopicCompanionDocuments | null | undefined,
+  subtitleCount: number,
+): boolean {
+  const hasLinkedPosts = Boolean(
+    documents?.markdown &&
+    sourceState.pageUrl &&
+    markdownHasSupplementaryLinkedPost(documents.markdown, sourceState.pageUrl),
+  );
+
+  return (
+    !hasLinkedPosts &&
+    (subtitleCount > 0 || isApiTrackPage(sourceState.pageUrl))
+  );
 }
 
 export function createCurrentTopicSeedService({
@@ -42,28 +141,8 @@ export function createCurrentTopicSeedService({
   uniqueSubtitles,
   extractFrameDocuments,
   storeDiscoveredTopic,
+  storeDiscoveredTopicAndAdvance,
 }: CurrentTopicSeedDependencies) {
-  function isPresent<Value>(value: Value | null | undefined): value is Value {
-    return value !== null && value !== undefined;
-  }
-
-  function markdownHasSupplementaryLinkedPost(
-    markdown: string,
-    pageUrl: string,
-  ): boolean {
-    if (!markdown || !pageUrl) {
-      return false;
-    }
-
-    for (const match of markdown.matchAll(/https?:\/\/[^\s)>"]+/gi)) {
-      if (isSupplementaryLinkedPostUrl(match[0], pageUrl)) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
   async function seedCurrentTopicFromTab(
     scanId: string,
     scan: TrackScan,
@@ -80,39 +159,24 @@ export function createCurrentTopicSeedService({
       return new Set();
     }
 
-    const currentIdx = scan.topics.findIndex(
-      (item) =>
-        item.navigationIndex === -1 ||
-        (sourceState.pageUrl && item.url === sourceState.pageUrl),
-    );
+    const currentIdx = currentTopicIndex(scan, sourceState);
 
     if (currentIdx < 0) {
       return new Set();
     }
 
-    const pageTracks = externalRecord(
-      await chrome.tabs
-        .sendMessage(sourceTabId, { type: "collect-page-subtitles" })
-        .catch(() => null),
+    const pageSubtitles = await collectCurrentPageSubtitles(
+      sourceTabId,
+      sourceState,
+      scan,
+      currentIdx,
+      resolveExtraSubtitle,
     );
-
-    const rawPageTracks = Array.isArray(pageTracks?.tracks)
-      ? await Promise.all(
-          (pageTracks.tracks as SubtitleCandidate[]).map((track) =>
-            resolveExtraSubtitle(
-              track,
-              sourceState.pageUrl || "",
-              scan.topics[currentIdx]?.fileTitle || scan.title || "",
-              sourceTabId,
-            ),
-          ),
-        )
-      : [];
 
     const mergedSubtitles = uniqueSubtitles([
       ...(activeStream.subtitles || []),
       ...(sourceState.subtitles || []),
-      ...rawPageTracks.filter(isPresent),
+      ...pageSubtitles,
     ]);
 
     const domDocuments = await extractFrameDocuments(sourceTabId);
@@ -125,20 +189,17 @@ export function createCurrentTopicSeedService({
       domDocuments,
     );
 
-    const hasLinkedPosts = Boolean(
-      documents?.markdown &&
-      sourceState.pageUrl &&
-      markdownHasSupplementaryLinkedPost(
-        documents.markdown,
-        sourceState.pageUrl,
-      ),
+    const fullyResolved = isCurrentTopicFullyResolved(
+      sourceState,
+      documents,
+      mergedSubtitles.length,
     );
 
-    const fullyResolved =
-      !hasLinkedPosts &&
-      (mergedSubtitles.length > 0 || isApiTrackPage(sourceState.pageUrl));
+    const storeTopic = fullyResolved
+      ? storeDiscoveredTopicAndAdvance
+      : storeDiscoveredTopic;
 
-    await storeDiscoveredTopic(
+    await storeTopic(
       scanId,
       currentIdx,
       {
@@ -146,7 +207,6 @@ export function createCurrentTopicSeedService({
         subtitles: mergedSubtitles,
         ...(documents ? { documents } : {}),
       },
-      fullyResolved,
     );
 
     return fullyResolved ? new Set([currentIdx]) : new Set();

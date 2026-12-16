@@ -113,7 +113,10 @@ const {
   markTrackScanReady,
 } = createTrackScanStore();
 
-const { storeDiscoveredTopic } = createTrackTopicDiscoveryService({
+const {
+  storeDiscoveredTopic,
+  storeDiscoveredTopicAndAdvance,
+} = createTrackTopicDiscoveryService({
   updateTrackScan,
 });
 
@@ -204,6 +207,7 @@ const { triggerProbeNavigation, advanceWorkerProbe, runHeadlessTrackScan } =
     buildProbedStream,
     resolveEmbedPlayerStream,
     storeDiscoveredTopic,
+    storeDiscoveredTopicAndAdvance,
     documentsOnlyStream,
     ensureMainWorldProbeInjected,
     pauseMs,

@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import {
   OPFS_JOB_PREFIX,
   OPFS_RESUME_PREFIX,
@@ -13,12 +13,13 @@ export interface OpfsWorkspace {
 }
 
 const CHECKPOINT_FILE = "checkpoint.json";
+const CLEANUP_RETRY_DELAY_MS = 180;
 
 export async function cleanupOpfsDirectory(
   root: FileSystemDirectoryHandle,
   dirName: string,
 ): Promise<void> {
-  for (const delayMs of [0, 60, 180]) {
+  for (const delayMs of [0, 60, CLEANUP_RETRY_DELAY_MS]) {
     if (delayMs > 0) {
       await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
     }
@@ -44,7 +45,7 @@ async function readResumeUpdatedAt(
     const handle = await directory.getFileHandle(CHECKPOINT_FILE);
     const file = await handle.getFile();
     const text = await file.text();
-    const parsed = JSON.parse(text) as { updatedAt?: ExternalValue };
+    const parsed = JSON.parse(text) as { updatedAt?: unknown };
 
     return typeof parsed.updatedAt === "number" &&
       Number.isFinite(parsed.updatedAt)

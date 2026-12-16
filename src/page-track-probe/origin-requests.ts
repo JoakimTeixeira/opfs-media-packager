@@ -20,6 +20,17 @@ interface OriginRequestDependencies {
   ) => Promise<DecodedEnvelopeResult>;
 }
 
+const MINIMUM_RATE_LIMIT_COOLDOWN_MS = 1500;
+const MAX_POLITE_RETRY_ATTEMPTS = 2;
+const HTTP_TOO_MANY_REQUESTS_STATUS = 429;
+const HTTP_SERVICE_UNAVAILABLE_STATUS = 503;
+
+function waitMs(durationMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, durationMs);
+  });
+}
+
 export function createOriginRequestService(
   dependencies: OriginRequestDependencies,
 ) {
@@ -34,12 +45,6 @@ export function createOriginRequestService(
     consecutive429s: 0,
     tripped: false,
   };
-
-  function waitMs(durationMs: number): Promise<void> {
-    return new Promise((resolve) => {
-      setTimeout(resolve, durationMs);
-    });
-  }
 
   /**
    * Reserves the next polite request timestamp on the current origin so
@@ -78,7 +83,7 @@ export function createOriginRequestService(
     if (Number.isFinite(seconds) && seconds >= 0) {
       return Math.min(
         MAX_RATE_LIMIT_COOLDOWN_MS,
-        Math.max(1500, Math.round(seconds * 1000)),
+        Math.max(MINIMUM_RATE_LIMIT_COOLDOWN_MS, Math.round(seconds * 1000)),
       );
     }
 
@@ -87,7 +92,7 @@ export function createOriginRequestService(
     if (!Number.isNaN(parsedDate)) {
       return Math.min(
         MAX_RATE_LIMIT_COOLDOWN_MS,
-        Math.max(1500, parsedDate - Date.now()),
+        Math.max(MINIMUM_RATE_LIMIT_COOLDOWN_MS, parsedDate - Date.now()),
       );
     }
 
@@ -125,14 +130,14 @@ export function createOriginRequestService(
   async function fetchOriginResponseWithBackoff(
     targetUrl: string,
     init: RequestInit,
-    remainingAttempts = 2,
+    remainingAttempts = MAX_POLITE_RETRY_ATTEMPTS,
   ): Promise<OriginFetchOutcome> {
     if (originRateLimiter.tripped || remainingAttempts <= 0) {
       originRateLimiter.tripped = true;
 
       return Object.freeze({
         response: null,
-        status: 429,
+        status: HTTP_TOO_MANY_REQUESTS_STATUS,
         rateLimited: true,
       });
     }
@@ -142,7 +147,10 @@ export function createOriginRequestService(
     try {
       const response = await (nativeFetch || fetch)(targetUrl, init);
 
-      if (response.status === 429 || response.status === 503) {
+      if (
+        response.status === HTTP_TOO_MANY_REQUESTS_STATUS ||
+        response.status === HTTP_SERVICE_UNAVAILABLE_STATUS
+      ) {
         const throttle = recordOriginThrottle(response);
 
         if (!throttle.shouldRetry) {

@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../lib/security/external-values.ts";
+
 import { test, assert } from "vitest";
 import { fromVmRealm } from "./__mocks__/page-track-probe-environment.ts";
 import { createProbeSandbox } from "./__mocks__/page-track-probe-sandbox.ts";
@@ -79,7 +79,7 @@ test("should include Markdown from the active topic when the space outline omits
   await sandbox.waitForMessages("page-topic-documents");
 
   const posted = sandbox.postedMessages.map(
-    (entry) => fromVmRealm(entry.data) as Record<string, ExternalValue>,
+    (entry) => fromVmRealm(entry.data) as Record<string, unknown>,
   );
 
   const outlineMessages = posted.filter(

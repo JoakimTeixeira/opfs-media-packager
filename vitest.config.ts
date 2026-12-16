@@ -8,9 +8,11 @@ export default defineConfig({
     pool: "vmThreads",
     coverage: {
       provider: "v8",
-      include: ["src/lib/**/*.ts"],
+      include: ["src/lib/**/*.ts", "scripts/**/*.ts"],
       reporter: ["text", "json-summary", "lcov"],
-      thresholds: { lines: 100, branches: 96, functions: 97 },
+      thresholds: {
+        "src/lib/**/*.ts": { lines: 100, branches: 96, functions: 97 },
+      },
     },
   },
 });

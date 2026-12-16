@@ -80,6 +80,115 @@ function waitWithAbort(delayMs: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+async function fetchSubtitleText(
+  dependencies: SegmentDownloaderDependencies,
+  track: KnownSubtitleTrack,
+  signal: AbortSignal,
+): Promise<string> {
+  const {
+    fetchFromSourcePage,
+    fetchDirectMedia,
+    getSourcePage,
+    bytesFromBase64,
+    isSameOriginUrl,
+  } = dependencies;
+
+  const retryUnauthorizedSameOrigin = async (
+    safeUrl: string,
+    status: number,
+    label: string,
+  ): Promise<string> => {
+    const sourcePage = getSourcePage();
+
+    if (
+      !isUnauthorizedSegmentHttpStatus(status) ||
+      !Number.isSafeInteger(sourcePage.tabId) ||
+      !isSameOriginUrl(safeUrl, sourcePage.url)
+    ) {
+      throw new Error(`${label} failed: HTTP ${status}.`);
+    }
+
+    const pageRetry = await fetchFromSourcePage(safeUrl, "bytes", true).catch(
+      () => null,
+    );
+
+    if (pageRetry && isSuccessfulHttpStatus(pageRetry.status)) {
+      return decodeSubtitleBytes(bytesFromBase64(pageRetry.body));
+    }
+
+    const retryStatus =
+      pageRetry && pageRetry.status > 0 ? pageRetry.status : status;
+
+    throw new Error(`${label} failed: HTTP ${retryStatus}.`);
+  };
+
+  const fetchDecodedText = async (
+    safeUrl: string,
+    requestSignal: AbortSignal,
+    label: string,
+  ): Promise<string> => {
+    const sourceResponse = await fetchFromSourcePage(safeUrl, "bytes");
+
+    if (sourceResponse) {
+      if (!isSuccessfulHttpStatus(sourceResponse.status)) {
+        throw new Error(`${label} failed: HTTP ${sourceResponse.status}.`);
+      }
+
+      return decodeSubtitleBytes(bytesFromBase64(sourceResponse.body));
+    }
+
+    const response = await fetchDirectMedia(safeUrl, requestSignal);
+
+    if (!response.ok) {
+      return retryUnauthorizedSameOrigin(safeUrl, response.status, label);
+    }
+
+    return decodeSubtitleBytes(new Uint8Array(await response.arrayBuffer()));
+  };
+
+  const safeTrackUrl = safeMediaUrl(track.url);
+
+  if (!safeTrackUrl) {
+    throw new Error("Unsafe subtitle URL.");
+  }
+
+  const first = await fetchDecodedText(
+    safeTrackUrl,
+    signal,
+    "Subtitle request",
+  );
+
+  if (!first.trimStart().startsWith("#EXTM3U")) {
+    return repairDoubleEncodedUtf8(first);
+  }
+
+  const subtitleManifest = parseHlsManifest(first, safeTrackUrl);
+
+  if (subtitleManifest.type !== "media") {
+    throw new Error("Nested subtitle manifests are not supported.");
+  }
+
+  const parts = await Promise.all(
+    subtitleManifest.segments.map(async (segment) => {
+      const safeSegmentUrl = safeMediaUrl(segment.uri);
+
+      if (!safeSegmentUrl) {
+        throw new Error("Unsafe subtitle segment URL.");
+      }
+
+      return fetchDecodedText(safeSegmentUrl, signal, "Subtitle segment");
+    }),
+  );
+
+  const joined = parts
+    .map((part, index) =>
+      index ? part.replace(/^WEBVTT[^\n]*\r?\n?/i, "") : part,
+    )
+    .join("\n");
+
+  return repairDoubleEncodedUtf8(joined);
+}
+
 export function createSegmentDownloader(
   dependencies: SegmentDownloaderDependencies,
 ): {
@@ -101,10 +210,8 @@ export function createSegmentDownloader(
   const {
     fetchFromSourcePage,
     fetchDirectMedia,
-    getSourcePage,
     throwIfAborted,
     bytesFromBase64,
-    isSameOriginUrl,
   } = dependencies;
 
   const attemptSegmentFetch = async (
@@ -182,7 +289,7 @@ export function createSegmentDownloader(
       transientAttempts: 0,
       rateLimitRetries: 0,
       totalAttempts: 0,
-      lastError: undefined,
+      lastError: null,
     };
 
     while (retryState.totalAttempts < MAX_TOTAL_SEGMENT_ATTEMPTS) {
@@ -236,113 +343,10 @@ export function createSegmentDownloader(
       segments.map((segment) => fetchSegment(segment, signal, onBackoff)),
     );
 
-  const retryUnauthorizedSameOriginSubtitle = async (
-    safeUrl: string,
-    status: number,
-    label: string,
-  ): Promise<string> => {
-    const sourcePage = getSourcePage();
-
-    if (
-      !isUnauthorizedSegmentHttpStatus(status) ||
-      !Number.isSafeInteger(sourcePage.tabId) ||
-      !isSameOriginUrl(safeUrl, sourcePage.url)
-    ) {
-      throw new Error(`${label} failed: HTTP ${status}.`);
-    }
-
-    const pageRetry = await fetchFromSourcePage(safeUrl, "bytes", true).catch(
-      () => null,
-    );
-
-    if (pageRetry && isSuccessfulHttpStatus(pageRetry.status)) {
-      return decodeSubtitleBytes(bytesFromBase64(pageRetry.body));
-    }
-
-    const retryStatus =
-      pageRetry && pageRetry.status > 0 ? pageRetry.status : status;
-
-    throw new Error(`${label} failed: HTTP ${retryStatus}.`);
+  return {
+    fetchSegment,
+    fetchSegmentGroup,
+    subtitleText: (track, signal) =>
+      fetchSubtitleText(dependencies, track, signal),
   };
-
-  const fetchDecodedSubtitleText = async (
-    safeUrl: string,
-    signal: AbortSignal,
-    label: string,
-  ): Promise<string> => {
-    const sourceResponse = await fetchFromSourcePage(safeUrl, "bytes");
-
-    if (sourceResponse) {
-      if (!isSuccessfulHttpStatus(sourceResponse.status)) {
-        throw new Error(`${label} failed: HTTP ${sourceResponse.status}.`);
-      }
-
-      return decodeSubtitleBytes(bytesFromBase64(sourceResponse.body));
-    }
-
-    const response = await fetchDirectMedia(safeUrl, signal);
-
-    if (!response.ok) {
-      return retryUnauthorizedSameOriginSubtitle(
-        safeUrl,
-        response.status,
-        label,
-      );
-    }
-
-    return decodeSubtitleBytes(new Uint8Array(await response.arrayBuffer()));
-  };
-
-  const subtitleText = async (
-    track: KnownSubtitleTrack,
-    signal: AbortSignal,
-  ): Promise<string> => {
-    const safeTrackUrl = safeMediaUrl(track.url);
-
-    if (!safeTrackUrl) {
-      throw new Error("Unsafe subtitle URL.");
-    }
-
-    const first = await fetchDecodedSubtitleText(
-      safeTrackUrl,
-      signal,
-      "Subtitle request",
-    );
-
-    if (!first.trimStart().startsWith("#EXTM3U")) {
-      return repairDoubleEncodedUtf8(first);
-    }
-
-    const subtitleManifest = parseHlsManifest(first, safeTrackUrl);
-
-    if (subtitleManifest.type !== "media") {
-      throw new Error("Nested subtitle manifests are not supported.");
-    }
-
-    const parts = await Promise.all(
-      subtitleManifest.segments.map(async (segment) => {
-        const safeSegmentUrl = safeMediaUrl(segment.uri);
-
-        if (!safeSegmentUrl) {
-          throw new Error("Unsafe subtitle segment URL.");
-        }
-
-        return fetchDecodedSubtitleText(
-          safeSegmentUrl,
-          signal,
-          "Subtitle segment",
-        );
-      }),
-    );
-
-    const joined = parts
-      .map((part, index) =>
-        index ? part.replace(/^WEBVTT[^\n]*\r?\n?/i, "") : part,
-      )
-      .join("\n");
-
-    return repairDoubleEncodedUtf8(joined);
-  };
-
-  return { fetchSegment, fetchSegmentGroup, subtitleText };
 }

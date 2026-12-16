@@ -16,6 +16,9 @@ export interface HlsMasterMetadata {
   readonly subtitles: readonly RawSubtitleTrack[];
 }
 
+const STREAM_INFORMATION_TAG_PREFIX = "#EXT-X-STREAM-INF:";
+const MEDIA_TAG_PREFIX = "#EXT-X-MEDIA:";
+
 interface AudioGroupCandidate {
   readonly uri: string;
   readonly score: number;
@@ -123,11 +126,11 @@ export function parseHlsAudioGroups(
   for (const rawLine of lines) {
     const line = rawLine.trim();
 
-    if (!line.startsWith("#EXT-X-MEDIA:")) {
+    if (!line.startsWith(MEDIA_TAG_PREFIX)) {
       continue;
     }
 
-    const attrs = parseHlsAttributes(line.slice(13));
+    const attrs = parseHlsAttributes(line.slice(MEDIA_TAG_PREFIX.length));
 
     if (attrs.TYPE !== "AUDIO" || !attrs.URI || !attrs["GROUP-ID"]) {
       continue;
@@ -159,7 +162,9 @@ function parseStreamInfEntry(
   baseUrl: string,
   audioGroups: ReadonlyMap<string, string>,
 ): VideoQualityOption | null {
-  const attrs = parseHlsAttributes(lines[index].slice(18));
+  const attrs = parseHlsAttributes(
+    lines[index].slice(STREAM_INFORMATION_TAG_PREFIX.length),
+  );
 
   const uri = lines
     .slice(index + 1)
@@ -185,7 +190,7 @@ function parseSubtitleMediaEntry(
   line: string,
   baseUrl: string,
 ): RawSubtitleTrack | null {
-  const attrs = parseHlsAttributes(line.slice(13));
+  const attrs = parseHlsAttributes(line.slice(MEDIA_TAG_PREFIX.length));
 
   if (attrs.TYPE !== "SUBTITLES" || !attrs.URI) {
     return null;
@@ -218,7 +223,7 @@ export function parseHlsMaster(
   const subtitles: RawSubtitleTrack[] = [];
 
   for (const [index, line] of lines.entries()) {
-    if (line.startsWith("#EXT-X-STREAM-INF:")) {
+    if (line.startsWith(STREAM_INFORMATION_TAG_PREFIX)) {
       const option = parseStreamInfEntry(lines, index, baseUrl, audioGroups);
 
       if (
@@ -231,7 +236,7 @@ export function parseHlsMaster(
       }
     }
 
-    if (line.startsWith("#EXT-X-MEDIA:")) {
+    if (line.startsWith(MEDIA_TAG_PREFIX)) {
       const subtitle = parseSubtitleMediaEntry(line, baseUrl);
 
       if (subtitle) {

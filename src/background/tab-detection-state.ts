@@ -1,10 +1,6 @@
 import { validatedDocumentsRecord } from "./document-validation.ts";
 import { mergeDetectedStreams } from "../lib/media/stream-collection.ts";
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../lib/security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
 import { outlineKey, stateKey } from "./session-keys.ts";
 import type {
   ProbedStream,
@@ -13,62 +9,79 @@ import type {
   TabDetectionState,
 } from "./types.ts";
 
-export function createTabDetectionState() {
-  function rawStoredStreams(value: ExternalRecord | null): ExternalValue[] {
-    if (Array.isArray(value?.streams)) {
-      return value.streams;
-    }
-
-    if (Array.isArray(value?.videos)) {
-      return value.videos;
-    }
-
-    return [];
-  }
-
-  async function getState(tabId: number): Promise<TabDetectionState> {
-    const stored = await chrome.storage.session.get(stateKey(tabId));
-    const value = stored[stateKey(tabId)];
-
-    if (Array.isArray(value)) {
-      return {
-        pageUrl: "",
-        streams: currentStreamState(value),
-        subtitles: [],
-      };
-    }
-
-    const record = externalRecord(value);
-    const documents = validatedDocumentsRecord(record?.documents);
+/**
+ * Reads saved stream records into the current shape. The `variants` property
+ * was written by earlier releases for the same list of video quality choices.
+ */
+function currentStreamState(
+  storedStreams: readonly unknown[],
+): ProbedStream[] {
+  return storedStreams.map((storedStream) => {
+    const stream = storedStream as StoredStreamRecord;
+    const { variants: earlierQualityOptions, ...currentStream } = stream;
 
     return {
-      pageUrl: typeof record?.pageUrl === "string" ? record.pageUrl : "",
-      streams: currentStreamState(rawStoredStreams(record)),
-      subtitles: Array.isArray(record?.subtitles)
-        ? (record.subtitles as SubtitleTrack[])
-        : [],
-      ...(documents ? { documents } : {}),
+      ...currentStream,
+      qualityOptions: stream.qualityOptions || earlierQualityOptions || [],
+    };
+  });
+}
+
+function rawStoredStreams(value: ExternalRecord | null): unknown[] {
+  if (Array.isArray(value?.streams)) {
+    return value.streams;
+  }
+
+  if (Array.isArray(value?.videos)) {
+    return value.videos;
+  }
+
+  return [];
+}
+
+async function getState(tabId: number): Promise<TabDetectionState> {
+  const stored = await chrome.storage.session.get(stateKey(tabId));
+  const value = stored[stateKey(tabId)];
+
+  if (Array.isArray(value)) {
+    return {
+      pageUrl: "",
+      streams: currentStreamState(value),
+      subtitles: [],
     };
   }
 
-  /**
-   * Reads saved stream records into the current shape. The `variants` property
-   * was written by earlier releases for the same list of video quality choices.
-   */
-  function currentStreamState(
-    storedStreams: readonly ExternalValue[],
-  ): ProbedStream[] {
-    return storedStreams.map((storedStream) => {
-      const stream = storedStream as StoredStreamRecord;
-      const { variants: earlierQualityOptions, ...currentStream } = stream;
+  const record = externalRecord(value);
+  const documents = validatedDocumentsRecord(record?.documents);
 
-      return {
-        ...currentStream,
-        qualityOptions: stream.qualityOptions || earlierQualityOptions || [],
-      };
-    });
+  return {
+    pageUrl: typeof record?.pageUrl === "string" ? record.pageUrl : "",
+    streams: currentStreamState(rawStoredStreams(record)),
+    subtitles: Array.isArray(record?.subtitles)
+      ? (record.subtitles as SubtitleTrack[])
+      : [],
+    ...(documents ? { documents } : {}),
+  };
+}
+
+async function setState(
+  tabId: number,
+  state: TabDetectionState,
+): Promise<void> {
+  await chrome.storage.session.set({ [stateKey(tabId)]: state });
+  const streamCount = mergeDetectedStreams(state.streams).length;
+
+  await chrome.action.setBadgeText({
+    tabId,
+    text: streamCount ? String(streamCount) : "",
+  });
+
+  if (streamCount > 0) {
+    await chrome.action.setBadgeBackgroundColor({ tabId, color: "#2563eb" });
   }
+}
 
+export function createTabDetectionState() {
   async function synchronizePageState(
     tabId: number,
     pageUrl: string,
@@ -106,23 +119,6 @@ export function createTabDetectionState() {
   ): Promise<void> {
     await chrome.storage.session.remove(outlineKey(tabId));
     await setState(tabId, { pageUrl, streams: [], subtitles: [] });
-  }
-
-  async function setState(
-    tabId: number,
-    state: TabDetectionState,
-  ): Promise<void> {
-    await chrome.storage.session.set({ [stateKey(tabId)]: state });
-    const streamCount = mergeDetectedStreams(state.streams).length;
-
-    await chrome.action.setBadgeText({
-      tabId,
-      text: streamCount ? String(streamCount) : "",
-    });
-
-    if (streamCount > 0) {
-      await chrome.action.setBadgeBackgroundColor({ tabId, color: "#2563eb" });
-    }
   }
 
   return Object.freeze({

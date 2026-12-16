@@ -10,25 +10,222 @@ import {
   renderPreferenceOptions,
   segmentConcurrencyOrDefault,
   trackDownloadModeOrDefault,
-  type TrackDownloadMode,
 } from "../lib/downloads/download-preferences.ts";
 import { icon } from "../lib/shared/icons.ts";
-import { sendOpenDownload } from "./download.ts";
 import { renderDocumentsOnlyRow } from "./documents.ts";
+import { handleStreamDownloadClick } from "./stream-download.ts";
 import { node } from "./dom.ts";
 import {
   preferredQualityIndex,
   subtitleChoices,
   uniqueStreams,
 } from "./stream-options.ts";
-import type { PopupRenderContext, PopupState } from "./types.ts";
+import type {
+  DetectedStream,
+  PopupRenderContext,
+  PopupState,
+} from "./types.ts";
+
+const COPY_STREAM_URL_LABEL = "Copy M3U8 URL";
+const ARIA_LABEL_ATTRIBUTE = "aria-label";
+const COPY_FEEDBACK_RESET_DELAY_MS = 1600;
+
+function renderStreamRow(
+  stream: DetectedStream,
+  state: PopupState,
+  context: PopupRenderContext,
+  documentsCount: number,
+  documentSummary: readonly string[],
+): HTMLElement {
+  const { initialPageUrl, userSelection, announce } = context;
+
+  const row = document.createElement("article");
+
+  row.className = "item";
+  const header = document.createElement("div");
+
+  header.className = "stream-header";
+  header.append(node("span", "HLS", "badge"));
+  const copy = document.createElement("div");
+
+  copy.className = "copy";
+
+  copy.append(
+    node("div", stream.title, "title"),
+    node(
+      "div",
+      documentSummary.length
+        ? `Detected stream · ${documentSummary.join(" · ")}`
+        : "Detected stream",
+      "host",
+    ),
+  );
+
+  header.append(copy);
+  const copyUrl = node("button", "", "icon-button");
+
+  copyUrl.type = "button";
+  copyUrl.title = COPY_STREAM_URL_LABEL;
+  copyUrl.setAttribute(ARIA_LABEL_ATTRIBUTE, COPY_STREAM_URL_LABEL);
+  copyUrl.append(icon("copy", ["icon"]));
+
+  copyUrl.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(stream.url);
+      copyUrl.classList.add("copied");
+      copyUrl.title = "Copied";
+      copyUrl.setAttribute(ARIA_LABEL_ATTRIBUTE, "M3U8 URL copied");
+      copyUrl.replaceChildren(icon("check", ["icon"]));
+      announce("M3U8 URL copied.");
+
+      setTimeout(() => {
+        copyUrl.classList.remove("copied");
+        copyUrl.title = COPY_STREAM_URL_LABEL;
+        copyUrl.setAttribute(ARIA_LABEL_ATTRIBUTE, COPY_STREAM_URL_LABEL);
+        copyUrl.replaceChildren(icon("copy", ["icon"]));
+      }, COPY_FEEDBACK_RESET_DELAY_MS);
+    } catch {
+      announce("Could not copy the M3U8 URL. Try again.");
+    }
+  });
+
+  header.append(copyUrl);
+  row.append(header);
+
+  const qualityOptions = (stream.qualityOptions || []).filter((qualityOption) =>
+    /^\d{3,4}p(?:\s|\(|$)/i.test(qualityOption.label),
+  );
+
+  const quality = document.createElement("select");
+
+  quality.className = "quality";
+  quality.setAttribute(ARIA_LABEL_ATTRIBUTE, "Video quality");
+
+  for (const [index, qualityOption] of qualityOptions.entries()) {
+    quality.append(new Option(qualityOption.label, String(index)));
+  }
+
+  quality.value = String(
+    preferredQualityIndex(qualityOptions, state.preferredQualityLabel),
+  );
+
+  if (!qualityOptions.length) {
+    quality.append(new Option("Quality options still loading…", ""));
+  }
+
+  const subtitles = subtitleChoices(stream, state.subtitles);
+  const subtitle = document.createElement("select");
+
+  subtitle.className = "subtitle";
+  subtitle.setAttribute(ARIA_LABEL_ATTRIBUTE, "Subtitle language");
+
+  for (const track of subtitles) {
+    subtitle.append(new Option(track.language, track.url));
+  }
+
+  subtitle.append(new Option("No subtitle", ""));
+  subtitle.value = subtitles[0]?.url || "";
+  const output = document.createElement("select");
+
+  output.className = "output";
+  output.setAttribute(ARIA_LABEL_ATTRIBUTE, "Output format");
+  renderPreferenceOptions(output, OUTPUT_FORMAT_OPTIONS);
+  output.value = outputFormatOrDefault(state.preferredOutput);
+
+  const concurrency = document.createElement("select");
+
+  concurrency.className = "concurrency";
+  concurrency.setAttribute(ARIA_LABEL_ATTRIBUTE, "Parallel segments");
+
+  for (const option of SEGMENT_CONCURRENCY_OPTIONS) {
+    concurrency.append(new Option(`Parallel: ${option.label}`, option.value));
+  }
+
+  concurrency.value = String(
+    segmentConcurrencyOrDefault(state.preferredSegmentConcurrency),
+  );
+
+  const downloadMode =
+    documentsCount > 0 ? document.createElement("select") : null;
+
+  if (downloadMode) {
+    downloadMode.className = "download-mode";
+    downloadMode.setAttribute(ARIA_LABEL_ATTRIBUTE, "What to download");
+    renderPreferenceOptions(downloadMode, TRACK_DOWNLOAD_MODE_OPTIONS);
+
+    downloadMode.value = trackDownloadModeOrDefault(
+      state.preferredDownloadMode,
+    );
+  }
+
+  const button = node("button", "Download", "download");
+
+  button.prepend(icon("download", ["icon"]));
+
+  const syncModeControls = (): void => {
+    const documentsOnly = downloadMode?.value === "documents";
+
+    quality.disabled = documentsOnly || !qualityOptions.length;
+    subtitle.disabled = documentsOnly;
+    output.disabled = documentsOnly;
+    concurrency.disabled = documentsOnly;
+    button.disabled = documentsOnly ? false : !qualityOptions.length;
+  };
+
+  syncModeControls();
+
+  concurrency.addEventListener("change", () => {
+    const nextConcurrency = segmentConcurrencyOrDefault(
+      Number(concurrency.value),
+    );
+
+    userSelection.segmentConcurrency = nextConcurrency;
+
+    chrome.storage.local
+      .set({ segmentConcurrency: nextConcurrency })
+      .catch(() => {});
+  });
+
+  downloadMode?.addEventListener("change", () => {
+    const nextMode = trackDownloadModeOrDefault(downloadMode.value);
+
+    userSelection.downloadMode = nextMode;
+    chrome.storage.local.set({ trackDownloadMode: nextMode }).catch(() => {});
+    syncModeControls();
+  });
+
+  button.addEventListener("click", async () => {
+    await handleStreamDownloadClick(
+      stream,
+      { ...state, pageUrl: state.pageUrl || initialPageUrl },
+      context,
+      documentsCount,
+      qualityOptions,
+      subtitles,
+      { button, downloadMode, quality, subtitle, output, concurrency },
+    );
+  });
+
+  const controls = document.createElement("div");
+
+  controls.className = "controls";
+
+  if (downloadMode) {
+    controls.append(downloadMode);
+  }
+
+  controls.append(quality, subtitle, output, concurrency, button);
+  row.append(header);
+  row.append(controls);
+
+  return row;
+}
 
 export function renderPopup(
   state: PopupState,
   context: PopupRenderContext,
 ): void {
-  const { list, site, initialPageUrl, tabId, userSelection, announce } =
-    context;
+  const { list, site, tabId, announce } = context;
 
   site.textContent = state.pageUrl
     ? new URL(state.pageUrl).host
@@ -114,237 +311,11 @@ export function renderPopup(
 
   const streamList = trackDetected ? document.createElement("div") : list;
 
-  streams.forEach((stream) => {
-    const row = document.createElement("article");
-
-    row.className = "item";
-    const header = document.createElement("div");
-
-    header.className = "stream-header";
-    header.append(node("span", "HLS", "badge"));
-    const copy = document.createElement("div");
-
-    copy.className = "copy";
-
-    copy.append(
-      node("div", stream.title, "title"),
-      node(
-        "div",
-        documentSummary.length
-          ? `Detected stream · ${documentSummary.join(" · ")}`
-          : "Detected stream",
-        "host",
-      ),
+  for (const stream of streams) {
+    streamList.append(
+      renderStreamRow(stream, state, context, documentsCount, documentSummary),
     );
-
-    header.append(copy);
-    const copyUrl = node("button", "", "icon-button");
-
-    copyUrl.type = "button";
-    copyUrl.title = "Copy M3U8 URL";
-    copyUrl.setAttribute("aria-label", "Copy M3U8 URL");
-    copyUrl.append(icon("copy", ["icon"]));
-
-    copyUrl.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(stream.url);
-        copyUrl.classList.add("copied");
-        copyUrl.title = "Copied";
-        copyUrl.setAttribute("aria-label", "M3U8 URL copied");
-        copyUrl.replaceChildren(icon("check", ["icon"]));
-        announce("M3U8 URL copied.");
-
-        setTimeout(() => {
-          copyUrl.classList.remove("copied");
-          copyUrl.title = "Copy M3U8 URL";
-          copyUrl.setAttribute("aria-label", "Copy M3U8 URL");
-          copyUrl.replaceChildren(icon("copy", ["icon"]));
-        }, 1600);
-      } catch {
-        announce("Could not copy the M3U8 URL. Try again.");
-      }
-    });
-
-    header.append(copyUrl);
-    row.append(header);
-
-    const qualityOptions = (stream.qualityOptions || []).filter(
-      (qualityOption) => /^\d{3,4}p(?:\s|\(|$)/i.test(qualityOption.label),
-    );
-
-    const quality = document.createElement("select");
-
-    quality.className = "quality";
-    quality.setAttribute("aria-label", "Video quality");
-
-    for (const [index, qualityOption] of qualityOptions.entries()) {
-      quality.append(new Option(qualityOption.label, String(index)));
-    }
-
-    quality.value = String(
-      preferredQualityIndex(qualityOptions, state.preferredQualityLabel),
-    );
-
-    if (!qualityOptions.length) {
-      quality.append(new Option("Quality options still loading…", ""));
-    }
-
-    const subtitles = subtitleChoices(stream, state.subtitles);
-    const subtitle = document.createElement("select");
-
-    subtitle.className = "subtitle";
-    subtitle.setAttribute("aria-label", "Subtitle language");
-
-    for (const track of subtitles) {
-      subtitle.append(new Option(track.language, track.url));
-    }
-
-    subtitle.append(new Option("No subtitle", ""));
-    subtitle.value = subtitles[0]?.url || "";
-    const output = document.createElement("select");
-
-    output.className = "output";
-    output.setAttribute("aria-label", "Output format");
-    renderPreferenceOptions(output, OUTPUT_FORMAT_OPTIONS);
-    output.value = outputFormatOrDefault(state.preferredOutput);
-
-    const concurrency = document.createElement("select");
-
-    concurrency.className = "concurrency";
-    concurrency.setAttribute("aria-label", "Parallel segments");
-
-    for (const option of SEGMENT_CONCURRENCY_OPTIONS) {
-      concurrency.append(new Option(`Parallel: ${option.label}`, option.value));
-    }
-
-    concurrency.value = String(
-      segmentConcurrencyOrDefault(state.preferredSegmentConcurrency),
-    );
-
-    const downloadMode =
-      documentsCount > 0 ? document.createElement("select") : null;
-
-    if (downloadMode) {
-      downloadMode.className = "download-mode";
-      downloadMode.setAttribute("aria-label", "What to download");
-      renderPreferenceOptions(downloadMode, TRACK_DOWNLOAD_MODE_OPTIONS);
-
-      downloadMode.value = trackDownloadModeOrDefault(
-        state.preferredDownloadMode,
-      );
-    }
-
-    const button = node("button", "Download", "download");
-
-    button.prepend(icon("download", ["icon"]));
-
-    const syncModeControls = (): void => {
-      const documentsOnly = downloadMode?.value === "documents";
-
-      quality.disabled = documentsOnly || !qualityOptions.length;
-      subtitle.disabled = documentsOnly;
-      output.disabled = documentsOnly;
-      concurrency.disabled = documentsOnly;
-      button.disabled = documentsOnly ? false : !qualityOptions.length;
-    };
-
-    syncModeControls();
-
-    concurrency.addEventListener("change", () => {
-      const nextConcurrency = segmentConcurrencyOrDefault(
-        Number(concurrency.value),
-      );
-
-      userSelection.segmentConcurrency = nextConcurrency;
-
-      chrome.storage.local
-        .set({ segmentConcurrency: nextConcurrency })
-        .catch(() => {});
-    });
-
-    downloadMode?.addEventListener("change", () => {
-      const nextMode = trackDownloadModeOrDefault(downloadMode.value);
-
-      userSelection.downloadMode = nextMode;
-      chrome.storage.local.set({ trackDownloadMode: nextMode }).catch(() => {});
-      syncModeControls();
-    });
-
-    button.addEventListener("click", async () => {
-      const selectedMode: TrackDownloadMode = downloadMode
-        ? trackDownloadModeOrDefault(downloadMode.value)
-        : "all";
-
-      const qualityOption = qualityOptions[Number(quality.value)] || null;
-
-      if (selectedMode !== "documents" && !qualityOption) {
-        return;
-      }
-
-      button.disabled = true;
-
-      const track =
-        selectedMode === "documents"
-          ? null
-          : subtitles.find((item) => item.url === subtitle.value) || null;
-
-      const selectedConcurrency = segmentConcurrencyOrDefault(
-        Number(concurrency.value),
-      );
-
-      await chrome.storage.local.set({
-        ...(downloadMode ? { trackDownloadMode: selectedMode } : {}),
-        ...(selectedMode !== "documents" && qualityOption
-          ? {
-              preferredOutput: output.value,
-              preferredQualityLabel: qualityOption.label,
-              segmentConcurrency: selectedConcurrency,
-            }
-          : {}),
-      });
-
-      await sendOpenDownload(
-        {
-          url: selectedMode === "documents" ? "" : qualityOption?.url || "",
-          title: stream.title,
-          // Detection state can outlive a player navigation. The current tab
-          // is the signed-in page that the user explicitly opened this popup
-          // from, so it is the authoritative authorization context.
-          sourceUrl: state.pageUrl || initialPageUrl || stream.sourceUrl,
-          sourceTabId: tabId,
-          selectedQualityUrl:
-            selectedMode === "documents" ? "" : qualityOption?.url || "",
-          selectedLabel:
-            selectedMode === "documents" ? "" : qualityOption?.label || "",
-          qualityOptions: selectedMode === "documents" ? [] : qualityOptions,
-          subtitle: track,
-          downloadMode: selectedMode,
-          segmentConcurrency: selectedConcurrency,
-          ...(selectedMode !== "videos" && documentsCount > 0
-            ? { documents: state.documents }
-            : {}),
-          outputFormat: output.value,
-          autoStart: true,
-        },
-        button,
-        "Could not open the download. Refresh the video page and try again.",
-        announce,
-      );
-    });
-
-    const controls = document.createElement("div");
-
-    controls.className = "controls";
-
-    if (downloadMode) {
-      controls.append(downloadMode);
-    }
-
-    controls.append(quality, subtitle, output, concurrency, button);
-    row.append(header);
-    row.append(controls);
-    streamList.append(row);
-  });
+  }
 
   if (trackDetected) {
     const currentStreams = document.createElement("details");

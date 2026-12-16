@@ -8,13 +8,58 @@ import {
   cleanupOpfsDirectory,
   tryOpenOpfsWorkspace,
 } from "./opfs-workspace.ts";
-import { nextAdaptiveConcurrency } from "../lib/downloads/large-file-remux.ts";
+import { reduceAdaptiveConcurrency } from "../lib/downloads/large-file-remux.ts";
 import {
   clampConcurrency,
   orderedSegmentGroups,
 } from "../lib/downloads/segments.ts";
 import { formatBytes } from "../download-display.ts";
 import { throwIfAborted } from "./document-batch-state.ts";
+
+const FFMPEG_STARTUP_TIMEOUT_MS = 45_000;
+
+async function createFfmpeg(signal: AbortSignal): Promise<FFmpeg> {
+  const ffmpeg = new FFmpeg();
+
+  const timeoutHolder: { id: ReturnType<typeof setTimeout> | null } = {
+    id: null,
+  };
+
+  try {
+    await Promise.race([
+      ffmpeg.load({
+        classWorkerURL: chrome.runtime.getURL("vendor/ffmpeg/worker.js"),
+        coreURL: chrome.runtime.getURL("vendor/ffmpeg/ffmpeg-core.js"),
+        wasmURL: chrome.runtime.getURL("vendor/ffmpeg/ffmpeg-core.wasm"),
+      }),
+      new Promise<never>((_, reject) => {
+        timeoutHolder.id = setTimeout(() => {
+          ffmpeg.terminate();
+          reject(new Error("The MP4 engine took too long to start."));
+        }, FFMPEG_STARTUP_TIMEOUT_MS);
+      }),
+      new Promise<never>((_, reject) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            ffmpeg.terminate();
+            reject(new DOMException("Download cancelled", "AbortError"));
+          },
+          { once: true },
+        );
+      }),
+    ]);
+
+    return ffmpeg;
+  } catch (error) {
+    ffmpeg.terminate();
+    throw error;
+  } finally {
+    if (timeoutHolder.id !== null) {
+      clearTimeout(timeoutHolder.id);
+    }
+  }
+}
 
 interface VideoPackagingPipelineDependencies {
   readonly appState: { activeOpfsJobDir: string | null };
@@ -52,47 +97,6 @@ export function createVideoPackagingPipeline({
   updateResourceProgress,
   saveBrowserDownload,
 }: VideoPackagingPipelineDependencies) {
-  async function createFfmpeg(signal: AbortSignal): Promise<FFmpeg> {
-    const ffmpeg = new FFmpeg();
-
-    const timeoutHolder: { id: ReturnType<typeof setTimeout> | undefined } = {
-      id: undefined,
-    };
-
-    try {
-      await Promise.race([
-        ffmpeg.load({
-          classWorkerURL: chrome.runtime.getURL("vendor/ffmpeg/worker.js"),
-          coreURL: chrome.runtime.getURL("vendor/ffmpeg/ffmpeg-core.js"),
-          wasmURL: chrome.runtime.getURL("vendor/ffmpeg/ffmpeg-core.wasm"),
-        }),
-        new Promise<never>((_, reject) => {
-          timeoutHolder.id = setTimeout(() => {
-            ffmpeg.terminate();
-            reject(new Error("The MP4 engine took too long to start."));
-          }, 45000);
-        }),
-        new Promise<never>((_, reject) => {
-          signal.addEventListener(
-            "abort",
-            () => {
-              ffmpeg.terminate();
-              reject(new DOMException("Download cancelled", "AbortError"));
-            },
-            { once: true },
-          );
-        }),
-      ]);
-
-      return ffmpeg;
-    } catch (error) {
-      ffmpeg.terminate();
-      throw error;
-    } finally {
-      clearTimeout(timeoutHolder.id);
-    }
-  }
-
   async function fetchOrderedSegmentGroups(
     media: MediaManifestAnalysis,
     parallel: number,
@@ -137,9 +141,8 @@ export function createVideoPackagingPipeline({
         if (!batchState.steppedDown) {
           batchState.steppedDown = true;
 
-          loopState.effectiveParallel = nextAdaptiveConcurrency(
+          loopState.effectiveParallel = reduceAdaptiveConcurrency(
             loopState.effectiveParallel,
-            true,
           );
         }
 

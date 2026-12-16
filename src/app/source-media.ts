@@ -1,6 +1,9 @@
 import { fetchDirectMedia as fetchDirectMediaRequest } from "../lib/media/media-request.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 
+const HTTP_SUCCESS_STATUS_MINIMUM = 200;
+const HTTP_SUCCESS_STATUS_EXCLUSIVE_MAXIMUM = 300;
+
 interface SourcePageFetchResponse {
   readonly handled: boolean;
   readonly status: number;
@@ -13,28 +16,34 @@ interface SourcePageContext {
   readonly url: string;
 }
 
+function isApiTrackSource(value: string): boolean {
+  try {
+    return /\/courses\//i.test(new URL(value).pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isSameOriginUrl(targetUrl: string, sourceUrl: string): boolean {
+  try {
+    return (
+      Boolean(sourceUrl) &&
+      new URL(targetUrl).origin === new URL(sourceUrl).origin
+    );
+  } catch {
+    return false;
+  }
+}
+
+function bytesFromBase64(value: string): Uint8Array {
+  const binary = atob(value);
+
+  return Uint8Array.from(binary, (character) => character.codePointAt(0) ?? 0);
+}
+
 export function createSourceMediaService(
   getSourcePage: () => SourcePageContext,
 ) {
-  function isApiTrackSource(value: string): boolean {
-    try {
-      return /\/courses\//i.test(new URL(value).pathname);
-    } catch {
-      return false;
-    }
-  }
-
-  function isSameOriginUrl(targetUrl: string, sourceUrl: string): boolean {
-    try {
-      return (
-        Boolean(sourceUrl) &&
-        new URL(targetUrl).origin === new URL(sourceUrl).origin
-      );
-    } catch {
-      return false;
-    }
-  }
-
   async function fetchFromSourcePage(
     url: string,
     responseType: "text" | "bytes",
@@ -54,12 +63,17 @@ export function createSourceMediaService(
       return null;
     }
 
-    const response = (await chrome.runtime.sendMessage({
+    const message = {
       type: "fetch-source-media",
       sourceTabId: sourcePage.tabId,
       url,
       responseType,
-    })) as SourcePageFetchResponse | undefined;
+    };
+
+    const response = await chrome.runtime.sendMessage<
+      typeof message,
+      SourcePageFetchResponse | undefined
+    >(message);
 
     if (!response?.handled) {
       return null;
@@ -95,7 +109,10 @@ export function createSourceMediaService(
     const sourceResponse = await fetchFromSourcePage(safeUrl, "text");
 
     if (sourceResponse) {
-      if (sourceResponse.status >= 200 && sourceResponse.status < 300) {
+      if (
+        sourceResponse.status >= HTTP_SUCCESS_STATUS_MINIMUM &&
+        sourceResponse.status < HTTP_SUCCESS_STATUS_EXCLUSIVE_MAXIMUM
+      ) {
         return sourceResponse.body;
       }
 
@@ -111,12 +128,6 @@ export function createSourceMediaService(
     }
 
     return response.text();
-  }
-
-  function bytesFromBase64(value: string): Uint8Array {
-    const binary = atob(value);
-
-  return Uint8Array.from(binary, (character) => character.codePointAt(0) ?? 0);
   }
 
   return Object.freeze({

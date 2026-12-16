@@ -1,8 +1,4 @@
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
 import { safeMarkdownHref } from "./markdown-links.ts";
 import { firstMarkdownMarkHref } from "./markdown-mark-href.ts";
 import { sanitizeMarkdownText } from "./markdown-text.ts";
@@ -176,7 +172,7 @@ function extractEntityLabel(node: TiptapNode): string {
 function rawNodeLinkCandidate(
   attrs: ExternalRecord | null,
   entityReference: TiptapEntityRef | undefined,
-): ExternalValue {
+): unknown {
   return entityReference
     ? entityReference.url
     : (attrs?.url ?? attrs?.href ?? attrs?.src);

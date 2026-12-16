@@ -5,6 +5,7 @@ import {
 } from "../lib/downloads/large-file-remux.ts";
 
 const OPFS_CHECKPOINT_FILE = "checkpoint.json";
+const OPFS_PART_FILE_INDEX_WIDTH = 6;
 
 export interface OpfsPartWriterState {
   partIndex: number;
@@ -152,7 +153,7 @@ export async function openNextOpfsPart(
 ): Promise<FileSystemWritableFileStream> {
   await sealCurrentOpfsPart(directory, totalSegments, sealedParts, writerState);
   writerState.partIndex += 1;
-  const partName = `part-${String(writerState.partIndex).padStart(6, "0")}.ts`;
+  const partName = `part-${String(writerState.partIndex).padStart(OPFS_PART_FILE_INDEX_WIDTH, "0")}.ts`;
   const handle = await directory.getFileHandle(partName, { create: true });
   const writable = await handle.createWritable();
 

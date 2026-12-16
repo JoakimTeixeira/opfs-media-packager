@@ -11,6 +11,9 @@ import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 
 const HTTP_METHOD_NOT_ALLOWED = 405;
 const HTTP_NOT_IMPLEMENTED = 501;
+const HTTP_SUCCESS_MINIMUM = 200;
+const HTTP_SUCCESS_MAXIMUM_EXCLUSIVE = 300;
+const TRACK_PAGE_MANIFEST_FETCH_TIMEOUT_MS = 3500;
 
 interface ManifestInspectorDependencies {
   readonly fetchFromTrackPage: (
@@ -21,51 +24,52 @@ interface ManifestInspectorDependencies {
   ) => Promise<PageMediaResponse>;
 }
 
+async function fetchMediaResponse(
+  safeUrl: string,
+  sourceUrl: string,
+  method: "GET" | "HEAD" = "GET",
+): Promise<Response | null> {
+  const baseInit = createMediaRequest({
+    mediaUrl: safeUrl,
+    sourcePageUrl: sourceUrl,
+  });
+
+  const attempts: readonly RequestInit[] = [
+    { ...baseInit, method, redirect: "follow" },
+    { cache: "no-store", credentials: "omit", method, redirect: "follow" },
+  ];
+
+  for (const init of attempts) {
+    try {
+      const response = await fetch(safeUrl, init);
+
+      if (response.url && !safeMediaUrl(response.url)) {
+        continue;
+      }
+
+      if (response.ok) {
+        return response;
+      }
+
+      if (
+        method === "HEAD" &&
+        (response.status === HTTP_METHOD_NOT_ALLOWED ||
+          response.status === HTTP_NOT_IMPLEMENTED)
+      ) {
+        return response;
+      }
+    } catch {
+      // Retry with credentials omitted for wildcard-ACAO CDNs.
+    }
+  }
+
+  return null;
+}
+
 export function createManifestInspector(
   dependencies: ManifestInspectorDependencies,
 ) {
   const { fetchFromTrackPage } = dependencies;
-
-  async function fetchMediaResponse(
-    safeUrl: string,
-    sourceUrl: string,
-    method: "GET" | "HEAD" = "GET",
-  ): Promise<Response | null> {
-    const baseInit = createMediaRequest({
-      mediaUrl: safeUrl,
-      sourcePageUrl: sourceUrl,
-    });
-
-    const attempts: readonly RequestInit[] = [
-      { ...baseInit, method, redirect: "follow" },
-      { cache: "no-store", credentials: "omit", method, redirect: "follow" },
-    ];
-
-    for (const init of attempts) {
-      try {
-        const response = await fetch(safeUrl, init);
-
-        if (response.url && !safeMediaUrl(response.url)) {
-          continue;
-        }
-
-        if (response.ok) {
-          return response;
-        }
-
-        if (
-          method === "HEAD" &&
-          (response.status === 405 || response.status === 501)
-        ) {
-          return response;
-        }
-      } catch {
-        // Retry with credentials omitted for wildcard-ACAO CDNs.
-      }
-    }
-
-    return null;
-  }
 
   async function inspectManifest(
     url: string,
@@ -92,13 +96,13 @@ export function createManifestInspector(
         sourceTabId,
         safeUrl,
         "text",
-        3500,
+        TRACK_PAGE_MANIFEST_FETCH_TIMEOUT_MS,
       ).catch(() => null);
 
       if (
         pageResponse &&
-        pageResponse.status >= 200 &&
-        pageResponse.status < 300 &&
+        pageResponse.status >= HTTP_SUCCESS_MINIMUM &&
+        pageResponse.status < HTTP_SUCCESS_MAXIMUM_EXCLUSIVE &&
         pageResponse.body
       ) {
         return hlsManifestMetadata(pageResponse.body, safeUrl);

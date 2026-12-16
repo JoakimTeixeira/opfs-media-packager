@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
 import {
   embeddedMediaUrl,
   isObjectRecord,
@@ -11,36 +11,72 @@ import type { DecodedEnvelopeResult, ProbedStream } from "./types.ts";
 const videoPlayerHostPattern =
   /(?:^|\.)(?:vimeo\.com|loom\.com|mediadelivery\.net|wistia\.com|wistia\.net|cloudflarestream\.com|videodelivery\.net|mux\.com|jwplayer\.com|vidyard\.com|sproutvideo\.com|brightcove\.net|vzaar\.com)$|^(?:player|embed|stream|video)\./i;
 
+const EMBEDDED_PLAYER_API_TYPE_CODE = 7;
+const DIRECT_VIDEO_API_TYPE_CODE = 12;
+
+function looksLikeDirectVideoAddress(url: string): boolean {
+  if (!isSafeHttpsUrl(url)) {
+    return false;
+  }
+
+  const parsed = tryParseUrl(url);
+
+  if (!parsed) {
+    return false;
+  }
+
+  return (
+    /\.m3u8?(?:$|[?#])/i.test(parsed.pathname) ||
+    /\/hls(?:\/|$)/i.test(parsed.pathname) ||
+    /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/|$)/i.test(
+      parsed.pathname,
+    ) ||
+    videoPlayerHostPattern.test(parsed.hostname)
+  );
+}
+
+function decodedStreamFromValue(
+  value: Record<string, unknown>,
+  topicId: string | undefined,
+  cachedStreamsById: Map<string, ProbedStream>,
+): DecodedEnvelopeResult {
+  const rawUrl = typeof value.url === "string" ? value.url : "";
+  const extracted = extractMediaFromJson(value);
+  const mediaUrl = embeddedMediaUrl(value) || extracted.mediaUrl;
+
+  const isKnownVideoType =
+    value.tipo === EMBEDDED_PLAYER_API_TYPE_CODE ||
+    value.tipo === DIRECT_VIDEO_API_TYPE_CODE;
+
+  const url =
+    isKnownVideoType || looksLikeDirectVideoAddress(rawUrl) ? rawUrl : "";
+
+  if (!url && !mediaUrl) {
+    return Object.freeze({ validEnvelope: true, stream: null });
+  }
+
+  const stream: ProbedStream = Object.freeze({
+    url,
+    mediaUrl,
+    subtitles: extracted.subtitles,
+  });
+
+  if (topicId) {
+    cachedStreamsById.set(topicId, stream);
+  }
+
+  return Object.freeze({ validEnvelope: true, stream });
+}
+
 export function createApiTrackDecoder(
   cachedStreamsById: Map<string, ProbedStream>,
 ) {
-  function looksLikeDirectVideoAddress(url: string): boolean {
-    if (!isSafeHttpsUrl(url)) {
-      return false;
-    }
-
-    const parsed = tryParseUrl(url);
-
-    if (!parsed) {
-      return false;
-    }
-
-    return (
-      /\.m3u8?(?:$|[?#])/i.test(parsed.pathname) ||
-      /\/hls(?:\/|$)/i.test(parsed.pathname) ||
-      /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/|$)/i.test(
-        parsed.pathname,
-      ) ||
-      videoPlayerHostPattern.test(parsed.hostname)
-    );
-  }
-
   async function decodeApiTrackEnvelope(
     text: string,
     topicId?: string,
   ): Promise<DecodedEnvelopeResult> {
     try {
-      const envelope: ExternalValue = JSON.parse(text);
+      const envelope: unknown = JSON.parse(text);
 
       const encoded =
         isObjectRecord(envelope) && typeof envelope.content === "string"
@@ -51,15 +87,16 @@ export function createApiTrackDecoder(
         return Object.freeze({ validEnvelope: false, stream: null });
       }
 
-      const bytes = Uint8Array.from(atob(encoded), (character) =>
-        character.codePointAt(0) ?? 0,
+      const bytes = Uint8Array.from(
+        atob(encoded),
+        (character) => character.codePointAt(0) ?? 0,
       );
 
       const compressed = new Blob([bytes])
         .stream()
         .pipeThrough(new DecompressionStream("deflate"));
 
-      const value: ExternalValue = JSON.parse(
+      const value: unknown = JSON.parse(
         await new Response(compressed).text(),
       );
 
@@ -67,31 +104,7 @@ export function createApiTrackDecoder(
         return Object.freeze({ validEnvelope: false, stream: null });
       }
 
-      const rawUrl = typeof value.url === "string" ? value.url : "";
-      const extracted = extractMediaFromJson(value);
-      const mediaUrl = embeddedMediaUrl(value) || extracted.mediaUrl;
-
-      const isKnownVideoType =
-        typeof value.tipo === "number" && [7, 12].includes(value.tipo);
-
-      const url =
-        isKnownVideoType || looksLikeDirectVideoAddress(rawUrl) ? rawUrl : "";
-
-      if (!url && !mediaUrl) {
-        return Object.freeze({ validEnvelope: true, stream: null });
-      }
-
-      const decoded: ProbedStream = Object.freeze({
-        url,
-        mediaUrl,
-        subtitles: extracted.subtitles,
-      });
-
-      if (topicId) {
-        cachedStreamsById.set(topicId, decoded);
-      }
-
-      return Object.freeze({ validEnvelope: true, stream: decoded });
+      return decodedStreamFromValue(value, topicId, cachedStreamsById);
     } catch {
       return Object.freeze({ validEnvelope: false, stream: null });
     }

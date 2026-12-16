@@ -9,14 +9,19 @@ import {
 } from "../lib/materials/topic-assets.ts";
 import { recoverPdfSlideLinks } from "../lib/materials/topic-pdf-recovery.ts";
 import { boundedText, safeMediaUrl } from "../lib/security/security.ts";
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../lib/security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
+
+const MAX_FILE_ASSET_COUNT = 100;
+const MAX_FILENAME_LENGTH = 200;
+const MAX_CONTENT_TYPE_LENGTH = 120;
+const MAX_LINK_ASSET_COUNT = 100;
+const MAX_LINK_TITLE_LENGTH = 200;
+const MAX_EXTRA_NOTE_COUNT = 20;
+const MAX_NOTE_MARKDOWN_LENGTH = 500000;
+const MAX_NOTE_TITLE_LENGTH = 240;
 
 function validatedFileAssetEntries(
-  value: ExternalValue,
+  value: unknown,
   defaultFilename: string,
   resolveKind: (
     record: ExternalRecord,
@@ -29,7 +34,7 @@ function validatedFileAssetEntries(
   }
 
   return Object.freeze(
-    value.slice(0, 100).flatMap((entry): TopicFileAsset[] => {
+    value.slice(0, MAX_FILE_ASSET_COUNT).flatMap((entry): TopicFileAsset[] => {
       const record = externalRecord(entry);
       const url = safeMediaUrl(record?.url);
 
@@ -41,9 +46,13 @@ function validatedFileAssetEntries(
       const sourceUrl = safeMediaUrl(record.sourceUrl);
 
       const filename =
-        boundedText(record.filename, 200).trim() || defaultFilename;
+        boundedText(record.filename, MAX_FILENAME_LENGTH).trim() || defaultFilename;
 
-      const contentType = boundedText(record.contentType, 120).trim();
+      const contentType = boundedText(
+        record.contentType,
+        MAX_CONTENT_TYPE_LENGTH,
+      ).trim();
+
       const kind = resolveKind(record, filename, contentType);
 
       return [
@@ -61,7 +70,7 @@ function validatedFileAssetEntries(
 }
 
 function validatedAttachedFileAssets(
-  value: ExternalValue,
+  value: unknown,
 ): readonly TopicFileAsset[] {
   return validatedFileAssetEntries(
     value,
@@ -74,7 +83,7 @@ function validatedAttachedFileAssets(
 }
 
 function validatedFileAssets(
-  value: ExternalValue,
+  value: unknown,
   kind: "image" | "pdf",
 ): readonly TopicFileAsset[] {
   return validatedFileAssetEntries(
@@ -85,7 +94,7 @@ function validatedFileAssets(
 }
 
 function validatedLinkAssets(
-  value: ExternalValue,
+  value: unknown,
   kind: "diagram" | "slides",
 ): readonly TopicLinkAsset[] {
   if (!Array.isArray(value)) {
@@ -95,7 +104,7 @@ function validatedLinkAssets(
   const defaultTitle = kind === "diagram" ? "Excalidraw diagram" : "Slides";
 
   return Object.freeze(
-    value.slice(0, 100).flatMap((entry): TopicLinkAsset[] => {
+    value.slice(0, MAX_LINK_ASSET_COUNT).flatMap((entry): TopicLinkAsset[] => {
       const record = externalRecord(entry);
       const url = safeMediaUrl(record?.url);
 
@@ -104,7 +113,9 @@ function validatedLinkAssets(
       }
 
       const sourceUrl = safeMediaUrl(record.sourceUrl);
-      const title = boundedText(record.title, 200).trim() || defaultTitle;
+
+      const title =
+        boundedText(record.title, MAX_LINK_TITLE_LENGTH).trim() || defaultTitle;
 
       return [
         Object.freeze({
@@ -119,26 +130,28 @@ function validatedLinkAssets(
 }
 
 function validatedExtraNotes(
-  value: ExternalValue,
+  value: unknown,
 ): readonly TopicMarkdownNote[] {
   if (!Array.isArray(value)) {
     return Object.freeze([]);
   }
 
   return Object.freeze(
-    value.slice(0, 20).flatMap((entry): TopicMarkdownNote[] => {
+    value.slice(0, MAX_EXTRA_NOTE_COUNT).flatMap((entry): TopicMarkdownNote[] => {
       const record = externalRecord(entry);
 
       const markdown =
         typeof record?.markdown === "string" && record.markdown.trim()
-          ? boundedText(record.markdown, 500000)
+          ? boundedText(record.markdown, MAX_NOTE_MARKDOWN_LENGTH)
           : "";
 
       if (!record || !markdown) {
         return [];
       }
 
-      const title = boundedText(record.title, 240).trim() || "Linked note";
+      const title =
+        boundedText(record.title, MAX_NOTE_TITLE_LENGTH).trim() || "Linked note";
+
       const sourceUrl = safeMediaUrl(record.sourceUrl);
 
       return [
@@ -149,7 +162,7 @@ function validatedExtraNotes(
 }
 
 export function validatedDocumentsRecord(
-  value: ExternalValue,
+  value: unknown,
 ): TopicCompanionDocuments | undefined {
   const record = externalRecord(value);
 
@@ -159,7 +172,7 @@ export function validatedDocumentsRecord(
 
   const markdown =
     typeof record.markdown === "string" && record.markdown.trim()
-      ? boundedText(record.markdown, 500000)
+      ? boundedText(record.markdown, MAX_NOTE_MARKDOWN_LENGTH)
       : "";
 
   const extraNotes = validatedExtraNotes(record.extraNotes);

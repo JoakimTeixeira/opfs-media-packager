@@ -1,11 +1,14 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
-
-export async function runExcalidrawSvgExport(): Promise<
+type ExcalidrawExportResult =
   | { readonly ok: true; readonly svg: string }
-  | { readonly ok: false; readonly error: string }
-> {
-  const sleep = (durationMs: number): Promise<void> =>
-    new Promise((resolve) => setTimeout(resolve, durationMs));
+  | { readonly ok: false; readonly error: string };
+
+export async function runExcalidrawSvgExport(): Promise<ExcalidrawExportResult> {
+
+  const LOAD_TIMEOUT_MS = 15_000;
+  const EXPORT_TIMEOUT_MS = 15_000;
+  const MENU_SETTLE_DELAY_MS = 600;
+
+  const sleep = (durationMs: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, durationMs));
 
   const waitUntil = async <T>(
     probe: () => T | null | undefined,
@@ -26,10 +29,7 @@ export async function runExcalidrawSvgExport(): Promise<
     return null;
   };
 
-  const waitElement = async (
-    selector: string,
-    missingError: string,
-  ): Promise<HTMLElement> => {
+  const waitElement = async (selector: string, missingError: string): Promise<HTMLElement> => {
     const element = await waitUntil(
       () => document.querySelector<HTMLElement>(selector),
       10000,
@@ -53,10 +53,10 @@ export async function runExcalidrawSvgExport(): Promise<
   const findMenuTrigger = (): HTMLElement | null =>
     document.querySelector<HTMLElement>('[data-testid="main-menu-trigger"]');
 
-  const readSvgChunk = async (chunk: ExternalValue): Promise<string> => {
+  const readSvgChunk = async (chunk: unknown): Promise<string> => {
     const raw =
       chunk && typeof chunk === "object" && "data" in chunk
-        ? (chunk as { readonly data: ExternalValue }).data
+        ? (chunk as { readonly data: unknown }).data
         : chunk;
 
     if (raw instanceof Blob) {
@@ -79,12 +79,14 @@ export async function runExcalidrawSvgExport(): Promise<
 
     const matchRadio =
       radios.find((radio) => {
-        const label =
-          radio.closest("label")?.textContent ||
-          radio.getAttribute("aria-label") ||
-          radio.parentElement?.textContent ||
-          radio.value ||
-          "";
+        const labelCandidates = [
+          radio.closest("label")?.textContent,
+          radio.getAttribute("aria-label"),
+          radio.parentElement?.textContent,
+          radio.value,
+        ];
+
+        const label = labelCandidates.find(Boolean) ?? "";
 
         return /\b1\s*[\u00d7x]\b/i.test(label.trim()) || radio.value === "1";
       }) || radios[0];
@@ -96,7 +98,7 @@ export async function runExcalidrawSvgExport(): Promise<
 
   const ready = await waitUntil(
     () => findGuestButton() || findMenuTrigger(),
-    15000,
+    LOAD_TIMEOUT_MS,
   );
 
   if (!ready) {
@@ -107,7 +109,11 @@ export async function runExcalidrawSvgExport(): Promise<
 
   if (guestButton) {
     guestButton.click();
-    const menuReady = await waitUntil(findMenuTrigger, 15000);
+
+    const menuReady = await waitUntil(
+      findMenuTrigger,
+      LOAD_TIMEOUT_MS,
+    );
 
     if (!menuReady) {
       return {
@@ -117,7 +123,7 @@ export async function runExcalidrawSvgExport(): Promise<
     }
   }
 
-  await sleep(600);
+  await sleep(MENU_SETTLE_DELAY_MS);
 
   const captured = { svg: "" };
   const capturedBlobs = new Map<string, Blob>();
@@ -128,8 +134,8 @@ export async function runExcalidrawSvgExport(): Promise<
     }
   };
 
-  const pickerWindow = globalThis as ExternalValue as {
-    showSaveFilePicker?: (options?: ExternalValue) => Promise<ExternalValue>;
+  const pickerWindow = globalThis as unknown as {
+    showSaveFilePicker?: (options?: unknown) => Promise<unknown>;
   };
 
   const hasPicker = typeof pickerWindow.showSaveFilePicker === "function";
@@ -137,21 +143,24 @@ export async function runExcalidrawSvgExport(): Promise<
   const origCreateObjectUrl = URL.createObjectURL.bind(URL);
   const origAnchorClick = HTMLAnchorElement.prototype.click;
 
-  pickerWindow.showSaveFilePicker = async () => {
+  pickerWindow.showSaveFilePicker = () => {
     const chunks: string[] = [];
 
-    return {
+    return Promise.resolve({
       name: "diagram.svg",
-      createWritable: async () => ({
-        write: async (chunk: ExternalValue) => {
-          chunks.push(await readSvgChunk(chunk));
-          recordSvg(chunks.join(""));
-        },
-        close: async () => {
-          recordSvg(chunks.join(""));
-        },
-      }),
-    };
+      createWritable: () =>
+        Promise.resolve({
+          write: async (chunk: unknown) => {
+            chunks.push(await readSvgChunk(chunk));
+            recordSvg(chunks.join(""));
+          },
+          close: () => {
+            recordSvg(chunks.join(""));
+
+            return Promise.resolve();
+          },
+        }),
+    });
   };
 
   URL.createObjectURL = (blobOrMediaSource: Blob | MediaSource): string => {
@@ -169,23 +178,27 @@ export async function runExcalidrawSvgExport(): Promise<
     return url;
   };
 
-  HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement): void {
-    const blob = capturedBlobs.get(this.href);
+  class CapturedDownloadAnchor extends HTMLAnchorElement {
+    override click(): void {
+      const blob = capturedBlobs.get(this.href);
 
-    if (
-      blob &&
-      (blob.type.includes("svg") || /\.svg$/i.test(this.download || ""))
-    ) {
-      blob
-        .text()
-        .then(recordSvg)
-        .catch(() => {});
+      if (
+        blob &&
+        (blob.type.includes("svg") || /\.svg$/i.test(this.download || ""))
+      ) {
+        blob
+          .text()
+          .then(recordSvg)
+          .catch(() => {});
 
-      return;
+        return;
+      }
+
+      origAnchorClick.call(this);
     }
+  }
 
-    origAnchorClick.call(this);
-  };
+  HTMLAnchorElement.prototype.click = CapturedDownloadAnchor.prototype.click;
 
   try {
     const menuTrigger = await waitElement(
@@ -210,7 +223,10 @@ export async function runExcalidrawSvgExport(): Promise<
     selectOneXScale();
     exportSvgButton.click();
 
-    const svg = await waitUntil(() => captured.svg || null, 15000);
+    const svg = await waitUntil(
+      () => captured.svg || null,
+      EXPORT_TIMEOUT_MS,
+    );
 
     return svg
       ? { ok: true, svg }

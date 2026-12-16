@@ -12,6 +12,10 @@ import type {
   WorkerTabProbe,
 } from "./types.ts";
 
+const TRACK_STREAM_CAPTURE_QUICK_ADVANCE_DELAY_MS = 400;
+const TRACK_STREAM_CAPTURE_STANDARD_ADVANCE_DELAY_MS = 1400;
+const TRACK_SUBTITLE_ATTACHMENT_ADVANCE_DELAY_MS = 250;
+
 interface TrackProbeStreamStoreDependencies {
   readonly getTabProbe: (tabId: number) => Promise<WorkerTabProbe | null>;
   readonly getTrackScan: (scanId: string) => Promise<TrackScan | null>;
@@ -24,10 +28,47 @@ interface TrackProbeStreamStoreDependencies {
     scanId: string,
     topicIndex: number,
     stream: ProbedStream,
-    countChecked?: boolean,
     options?: { readonly rejectDuplicateFromOtherTopic?: boolean },
   ) => Promise<void>;
   readonly scheduleWorkerEarlyAdvance: (tabId: number, delayMs: number) => void;
+}
+
+function shouldIgnoreProbedStream(
+  probe: WorkerTabProbe,
+  stream: ProbedStream,
+  scan: TrackScan | null,
+): boolean {
+  return (
+    Boolean(probe.previousStreamKey && stream.key === probe.previousStreamKey) ||
+    Boolean(
+      scan &&
+        isDuplicateStreamForOtherTopic(scan.discovered, probe.topicIndex, stream),
+    )
+  );
+}
+
+async function resolveLinkedTitleForTab(
+  tabId: number,
+  presetTitle: string,
+  followedLinkedVideo: boolean,
+): Promise<string> {
+  if (presetTitle || !followedLinkedVideo) {
+    return presetTitle;
+  }
+
+  const heading = externalRecord(
+    await chrome.tabs
+      .sendMessage(tabId, { type: "get-page-heading" })
+      .catch(() => null),
+  );
+
+  if (typeof heading?.title === "string" && heading.title) {
+    return heading.title;
+  }
+
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+
+  return tab?.title ? cleanLinkedTitle(tab.title) : "";
 }
 
 export function createTrackProbeStreamStore({
@@ -38,30 +79,6 @@ export function createTrackProbeStreamStore({
   storeDiscoveredTopic,
   scheduleWorkerEarlyAdvance,
 }: TrackProbeStreamStoreDependencies) {
-  async function resolveLinkedTitleForTab(
-    tabId: number,
-    presetTitle: string,
-    followedLinkedVideo: boolean,
-  ): Promise<string> {
-    if (presetTitle || !followedLinkedVideo) {
-      return presetTitle;
-    }
-
-    const heading = externalRecord(
-      await chrome.tabs
-        .sendMessage(tabId, { type: "get-page-heading" })
-        .catch(() => null),
-    );
-
-    if (typeof heading?.title === "string" && heading.title) {
-      return heading.title;
-    }
-
-    const tab = await chrome.tabs.get(tabId).catch(() => null);
-
-    return tab?.title ? cleanLinkedTitle(tab.title) : "";
-  }
-
   async function storeProbedStream(
     tabId: number,
     stream: ProbedStream,
@@ -72,16 +89,9 @@ export function createTrackProbeStreamStore({
       return;
     }
 
-    if (probe.previousStreamKey && stream.key === probe.previousStreamKey) {
-      return;
-    }
-
     const scan = await getTrackScan(probe.scanId);
 
-    if (
-      scan &&
-      isDuplicateStreamForOtherTopic(scan.discovered, probe.topicIndex, stream)
-    ) {
+    if (shouldIgnoreProbedStream(probe, stream, scan)) {
       return;
     }
 
@@ -103,7 +113,6 @@ export function createTrackProbeStreamStore({
       probe.scanId,
       probe.topicIndex,
       { ...stream, subtitles: mergedSubtitles, linkedTitle },
-      false,
       { rejectDuplicateFromOtherTopic: true },
     );
 
@@ -121,7 +130,9 @@ export function createTrackProbeStreamStore({
 
     scheduleWorkerEarlyAdvance(
       tabId,
-      mergedSubtitles.length || isApiTrack ? 400 : 1400,
+      mergedSubtitles.length || isApiTrack
+        ? TRACK_STREAM_CAPTURE_QUICK_ADVANCE_DELAY_MS
+        : TRACK_STREAM_CAPTURE_STANDARD_ADVANCE_DELAY_MS,
     );
   }
 
@@ -182,7 +193,10 @@ export function createTrackProbeStreamStore({
         [probeKey(tabId)]: Object.freeze({ ...probe, hasSubtitles: true }),
       });
 
-      scheduleWorkerEarlyAdvance(tabId, 250);
+      scheduleWorkerEarlyAdvance(
+        tabId,
+        TRACK_SUBTITLE_ATTACHMENT_ADVANCE_DELAY_MS,
+      );
     }
   }
 

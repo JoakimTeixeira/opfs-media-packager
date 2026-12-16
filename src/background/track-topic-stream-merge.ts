@@ -12,6 +12,8 @@ import {
 import { streamIdentity } from "../lib/media/stream-identity.ts";
 import type { ProbedStream, TopicExtraVideo } from "./types.ts";
 
+const MAX_LINKED_TITLE_LENGTH = 240;
+
 export function uniqueQualityOptions(
   qualityOptions: readonly VideoQualityOption[],
 ): VideoQualityOption[] {
@@ -29,7 +31,9 @@ export function uniqueQualityOptions(
 }
 
 export function cleanLinkedTitle(rawTitle: string): string {
-  const cleaned = boundedText(rawTitle, 240).replace(/\s+/g, " ").trim();
+  const cleaned = boundedText(rawTitle, MAX_LINKED_TITLE_LENGTH)
+    .replace(/\s+/g, " ")
+    .trim();
 
   if (!cleaned) {
     return "";
@@ -127,6 +131,60 @@ function mergeDistinctExtraVideoStream(
   });
 }
 
+function hasDistinctStreamIdentity(
+  primaryIdentity: string,
+  incomingIdentity: string,
+): boolean {
+  return Boolean(
+    primaryIdentity && incomingIdentity && incomingIdentity !== primaryIdentity,
+  );
+}
+
+function shouldPreferIncomingStream(
+  current: ProbedStream,
+  incoming: ProbedStream,
+): boolean {
+  const currentHasNoUrl = !current.url;
+
+  const incomingIsBetterManifest =
+    incoming.kind === "master" && current.kind !== "master";
+
+  const incomingHasMoreQualityOptions =
+    incoming.qualityOptions.length > current.qualityOptions.length;
+
+  return Boolean(incoming.url) &&
+    (currentHasNoUrl ||
+      incomingIsBetterManifest ||
+      incomingHasMoreQualityOptions);
+}
+
+function mergeSameTopicStream(
+  current: ProbedStream,
+  incoming: ProbedStream,
+  documents: TopicCompanionDocuments | undefined,
+  preferIncoming: boolean,
+): ProbedStream {
+  const base = preferIncoming ? incoming : current;
+  const isMaster = current.kind === "master" || incoming.kind === "master";
+
+  return Object.freeze({
+    ...base,
+    kind: isMaster ? ("master" as const) : base.kind,
+    qualityOptions: uniqueQualityOptions([
+      ...current.qualityOptions,
+      ...incoming.qualityOptions,
+    ]),
+    subtitles: uniqueSubtitles([...current.subtitles, ...incoming.subtitles]),
+    ...(current.primaryVideoTitle
+      ? { primaryVideoTitle: current.primaryVideoTitle }
+      : {}),
+    ...(current.extraVideos?.length
+      ? { extraVideos: current.extraVideos }
+      : {}),
+    ...(documents ? { documents } : {}),
+  });
+}
+
 export function mergeCapturedStream(
   current: ProbedStream | null,
   incoming: ProbedStream,
@@ -162,9 +220,7 @@ export function mergeCapturedStream(
 
   if (
     options?.appendDistinctVideo &&
-    primaryIdentity &&
-    incomingIdentity &&
-    incomingIdentity !== primaryIdentity
+    hasDistinctStreamIdentity(primaryIdentity, incomingIdentity)
   ) {
     return mergeDistinctExtraVideoStream(
       current,
@@ -175,32 +231,12 @@ export function mergeCapturedStream(
     );
   }
 
-  const preferIncoming =
-    Boolean(incoming.url) &&
-    (!current.url ||
-      (incoming.kind === "master" && current.kind !== "master") ||
-      incoming.qualityOptions.length > current.qualityOptions.length);
-
-  const base = preferIncoming ? incoming : current;
-
-  const isMaster = current.kind === "master" || incoming.kind === "master";
-
-  return Object.freeze({
-    ...base,
-    kind: isMaster ? ("master" as const) : base.kind,
-    qualityOptions: uniqueQualityOptions([
-      ...current.qualityOptions,
-      ...incoming.qualityOptions,
-    ]),
-    subtitles: uniqueSubtitles([...current.subtitles, ...incoming.subtitles]),
-    ...(current.primaryVideoTitle
-      ? { primaryVideoTitle: current.primaryVideoTitle }
-      : {}),
-    ...(current.extraVideos?.length
-      ? { extraVideos: current.extraVideos }
-      : {}),
-    ...(documents ? { documents } : {}),
-  });
+  return mergeSameTopicStream(
+    current,
+    incoming,
+    documents,
+    shouldPreferIncomingStream(current, incoming),
+  );
 }
 
 export function resolvedEntryTitle(

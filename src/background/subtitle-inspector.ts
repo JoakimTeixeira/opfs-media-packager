@@ -14,6 +14,14 @@ import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 import { isTrackPage } from "../lib/track/track-adapters.ts";
 import type { PageMediaResponse } from "./types.ts";
 
+const PAGE_SUBTITLE_FETCH_TIMEOUT_MS = 4000;
+const HTTP_SUCCESS_STATUS_MINIMUM = 200;
+const HTTP_SUCCESS_STATUS_EXCLUSIVE_MAXIMUM = 300;
+
+function hasSubtitleCues(text: string): boolean {
+  return hasSpokenSubtitleCues(text);
+}
+
 interface SubtitleInspectorDependencies {
   readonly fetchMediaResponse: (
     safeUrl: string,
@@ -32,10 +40,6 @@ export function createSubtitleInspector({
   fetchMediaResponse,
   fetchFromTrackPage,
 }: SubtitleInspectorDependencies) {
-  function hasSubtitleCues(text: string): boolean {
-    return hasSpokenSubtitleCues(text);
-  }
-
   interface InspectedSubtitle {
     readonly language: string;
     readonly resolvedUrl?: string;
@@ -60,13 +64,13 @@ export function createSubtitleInspector({
       sourceTabId,
       safeUrl,
       "bytes",
-      4000,
+      PAGE_SUBTITLE_FETCH_TIMEOUT_MS,
     ).catch(() => null);
 
     if (
       !pageResponse ||
-      pageResponse.status < 200 ||
-      pageResponse.status >= 300 ||
+      pageResponse.status < HTTP_SUCCESS_STATUS_MINIMUM ||
+      pageResponse.status >= HTTP_SUCCESS_STATUS_EXCLUSIVE_MAXIMUM ||
       !pageResponse.body
     ) {
       return "";

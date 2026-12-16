@@ -1,7 +1,4 @@
-import {
-  externalRecord,
-  type ExternalValue,
-} from "../lib/security/external-values.ts";
+import { externalRecord } from "../lib/security/external-values.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { isDirectVideoUrl } from "../lib/media/stream-identity.ts";
 import { collectOtherTopicStreamKeys } from "../lib/track/track-uniqueness.ts";
@@ -16,6 +13,10 @@ import type {
   SubtitleCandidate,
 } from "./types.ts";
 import type { HiddenFrameObserver } from "./hidden-frame-observer.ts";
+
+const HIDDEN_FRAME_READY_TIMEOUT_MS = 4500;
+const HIDDEN_FRAME_NAVIGATION_TIMEOUT_MS = 12000;
+const HIDDEN_FRAME_DEFAULT_TIMEOUT_MS = 7500;
 
 interface HiddenFramePageDependencies {
   readonly pendingHiddenFrameReady: Map<string, PendingHiddenFrame>;
@@ -38,6 +39,70 @@ interface HiddenFramePageDependencies {
   ) => Promise<TrackScan | null>;
 }
 
+async function closeHiddenProbeFrameInTab(
+  sourceTabId: number,
+  probeId: string,
+): Promise<void> {
+  await chrome.tabs
+    .sendMessage(
+      sourceTabId,
+      { type: "close-hidden-probe-frame", probeId },
+      { frameId: 0 },
+    )
+    .catch(() => {});
+}
+
+async function fetchFramePageHeading(
+  sourceTabId: number,
+  frameId: number,
+  isLinkedVideo: boolean,
+): Promise<string> {
+  if (!isLinkedVideo) {
+    return "";
+  }
+
+  return chrome.tabs
+    .sendMessage(sourceTabId, { type: "get-page-heading" }, { frameId })
+    .then((raw: unknown) => {
+      const response = externalRecord(raw);
+
+      return typeof response?.title === "string" ? response.title : "";
+    })
+    .catch(() => "");
+}
+
+async function findLinkedVideoInFrame(
+  sourceTabId: number,
+  frameId: number,
+): Promise<string> {
+  const linked = externalRecord(
+    await chrome.tabs
+      .sendMessage(
+        sourceTabId,
+        { type: "find-linked-video-in-page" },
+        { frameId },
+      )
+      .catch(() => null),
+  );
+
+  return safeMediaUrl(linked?.url) || "";
+}
+
+async function collectDomDirectVideoInFrame(
+  tabId: number,
+  frameId: number,
+): Promise<string> {
+  const response = externalRecord(
+    await chrome.tabs
+      .sendMessage(tabId, { type: "collect-direct-video" }, { frameId })
+      .catch(() => null),
+  );
+
+  const url = safeMediaUrl(response?.url);
+
+  return url && isDirectVideoUrl(url) ? url : "";
+}
+
 export function createHiddenFramePageService({
   pendingHiddenFrameReady,
   originOfUrl,
@@ -58,7 +123,7 @@ export function createHiddenFramePageService({
       const timer = setTimeout(() => {
         pendingHiddenFrameReady.delete(probeId);
         resolve(null);
-      }, 4500);
+      }, HIDDEN_FRAME_READY_TIMEOUT_MS);
 
       pendingHiddenFrameReady.set(probeId, {
         tabId: sourceTabId,
@@ -108,19 +173,6 @@ export function createHiddenFramePageService({
     return Object.freeze({ probeId, frameId });
   }
 
-  async function closeHiddenProbeFrameInTab(
-    sourceTabId: number,
-    probeId: string,
-  ): Promise<void> {
-    await chrome.tabs
-      .sendMessage(
-        sourceTabId,
-        { type: "close-hidden-probe-frame", probeId },
-        { frameId: 0 },
-      )
-      .catch(() => {});
-  }
-
   async function collectFrameDomSubtitles(
     sourceTabId: number,
     frameId: number,
@@ -148,57 +200,6 @@ export function createHiddenFramePageService({
     );
 
     return resolved.filter(isPresent);
-  }
-
-  async function fetchFramePageHeading(
-    sourceTabId: number,
-    frameId: number,
-    isLinkedVideo: boolean,
-  ): Promise<string> {
-    if (!isLinkedVideo) {
-      return "";
-    }
-
-    return chrome.tabs
-      .sendMessage(sourceTabId, { type: "get-page-heading" }, { frameId })
-      .then((raw: ExternalValue) => {
-        const response = externalRecord(raw);
-
-        return typeof response?.title === "string" ? response.title : "";
-      })
-      .catch(() => "");
-  }
-
-  async function findLinkedVideoInFrame(
-    sourceTabId: number,
-    frameId: number,
-  ): Promise<string> {
-    const linked = externalRecord(
-      await chrome.tabs
-        .sendMessage(
-          sourceTabId,
-          { type: "find-linked-video-in-page" },
-          { frameId },
-        )
-        .catch(() => null),
-    );
-
-    return safeMediaUrl(linked?.url) || "";
-  }
-
-  async function collectDomDirectVideoInFrame(
-    tabId: number,
-    frameId: number,
-  ): Promise<string> {
-    const response = externalRecord(
-      await chrome.tabs
-        .sendMessage(tabId, { type: "collect-direct-video" }, { frameId })
-        .catch(() => null),
-    );
-
-    const url = safeMediaUrl(response?.url);
-
-    return url && isDirectVideoUrl(url) ? url : "";
   }
 
   async function openAndObserveHiddenIframe(
@@ -231,7 +232,9 @@ export function createHiddenFramePageService({
           isLinkedVideo: options.isLinkedVideo,
           previousStreamKey: options.previousStreamKey || "",
           excludedStreamKeys,
-          initialTimeoutMs: options.navigateSidebar ? 12000 : 7500,
+          initialTimeoutMs: options.navigateSidebar
+            ? HIDDEN_FRAME_NAVIGATION_TIMEOUT_MS
+            : HIDDEN_FRAME_DEFAULT_TIMEOUT_MS,
           deferCountChecked: options.deferCountChecked,
           appendDistinctVideo: options.appendDistinctVideo,
           linkedPostMode: options.linkedPostMode,
@@ -245,13 +248,15 @@ export function createHiddenFramePageService({
 
     const navIndex = options.item.navigationIndex;
 
-    if (
-      options.navigateSidebar &&
-      !options.isLinkedVideo &&
+    const shouldNavigateSidebar =
+      options.navigateSidebar && !options.isLinkedVideo;
+
+    const hasValidNavigationIndex =
       typeof navIndex === "number" &&
       Number.isSafeInteger(navIndex) &&
-      navIndex >= 0
-    ) {
+      navIndex >= 0;
+
+    if (shouldNavigateSidebar && hasValidNavigationIndex) {
       const navResult = externalRecord(
         await chrome.tabs
           .sendMessage(

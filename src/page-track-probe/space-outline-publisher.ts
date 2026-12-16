@@ -1,5 +1,11 @@
-import type { ExternalValue } from "../lib/security/external-values.ts";
+
+
 import { trackRootFolderName } from "../lib/track/track-plan.ts";
+import {
+  buildSpaceSectionOutlineTopics as buildSectionOutlineTopics,
+  type SpaceSectionOutlineDependencies,
+  type SpaceSectionTopicOutline,
+} from "./space-section-outline.ts";
 import type {
   CurrentPageOutlineTopic,
   ObservedState,
@@ -9,7 +15,8 @@ import type {
 
 const LESSON_ID_CAPTURE_INDEX = 3;
 
-interface SpaceOutlinePublisherDependencies {
+interface SpaceOutlinePublisherDependencies
+  extends SpaceSectionOutlineDependencies {
   readonly observedState: ObservedState;
   readonly observedSpaceSectionOutline: {
     current: SpaceSectionOutline | null;
@@ -20,16 +27,84 @@ interface SpaceOutlinePublisherDependencies {
   readonly spacePostsState: SpacePostsState;
   readonly cachedSpaceOutlinesBySlug: Map<
     string,
-    { readonly title: string; readonly topics: readonly ExternalValue[] }
+    { readonly title: string; readonly topics: readonly unknown[] }
   >;
-  readonly validIdentifierString: (value: ExternalValue) => string;
-  readonly firstStringField: (
-    value: Readonly<Record<string, ExternalValue>>,
-    fields: readonly string[],
-  ) => string;
-  readonly isObjectRecord: (
-    value: ExternalValue,
-  ) => value is Readonly<Record<string, ExternalValue>>;
+}
+
+function shouldSkipSpaceSectionTopicAppend(
+  pageTopic: CurrentPageOutlineTopic | null,
+  route: RegExpExecArray | null,
+  outline: SpaceSectionOutline,
+): boolean {
+  if (!pageTopic || !route) {
+    return true;
+  }
+
+  if (pageTopic.slug.toLowerCase() !== route[1]?.toLowerCase()) {
+    return true;
+  }
+
+  if (pageTopic.sectionId !== route[2]) {
+    return true;
+  }
+
+  if (pageTopic.topicId !== route[LESSON_ID_CAPTURE_INDEX]) {
+    return true;
+  }
+
+  return outline.topics.some((topic) => topic.id === pageTopic.topicId);
+}
+
+function apiRouteMatchesCurrentTopic(
+  topicRoute: RegExpExecArray | null,
+  pageRoute: RegExpExecArray,
+  spaceId: string,
+): boolean {
+  if (!topicRoute) {
+    return false;
+  }
+
+  if (topicRoute[1] !== spaceId) {
+    return false;
+  }
+
+  if (topicRoute[2] !== pageRoute[2]) {
+    return false;
+  }
+
+  return topicRoute[LESSON_ID_CAPTURE_INDEX] ===
+    pageRoute[LESSON_ID_CAPTURE_INDEX];
+}
+
+function mapCurrentPageOutlineTopicFromResponse(
+  route: RegExpExecArray,
+  parsed: Readonly<Record<string, unknown>>,
+  validIdentifierString: SpaceOutlinePublisherDependencies["validIdentifierString"],
+  firstStringField: SpaceOutlinePublisherDependencies["firstStringField"],
+  isObjectRecord: SpaceOutlinePublisherDependencies["isObjectRecord"],
+): CurrentPageOutlineTopic | null {
+  const lesson = isObjectRecord(parsed.lesson) ? parsed.lesson : parsed;
+  const topicId = validIdentifierString(lesson.id);
+  const title = firstStringField(lesson, ["name", "display_title", "title"]);
+
+  if (topicId !== route[LESSON_ID_CAPTURE_INDEX] || !title) {
+    return null;
+  }
+
+  const section = isObjectRecord(lesson.section) ? lesson.section : null;
+  const sectionTitle = firstStringField(lesson, ["section_name", "section_title"]);
+
+  const fallbackSectionTitle = section
+    ? firstStringField(section, ["name", "title"])
+    : "";
+
+  return Object.freeze({
+    slug: route[1] || "",
+    sectionId: route[2] || "",
+    topicId,
+    title,
+    sectionTitle: sectionTitle || fallbackSectionTitle,
+  });
 }
 
 export function createSpaceOutlinePublisher({
@@ -48,78 +123,44 @@ export function createSpaceOutlinePublisher({
   const spaceOverviewPath = /^\/c\/([^/]+)\/?$/i;
   const spacePostRoutePath = /^\/c\/([^/]+)\/(?!sections\/?$)([^/]+)\/?$/i;
 
+  function currentPageOutlineTopicFromResponse(
+    resolved: URL | null,
+    parsed: unknown,
+  ): CurrentPageOutlineTopic | null {
+    const route = sidebarRoutePath.exec(location.pathname);
+
+    if (!route || !resolved || !isObjectRecord(parsed)) {
+      return null;
+    }
+
+    const topicRoute =
+      /^\/internal_api\/courses\/(\d+)\/sections\/([^/]+)\/lessons\/([^/]+)\/?$/i.exec(
+        resolved.pathname,
+      );
+
+    if (!apiRouteMatchesCurrentTopic(topicRoute, route, observedState.spaceId)) {
+      return null;
+    }
+
+    return mapCurrentPageOutlineTopicFromResponse(
+      route,
+      parsed,
+      validIdentifierString,
+      firstStringField,
+      isObjectRecord,
+    );
+  }
+
   function buildSpaceSectionOutlineTopics(
     slug: string,
     rootFolder: string,
-    sections: readonly ExternalValue[],
-  ): readonly {
-    readonly id: string;
-    readonly url: string;
-    readonly fileTitle: string;
-    readonly folderPath: readonly string[];
-  }[] {
-    const topics: {
-      readonly id: string;
-      readonly url: string;
-      readonly fileTitle: string;
-      readonly folderPath: readonly string[];
-    }[] = [];
-
-    const seenIds = new Set<string>();
-    const sectionCounter = { number: 0 };
-
-    for (const rawSection of sections) {
-      const section = isObjectRecord(rawSection) ? rawSection : null;
-      const sectionId = validIdentifierString(section?.id);
-      const rawTopics = section?.lessons;
-
-      if (!section || !sectionId || !Array.isArray(rawTopics)) {
-        continue;
-      }
-
-      sectionCounter.number += 1;
-
-      const sectionTitle =
-        firstStringField(section, ["name", "title"]) ||
-        `Section ${sectionCounter.number}`;
-
-      const topicCounter = { number: 0 };
-
-      for (const rawTopic of rawTopics) {
-        const topic = isObjectRecord(rawTopic) ? rawTopic : null;
-        const topicId = validIdentifierString(topic?.id);
-
-        if (!topic || !topicId || seenIds.has(topicId)) {
-          continue;
-        }
-
-        seenIds.add(topicId);
-        topicCounter.number += 1;
-
-        const topicTitle =
-          firstStringField(topic, ["name", "title"]) ||
-          `Topic ${topicCounter.number}`;
-
-        const topicUrl = new URL(
-          `/c/${encodeURIComponent(slug)}/sections/${encodeURIComponent(sectionId)}/lessons/${encodeURIComponent(topicId)}`,
-          location.origin,
-        ).href;
-
-        topics.push(
-          Object.freeze({
-            id: topicId,
-            url: topicUrl,
-            fileTitle: `${sectionCounter.number}.${topicCounter.number} ${topicTitle}`,
-            folderPath: Object.freeze([
-              rootFolder,
-              `${sectionCounter.number}. ${sectionTitle}`,
-            ]),
-          }),
-        );
-      }
-    }
-
-    return Object.freeze(topics);
+    sections: readonly unknown[],
+  ): readonly SpaceSectionTopicOutline[] {
+    return buildSectionOutlineTopics(slug, rootFolder, sections, {
+      validIdentifierString,
+      firstStringField,
+      isObjectRecord,
+    });
   }
 
   function currentSpaceSlugFromLocation(): string {
@@ -133,7 +174,7 @@ export function createSpaceOutlinePublisher({
 
   function publishTrackOutlineIfChanged(
     trackTitle: string,
-    topics: readonly ExternalValue[],
+    topics: readonly unknown[],
   ): void {
     if (!topics.length) {
       return;
@@ -176,16 +217,13 @@ export function createSpaceOutlinePublisher({
     const pageTopic = currentPageOutlineTopic.current;
     const route = sidebarRoutePath.exec(location.pathname);
 
-    if (
-      !pageTopic ||
-      !route ||
-      pageTopic.slug.toLowerCase() !== route[1]?.toLowerCase() ||
-      pageTopic.sectionId !== route[2] ||
-      pageTopic.topicId !== route[LESSON_ID_CAPTURE_INDEX] ||
-      baseOutline.topics.some((topic) => topic.id === pageTopic.topicId)
-    ) {
+    if (shouldSkipSpaceSectionTopicAppend(pageTopic, route, baseOutline)) {
       publishTrackOutlineIfChanged(baseOutline.title, baseOutline.topics);
 
+      return;
+    }
+
+    if (!pageTopic) {
       return;
     }
 
@@ -226,47 +264,15 @@ export function createSpaceOutlinePublisher({
 
   function observeCurrentPageOutlineTopic(
     resolved: URL | null,
-    parsed: ExternalValue,
+    parsed: unknown,
   ): void {
-    const route = sidebarRoutePath.exec(location.pathname);
+    const pageTopic = currentPageOutlineTopicFromResponse(resolved, parsed);
 
-    if (!route || !resolved || !isObjectRecord(parsed)) {
+    if (!pageTopic) {
       return;
     }
 
-    const topicRoute =
-      /^\/internal_api\/courses\/(\d+)\/sections\/([^/]+)\/lessons\/([^/]+)\/?$/i.exec(
-        resolved.pathname,
-      );
-
-    if (
-      topicRoute?.[1] !== observedState.spaceId ||
-      topicRoute[2] !== route[2] ||
-      topicRoute[LESSON_ID_CAPTURE_INDEX] !== route[LESSON_ID_CAPTURE_INDEX]
-    ) {
-      return;
-    }
-
-    const lesson = isObjectRecord(parsed.lesson) ? parsed.lesson : parsed;
-    const topicId = validIdentifierString(lesson.id);
-    const title = firstStringField(lesson, ["name", "display_title", "title"]);
-
-    if (topicId !== route[LESSON_ID_CAPTURE_INDEX] || !title) {
-      return;
-    }
-
-    const section = isObjectRecord(lesson.section) ? lesson.section : null;
-
-    currentPageOutlineTopic.current = Object.freeze({
-      slug: route[1] || "",
-      sectionId: route[2] || "",
-      topicId,
-      title,
-      sectionTitle:
-        firstStringField(lesson, ["section_name", "section_title"]) ||
-        (section && firstStringField(section, ["name", "title"])) ||
-        "",
-    });
+    currentPageOutlineTopic.current = pageTopic;
 
     publishSpaceSectionOutline();
   }

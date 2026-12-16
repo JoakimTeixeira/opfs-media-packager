@@ -1,8 +1,4 @@
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../lib/security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
 import type { RuntimeMessageHandler, RuntimeMessageResponse } from "./types.ts";
 
 interface TrackDownloadMessageDependencies {
@@ -11,7 +7,7 @@ interface TrackDownloadMessageDependencies {
     sendResponse: RuntimeMessageResponse,
   ) => boolean;
   readonly handleAsyncExport: (
-    exporter: () => Promise<ExternalValue>,
+    exporter: () => Promise<unknown>,
     fallbackError: string,
     sendResponse: RuntimeMessageResponse,
   ) => boolean;
@@ -19,12 +15,12 @@ interface TrackDownloadMessageDependencies {
     rawUrl: string,
     tabId?: number,
     frameToken?: string,
-  ) => Promise<ExternalValue>;
+  ) => Promise<unknown>;
   readonly exportSlidesToPdf: (
     rawUrl: string,
     tabId?: number,
     frameToken?: string,
-  ) => Promise<ExternalValue>;
+  ) => Promise<unknown>;
   readonly mergeTrackDownloadPreferences: (
     current: ExternalRecord,
     message: ExternalRecord,

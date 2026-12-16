@@ -10,15 +10,12 @@ import {
   trackDownloadModeOrDefault,
   trackQualityPreferenceOrDefault,
 } from "../lib/downloads/download-preferences.ts";
-import type {
-  ExternalRecord,
-  ThrownValue,
-} from "../lib/security/external-values.ts";
+import type { ExternalRecord } from "../lib/security/external-values.ts";
 import type { RuntimeMessageResponse, TrackScan } from "./types.ts";
 
 interface OpenTrackDownloadDependencies {
   readonly getTrackScan: (scanId: string) => Promise<TrackScan | null>;
-  readonly errorMessage: (error: ThrownValue, fallback?: string) => string;
+  readonly errorMessage: (error: unknown, fallback?: string) => string;
 }
 
 export function createOpenTrackDownloadHandler({
@@ -102,7 +99,7 @@ export function createOpenTrackDownloadHandler({
 
         sendResponse({ ok: true });
       })
-      .catch((error: ThrownValue) =>
+      .catch((error: unknown) =>
         sendResponse({ error: errorMessage(error) }),
       );
 

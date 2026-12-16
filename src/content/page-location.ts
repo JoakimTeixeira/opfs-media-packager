@@ -22,6 +22,8 @@ interface PageLocationDependencies {
   readonly sendPageLocation: (pageUrl: string) => void;
 }
 
+const TOP_LEVEL_NAVIGATION_REPORT_DELAY_MS = 250;
+
 export function createPageLocationReporter(
   dependencies: PageLocationDependencies,
 ) {
@@ -58,7 +60,10 @@ export function createPageLocationReporter(
     dependencies.sendPageLocation(location.href);
 
     if (navigated && globalThis.top === globalThis.self) {
-      setTimeout(() => dependencies.reportTrackOutline(true), 250);
+      setTimeout(
+        () => dependencies.reportTrackOutline(true),
+        TOP_LEVEL_NAVIGATION_REPORT_DELAY_MS,
+      );
     }
   }
 

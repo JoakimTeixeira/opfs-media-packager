@@ -19,6 +19,13 @@ interface PageSubtitleDependencies {
   readonly sendMessage: (message: SubtitleTrackMessage) => Promise<void>;
 }
 
+function isHttpUrl(parsed: URL | null): parsed is URL {
+  return (
+    parsed !== null &&
+    (parsed.protocol === "https:" || parsed.protocol === "http:")
+  );
+}
+
 export function createPageSubtitleService(
   dependencies: PageSubtitleDependencies,
 ) {
@@ -66,8 +73,7 @@ export function createPageSubtitleService(
         const parsed = tryParseUrl(entry.name || "");
 
         if (
-          !parsed ||
-          (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+          !isHttpUrl(parsed) ||
           !isSubtitleResourceUrl(parsed.href) ||
           seen.has(parsed.href)
         ) {
@@ -101,8 +107,7 @@ export function createPageSubtitleService(
         );
 
         if (
-          !parsed ||
-          (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+          !isHttpUrl(parsed) ||
           isStoryboardSubtitleUrl(parsed.href) ||
           seen.has(parsed.href)
         ) {

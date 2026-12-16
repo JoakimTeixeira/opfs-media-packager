@@ -1,4 +1,5 @@
-import type { ExternalValue } from "../security/external-values.ts";
+
+import remuxConstants from "./remux-constants.ts";
 
 export type RemuxErrorKind =
   "rate-limited" | "unauthorized" | "engine" | "topic";
@@ -27,17 +28,12 @@ export interface OpfsResumeCheckpoint {
 
 const TIME_PATTERN = /\btime=(\d{2,}):(\d{2}):(\d{2}(?:\.\d+)?)\b/;
 
-/**
- * Formats an FFmpeg concat demuxer manifest for ordered MPEG-TS part files.
- */
+/** Formats an FFmpeg concat demuxer manifest for ordered MPEG-TS part files. */
 export function buildConcatManifest(partPaths: readonly string[]): string {
   return partPaths.map((part) => `file '${part}'`).join("\n");
 }
 
-/**
- * Splits streamed segments into a new OPFS part file only when a discontinuity
- * boundary occurs after at least one segment has already been written.
- */
+/** Splits a streamed part at a discontinuity after at least one segment. */
 export function shouldSplitDiscontinuityPart(
   hasDiscontinuity: boolean,
   segmentIndex: number,
@@ -45,10 +41,7 @@ export function shouldSplitDiscontinuityPart(
   return hasDiscontinuity && segmentIndex > 0;
 }
 
-/**
- * Identifies orphaned temporary OPFS job directories left behind by earlier
- * closed or interrupted tabs while preserving the active job directory.
- */
+/** Finds orphaned temporary OPFS job directories, preserving the active job. */
 export function staleOpfsJobNames(
   entryNames: readonly string[],
   activeJobDir: string | null,
@@ -58,10 +51,7 @@ export function staleOpfsJobNames(
   );
 }
 
-/**
- * Parses FFmpeg stderr progress and faststart pass lines so large remuxes show
- * live status instead of appearing frozen at 100%.
- */
+/** Parses FFmpeg progress so large remuxes show live status. */
 export function parseFfmpegProgressLine(
   line: string,
   totalDurationSeconds: number,
@@ -81,11 +71,17 @@ export function parseFfmpegProgressLine(
   }
 
   const elapsedSeconds =
-    Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+    Number(match[remuxConstants.TIME_HOURS_CAPTURE_INDEX]) *
+      remuxConstants.SECONDS_PER_HOUR +
+    Number(match[remuxConstants.TIME_MINUTES_CAPTURE_INDEX]) * 60 +
+    Number(match[remuxConstants.TIME_SECONDS_CAPTURE_INDEX]);
 
   const percent = Math.max(
     0,
-    Math.min(99, Math.floor((elapsedSeconds / totalDurationSeconds) * 100)),
+    Math.min(
+      remuxConstants.FFMPEG_PROGRESS_MAX_PERCENT,
+      Math.floor((elapsedSeconds / totalDurationSeconds) * 100),
+    ),
   );
 
   return Object.freeze({ phase: "remux", percent });
@@ -115,7 +111,11 @@ export function classifyRemuxErrorKind(errorText: string): RemuxErrorKind {
 }
 
 const TRANSIENT_RETRY_BACKOFF_MS: readonly number[] = Object.freeze([
-  750, 1500, 3000, 5000, 8000,
+  remuxConstants.FIRST_TRANSIENT_RETRY_DELAY_MS,
+  remuxConstants.SECOND_TRANSIENT_RETRY_DELAY_MS,
+  remuxConstants.THIRD_TRANSIENT_RETRY_DELAY_MS,
+  remuxConstants.FOURTH_TRANSIENT_RETRY_DELAY_MS,
+  remuxConstants.FIFTH_TRANSIENT_RETRY_DELAY_MS,
 ]);
 
 const PART_FILENAME_PATTERN = /^part-\d{6}\.ts$/;
@@ -128,7 +128,10 @@ const PART_FILENAME_PATTERN = /^part-\d{6}\.ts$/;
 export function checkpointPartSize(totalSegments: number): number {
   return Math.max(
     CHECKPOINT_PART_SEGMENTS,
-    Math.ceil(Math.max(1, totalSegments) / 40),
+    Math.ceil(
+      Math.max(1, totalSegments) /
+        remuxConstants.SEGMENTS_PER_CHECKPOINT_TARGET,
+    ),
   );
 }
 
@@ -136,12 +139,16 @@ function fnv1aPairHex(input: string): string {
   const hashState = { h1: 0x811c9dc5, h2: 0x6b2f1a7c, index: 0 };
 
   for (const character of input) {
-    const code = character.charCodeAt(0);
+    const code = character.codePointAt(0) ?? 0;
 
-    hashState.h1 = Math.imul(hashState.h1 ^ code, 0x01000193) >>> 0;
+    hashState.h1 =
+      Math.imul(hashState.h1 ^ code, remuxConstants.FNV1A_MULTIPLIER) >>> 0;
 
     hashState.h2 =
-      Math.imul(hashState.h2 ^ (code + hashState.index), 0x01000193) >>> 0;
+      Math.imul(
+        hashState.h2 ^ (code + hashState.index),
+        remuxConstants.FNV1A_MULTIPLIER,
+      ) >>> 0;
 
     hashState.index += 1;
   }
@@ -168,9 +175,13 @@ export function canonicalResumeStreamKey(
       .filter((segment) => Boolean(segment) && !segment.includes("="))
       .join("/");
 
-    return `${OPFS_RESUME_PREFIX}${fnv1aPairHex(`${parsed.origin}/${stablePath}|${totalSegments}`)}`;
+    const identity = `${parsed.origin}/${stablePath}|${totalSegments}`;
+
+    return `${OPFS_RESUME_PREFIX}${fnv1aPairHex(identity)}`;
   } catch {
-    return `${OPFS_RESUME_PREFIX}${fnv1aPairHex(`${manifestUrl}|${totalSegments}`)}`;
+    const identity = `${manifestUrl}|${totalSegments}`;
+
+    return `${OPFS_RESUME_PREFIX}${fnv1aPairHex(identity)}`;
   }
 }
 
@@ -191,13 +202,19 @@ export function parseRetryAfterMs(
   }
 
   if (/^\d+(?:\.\d+)?$/.test(raw)) {
-    return Math.max(250, Math.min(maxMs, Math.round(Number(raw) * 1000)));
+    return Math.max(
+      remuxConstants.MINIMUM_RETRY_AFTER_DELAY_MS,
+      Math.min(maxMs, Math.round(Number(raw) * 1000)),
+    );
   }
 
   const targetMs = Date.parse(raw);
 
   if (Number.isFinite(targetMs)) {
-    return Math.max(250, Math.min(maxMs, targetMs - nowMs));
+    return Math.max(
+      remuxConstants.MINIMUM_RETRY_AFTER_DELAY_MS,
+      Math.min(maxMs, targetMs - nowMs),
+    );
   }
 
   return fallbackMs;
@@ -212,11 +229,16 @@ export function segmentRetryDelayMs(
   status?: number,
   retryAfterHeader?: string | null,
 ): number {
-  if (status === 429 || status === 503) {
+  if (
+    status === remuxConstants.HTTP_TOO_MANY_REQUESTS_STATUS ||
+    status === remuxConstants.HTTP_SERVICE_UNAVAILABLE_STATUS
+  ) {
     return parseRetryAfterMs(
       retryAfterHeader,
-      attempt <= 1 ? 1500 : 3500,
-      6000,
+      attempt <= 1
+        ? remuxConstants.RATE_LIMIT_FIRST_RETRY_DELAY_MS
+        : remuxConstants.RATE_LIMIT_LATER_RETRY_DELAY_MS,
+      remuxConstants.MAXIMUM_RETRY_AFTER_DELAY_MS,
     );
   }
 
@@ -232,29 +254,25 @@ export function segmentRetryDelayMs(
  * Reduces parallel segment concurrency after a transient rate-limit or timeout
  * backoff while never dropping below 1 request at a time.
  */
-export function nextAdaptiveConcurrency(
-  current: number,
-  hitBackoff: boolean,
-): number {
-  return hitBackoff ? Math.max(1, Math.floor(current / 2)) : current;
+export function reduceAdaptiveConcurrency(current: number): number {
+  return Math.max(1, Math.floor(current / 2));
 }
 
-function isPositiveSafeInt(value: ExternalValue): value is number {
+function isPositiveSafeInt(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
 
 function parseValidatedPart(
-  rawPart: ExternalValue,
+  rawPart: unknown,
   existingFileSizes: ReadonlyMap<string, number>,
 ): OpfsCheckpointPart | null {
   if (typeof rawPart !== "object" || rawPart === null) {
     return null;
   }
 
-  const candidate = rawPart as Record<string, ExternalValue>;
-  const name = typeof candidate.name === "string" ? candidate.name : "";
-  const segments = candidate.segments;
-  const bytes = candidate.bytes;
+  const candidate = rawPart as Record<string, unknown>;
+  const { name: rawName, segments, bytes } = candidate;
+  const name = typeof rawName === "string" ? rawName : "";
 
   if (!PART_FILENAME_PATTERN.test(name)) {
     return null;
@@ -272,18 +290,20 @@ function parseValidatedPart(
 }
 
 function hasValidCheckpointBounds(
-  record: Record<string, ExternalValue>,
+  record: Record<string, unknown>,
   expectedTotalSegments: number,
 ): boolean {
   const completed = record.completedSegments;
 
-  return (
-    record.totalSegments === expectedTotalSegments &&
-    isPositiveSafeInt(completed) &&
-    completed <= expectedTotalSegments &&
-    Array.isArray(record.parts) &&
-    record.parts.length > 0
-  );
+  if (record.totalSegments !== expectedTotalSegments) {
+    return false;
+  }
+
+  if (!isPositiveSafeInt(completed) || completed > expectedTotalSegments) {
+    return false;
+  }
+
+  return Array.isArray(record.parts) && record.parts.length > 0;
 }
 
 /**
@@ -291,7 +311,7 @@ function hasValidCheckpointBounds(
  * on disk so corrupted or incomplete checkpoints never produce a broken remux.
  */
 export function validateResumeCheckpoint(
-  raw: ExternalValue,
+  raw: unknown,
   expectedTotalSegments: number,
   existingFileSizes: ReadonlyMap<string, number>,
 ): OpfsResumeCheckpoint | null {
@@ -299,14 +319,14 @@ export function validateResumeCheckpoint(
     return null;
   }
 
-  const record = raw as Record<string, ExternalValue>;
+  const record = raw as Record<string, unknown>;
 
   if (!hasValidCheckpointBounds(record, expectedTotalSegments)) {
     return null;
   }
 
   const completed = record.completedSegments as number;
-  const rawParts = record.parts as ExternalValue[];
+  const rawParts = record.parts as unknown[];
   const parts: OpfsCheckpointPart[] = [];
 
   for (const rawPart of rawParts) {

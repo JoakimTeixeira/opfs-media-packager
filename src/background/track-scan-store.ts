@@ -5,35 +5,35 @@ const scanWriteQueues = new Map<string, Promise<TrackScan | null>>();
 const trackScanKey = (scanId: string): string => `track-scan:${scanId}`;
 const probeKey = (tabId: number): string => `track-probe:${tabId}`;
 
+async function getTrackScan(scanId: string): Promise<TrackScan | null> {
+  const stored = await chrome.storage.session.get(trackScanKey(scanId));
+  const scan = stored[trackScanKey(scanId)] as TrackScan | undefined;
+
+  if (!scan) {
+    return null;
+  }
+
+  return {
+    ...scan,
+    discovered: scan.discovered.map((topic) =>
+      topic.documents
+        ? { ...topic, documents: recoverPdfSlideLinks(topic.documents) }
+        : topic,
+    ),
+  };
+}
+
+async function setTrackScan(scan: TrackScan): Promise<void> {
+  await chrome.storage.session.set({ [trackScanKey(scan.id)]: scan });
+}
+
+async function getTabProbe(tabId: number): Promise<WorkerTabProbe | null> {
+  const stored = await chrome.storage.session.get(probeKey(tabId));
+
+  return (stored[probeKey(tabId)] as WorkerTabProbe | undefined) || null;
+}
+
 export function createTrackScanStore() {
-  async function getTrackScan(scanId: string): Promise<TrackScan | null> {
-    const stored = await chrome.storage.session.get(trackScanKey(scanId));
-    const scan = stored[trackScanKey(scanId)] as TrackScan | undefined;
-
-    if (!scan) {
-      return null;
-    }
-
-    return {
-      ...scan,
-      discovered: scan.discovered.map((topic) =>
-        topic.documents
-          ? { ...topic, documents: recoverPdfSlideLinks(topic.documents) }
-          : topic,
-      ),
-    };
-  }
-
-  async function setTrackScan(scan: TrackScan): Promise<void> {
-    await chrome.storage.session.set({ [trackScanKey(scan.id)]: scan });
-  }
-
-  async function getTabProbe(tabId: number): Promise<WorkerTabProbe | null> {
-    const stored = await chrome.storage.session.get(probeKey(tabId));
-
-    return (stored[probeKey(tabId)] as WorkerTabProbe | undefined) || null;
-  }
-
   /**
    * Serializes updates for one Track scan so parallel topic probes preserve
    * every discovered Topic in session storage.

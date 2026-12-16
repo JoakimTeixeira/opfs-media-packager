@@ -50,14 +50,35 @@ export function topicUrl(item: Element, currentUrl: URL): string {
   return url.href;
 }
 
-export const TOPIC_BADGE_PATTERN =
-  /^(?:aula|lesson|t[oó]pico|topic|teste|quiz|v[ií]deo|video|sess[aã]o|session|epis[oó]dio|episode|cap[ií]tulo|chapter|encontro|workshop|palestra|talk|live|conte[uú]do|content|conclu[ií]d[oa]s?|completed|em\s+andamento|in\s+progress)$/i;
+function combinePatterns(...patterns: readonly RegExp[]) {
+  return Object.freeze({
+    test(value: string): boolean {
+      return patterns.some((pattern) => pattern.test(value));
+    },
+  });
+}
 
-export const TOPIC_BADGE_SUFFIX_PATTERN =
-  /\b(?:aula|item|t[oó]pico|topic|teste|quiz|v[ií]deo|video|sess[aã]o|session|epis[oó]dio|episode|cap[ií]tulo|chapter|encontro|workshop|palestra|talk|live|conclu[ií]d[oa]s?|completed)\s*$/i;
+export const TOPIC_BADGE_PATTERN = combinePatterns(
+  /^(?:aula|lesson|t[oó]pico|topic|teste|quiz|v[ií]deo|video)$/i,
+  /^(?:sess[aã]o|session|epis[oó]dio|episode|cap[ií]tulo|chapter|encontro|workshop|palestra|talk)$/i,
+  /^(?:live|conte[uú]do|content|conclu[ií]d[oa]s?|completed|em\s+andamento|in\s+progress)$/i,
+);
 
-export const SECTION_COUNT_PATTERN =
-  /^\d+\s+(?:aulas?|lessons?|t[oó]picos?|topics?|sess[oõ]es?|sess[aã]o|sessions?|v[ií]deos?|videos?|epis[oó]dios?|episodes?|cap[ií]tulos?|chapters?|encontros?|workshops?|palestras?|talks?|lives?|m[oó]dulos?|modules?|itens?|items?)$/i;
+export const TOPIC_BADGE_SUFFIX_PATTERN = combinePatterns(
+  /\b(?:aula|item|t[oó]pico|topic|teste|quiz|v[ií]deo|video)\s*$/i,
+  /\b(?:sess[aã]o|session|epis[oó]dio|episode|cap[ií]tulo|chapter)\s*$/i,
+  /\b(?:encontro|workshop|palestra|talk|live|conclu[ií]d[oa]s?|completed)\s*$/i,
+);
+
+export const SECTION_COUNT_PATTERN = combinePatterns(
+  /^\d+\s+(?:aulas?|lessons?|t[oó]picos?|topics?)$/i,
+  /^\d+\s+(?:sess[oõ]es?|sess[aã]o|sessions?)$/i,
+  /^\d+\s+(?:v[ií]deos?|videos?)$/i,
+  /^\d+\s+(?:epis[oó]dios?|episodes?)$/i,
+  /^\d+\s+(?:cap[ií]tulos?|chapters?)$/i,
+  /^\d+\s+(?:encontros?|workshops?|palestras?|talks?|lives?)$/i,
+  /^\d+\s+(?:m[oó]dulos?|modules?|itens?|items?)$/i,
+);
 
 export const ACTION_BUTTON_PATTERN =
   /^(?:concluir|conclu[ií]d[oa]s?|completed|marcar|desmarcar|completar|finalizar|próxim[oa]|anterior|voltar|fechar|abrir|recolher|expandir)\b/i;
@@ -266,7 +287,7 @@ export function serializedSidebarTopicUrls(current: URL): string[] {
   }
 
   const topicIds = serializedPage.matchAll(
-    /["'](?:lesson(?:_|-)?id|content(?:_|-)?id)["']\s*:\s*["']([^"']+)["']/gi,
+    /["'](?:lesson[_-]?id|content[_-]?id)["']\s*:\s*["']([^"']+)["']/gi,
   );
 
   for (const match of topicIds) {
@@ -284,15 +305,17 @@ export function serializedSidebarTopicUrls(current: URL): string[] {
 }
 
 export function isSectionHeadingText(value: string): boolean {
-  return (
-    Boolean(value) &&
-    !SECTION_COUNT_PATTERN.test(value) &&
-    !/^\d{1,2}:\d{2}$/.test(value) &&
-    !/^(concluir|conclu[ií]d[oa]s?|completed|marcar|desmarcar)\b/i.test(
-      value,
-    ) &&
-    !/^(?:(?:aula|sess[aã]o)\s+bloqueada|(?:locked|blocked)\s+(?:lesson|session))$/i.test(
-      value,
-    )
-  );
+  if (!value || SECTION_COUNT_PATTERN.test(value)) {
+    return false;
+  }
+
+  if (/^\d{1,2}:\d{2}$/.test(value)) {
+    return false;
+  }
+
+  if (/^(concluir|conclu[ií]d[oa]s?|completed|marcar|desmarcar)\b/i.test(value)) {
+    return false;
+  }
+
+  return !/^(?:(?:aula|sess[aã]o)\s+bloqueada|(?:locked|blocked)\s+(?:lesson|session))$/i.test(value);
 }

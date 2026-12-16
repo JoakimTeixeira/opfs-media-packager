@@ -3,6 +3,10 @@ import prettierConfig from "eslint-config-prettier";
 import sonarjs from "eslint-plugin-sonarjs";
 import tseslint from "typescript-eslint";
 
+const MAX_NESTING_DEPTH = 3;
+const MAX_COGNITIVE_COMPLEXITY = 15;
+const MAX_FUNCTION_COMPLEXITY = 12;
+
 const paddingLineRules = Object.freeze([
   { blankLine: "always", prev: "import", next: "*" },
   { blankLine: "any", prev: "import", next: "import" },
@@ -75,7 +79,7 @@ const sharedBestPracticeRules = Object.freeze({
       exceptions: ["id", "_"],
     },
   ],
-  "max-depth": ["error", 3],
+  "max-depth": ["error", MAX_NESTING_DEPTH],
   "no-constant-binary-expression": "error",
   "no-duplicate-imports": "error",
   "no-else-return": ["error", { allowElseIf: false }],
@@ -86,9 +90,9 @@ const sharedBestPracticeRules = Object.freeze({
     "error",
     ...restrictedSyntaxRules,
     {
-      selector: "TSUnknownKeyword",
+      selector: "TSAnyKeyword",
       message:
-        "Use ExternalValue at dynamic data boundaries or a concrete type for internal values.",
+        "Use unknown at dynamic data boundaries or a concrete type for internal values.",
     },
   ],
   "no-self-compare": "error",
@@ -104,7 +108,7 @@ const sharedBestPracticeRules = Object.freeze({
   "prefer-const": "error",
   "prefer-template": "error",
   // SonarJS: cognitive complexity, intra-file duplication, and dead-store checks
-  "sonarjs/cognitive-complexity": ["error", 15],
+  "sonarjs/cognitive-complexity": ["error", MAX_COGNITIVE_COMPLEXITY],
   "sonarjs/no-all-duplicated-branches": "error",
   "sonarjs/no-collapsible-if": "error",
   "sonarjs/no-dead-store": "error",
@@ -174,7 +178,7 @@ export default [
   {
     files: ["src/lib/**/*.ts"],
     rules: {
-      complexity: ["error", 12],
+      complexity: ["error", MAX_FUNCTION_COMPLEXITY],
     },
   },
   {

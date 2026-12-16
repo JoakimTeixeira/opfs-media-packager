@@ -16,7 +16,6 @@ import {
 } from "./media-extraction.ts";
 import {
   cleanCandidateUrl,
-  cleanLinkedPageTitle,
   decodeHtmlEntities,
   extractPropsTitle,
   extractTitleFromHtml,
@@ -29,6 +28,7 @@ import {
 } from "./link-extraction.ts";
 import { isOtherTrackUrl } from "../lib/materials/linked-video.ts";
 import { isStoryboardSubtitleUrl } from "../lib/subtitles/subtitle-tracks.ts";
+import { linkedTopicApiResult } from "./linked-topic-api-result.ts";
 
 interface LinkedPageResolverDependencies {
   readonly effectiveGenericTopicTemplate: (
@@ -49,54 +49,81 @@ const emptyLinkedHtmlResult: LinkedHtmlResult = Object.freeze({
 
 const sidebarRoutePath = /^\/c\/([^/]+)\/sections\/([^/]+)\/lessons\/([^/]+)/i;
 const spaceOverviewPath = /^\/c\/([^/]+)\/?$/i;
+const MAX_PROPS_ATTRIBUTE_LENGTH = 4_000_000;
+const MINIMUM_IFRAME_SCORE = 32;
+const MAX_LINKED_CANDIDATES = 3;
+const LINKED_ROUTE_SECTION_CAPTURE_INDEX = 2;
+const LINKED_ROUTE_TOPIC_CAPTURE_INDEX = 3;
+
+function substituteTemplateIds(
+  templateUrl: string,
+  fromTopicId: string,
+  toTopicId: string,
+  fromSectionId: string,
+  toSectionId: string,
+): string {
+  const withTopic = templateUrl.replaceAll(
+    fromTopicId,
+    encodeURIComponent(toTopicId),
+  );
+
+  if (!fromSectionId || !toSectionId) {
+    return withTopic;
+  }
+
+  return withTopic.replaceAll(fromSectionId, encodeURIComponent(toSectionId));
+}
+
+function isLinkedTopicInCurrentSpace(
+  parsed: URL,
+  linkedTopicRoute: RegExpExecArray,
+): boolean {
+  const currentRoute =
+    sidebarRoutePath.exec(location.pathname) ||
+    spaceOverviewPath.exec(location.pathname);
+
+  return (
+    linkedTopicRoute[1].toLowerCase() === currentRoute?.[1].toLowerCase() &&
+    parsed.origin === location.origin
+  );
+}
+
+function hasHtmlVideoPlayerMarker(html: string): boolean {
+  return /<(?:video|media-theme|hls-video|mux-video)\b|data-component=["']VideoPlayer["']/i.test(
+    html,
+  );
+}
+
+function extractPropsMediaAndTitle(
+  html: string,
+  pageUrl: string,
+): PropsMediaAndTitle {
+  const entries = [...html.matchAll(/data-props=(["'])([\s\S]*?)\1/gi)]
+    .filter(
+      (match) =>
+        Boolean(match[2]) && match[2].length <= MAX_PROPS_ATTRIBUTE_LENGTH,
+    )
+    .map((match) => tryParseJson(decodeHtmlEntities(match[2])))
+    .filter(isObjectRecord);
+
+  const mediaResults = entries.map(extractMediaFromJson);
+
+  const mediaUrl = mediaResults.map((item) => item.mediaUrl).find(Boolean) || "";
+
+  const subtitles = mediaResults.flatMap((item) => [...item.subtitles]);
+  const title = entries.map(extractPropsTitle).find(Boolean) || "";
+
+  const documents =
+    entries
+      .map((entry) => extractDocumentsFromPayload(entry, title, pageUrl))
+      .find((item): item is TopicCompanionDocuments => item !== null) || null;
+
+  return Object.freeze({ mediaUrl, subtitles, title, documents });
+}
 
 export function createLinkedPageResolver(
   dependencies: LinkedPageResolverDependencies,
 ) {
-  function extractPropsMediaAndTitle(
-    html: string,
-    pageUrl: string,
-  ): PropsMediaAndTitle {
-    const entries = [...html.matchAll(/data-props=(["'])([\s\S]*?)\1/gi)]
-      .filter((match) => Boolean(match[2]) && match[2].length <= 4_000_000)
-      .map((match) => tryParseJson(decodeHtmlEntities(match[2])))
-      .filter(isObjectRecord);
-
-    const mediaResults = entries.map(extractMediaFromJson);
-
-    const mediaUrl =
-      mediaResults.map((item) => item.mediaUrl).find(Boolean) || "";
-
-    const subtitles = mediaResults.flatMap((item) => [...item.subtitles]);
-    const title = entries.map(extractPropsTitle).find(Boolean) || "";
-
-    const documents =
-      entries
-        .map((entry) => extractDocumentsFromPayload(entry, title, pageUrl))
-        .find((item): item is TopicCompanionDocuments => item !== null) || null;
-
-    return Object.freeze({ mediaUrl, subtitles, title, documents });
-  }
-
-  function substituteTemplateIds(
-    templateUrl: string,
-    fromTopicId: string,
-    toTopicId: string,
-    fromSectionId: string,
-    toSectionId: string,
-  ): string {
-    const withTopic = templateUrl.replaceAll(
-      fromTopicId,
-      encodeURIComponent(toTopicId),
-    );
-
-    if (!fromSectionId || !toSectionId) {
-      return withTopic;
-    }
-
-    return withTopic.replaceAll(fromSectionId, encodeURIComponent(toSectionId));
-  }
-
   async function fetchGenericTopicPayload(
     template: GenericTopicTemplate,
     topicId: string,
@@ -138,20 +165,13 @@ export function createLinkedPageResolver(
     parsed: URL,
     linkedTopicRoute: RegExpExecArray,
   ): Promise<LinkedTopicApiResult> {
-    const currentRoute =
-      sidebarRoutePath.exec(location.pathname) ||
-      spaceOverviewPath.exec(location.pathname);
-
-    if (
-      linkedTopicRoute[1].toLowerCase() !== currentRoute?.[1].toLowerCase() ||
-      parsed.origin !== location.origin
-    ) {
+    if (!isLinkedTopicInCurrentSpace(parsed, linkedTopicRoute)) {
       return Object.freeze({ stream: null, rateLimited: false });
     }
 
     const template = dependencies.effectiveGenericTopicTemplate(
-      linkedTopicRoute[3],
-      linkedTopicRoute[2],
+      linkedTopicRoute[LINKED_ROUTE_TOPIC_CAPTURE_INDEX],
+      linkedTopicRoute[LINKED_ROUTE_SECTION_CAPTURE_INDEX],
     );
 
     if (!template) {
@@ -160,57 +180,11 @@ export function createLinkedPageResolver(
 
     const fetched = await fetchGenericTopicPayload(
       template,
-      linkedTopicRoute[3],
-      linkedTopicRoute[2],
+      linkedTopicRoute[LINKED_ROUTE_TOPIC_CAPTURE_INDEX],
+      linkedTopicRoute[LINKED_ROUTE_SECTION_CAPTURE_INDEX],
     );
 
-    if (fetched.rateLimited || !fetched.payload) {
-      return Object.freeze({ stream: null, rateLimited: fetched.rateLimited });
-    }
-
-    const media = extractMediaFromJson(fetched.payload);
-    const record = isObjectRecord(fetched.payload) ? fetched.payload : null;
-    const nestedTopic = isObjectRecord(record?.lesson) ? record.lesson : null;
-    const nestedPost = isObjectRecord(record?.post) ? record.post : null;
-
-    const rawLinkedTitle =
-      record?.name ||
-      record?.title ||
-      nestedTopic?.name ||
-      nestedPost?.name ||
-      "";
-
-    const linkedTitle = cleanLinkedPageTitle(
-      typeof rawLinkedTitle === "string" ? rawLinkedTitle : "",
-    );
-
-    const documents = extractDocumentsFromPayload(
-      fetched.payload,
-      linkedTitle,
-      parsed.href,
-    );
-
-    if (!media.mediaUrl && !documents) {
-      return Object.freeze({ stream: null, rateLimited: false });
-    }
-
-    return Object.freeze({
-      stream: Object.freeze({
-        url: "",
-        mediaUrl: media.mediaUrl,
-        subtitles: media.subtitles,
-        linkedTitle,
-        sourceUrl: parsed.href,
-        ...(documents ? { documents } : {}),
-      }),
-      rateLimited: false,
-    });
-  }
-
-  function hasHtmlVideoPlayerMarker(html: string): boolean {
-    return /<(?:video|media-theme|hls-video|mux-video)\b|data-component=["']VideoPlayer["']/i.test(
-      html,
-    );
+    return linkedTopicApiResult(parsed, fetched);
   }
 
   async function resolveLinkedPageHtml(parsed: URL): Promise<LinkedHtmlResult> {
@@ -279,7 +253,8 @@ export function createLinkedPageResolver(
       );
 
       const iframeUrl =
-        iframeMatch && scoreLinkedVideoUrl(iframeMatch[1], parsed.href) >= 32
+        iframeMatch &&
+        scoreLinkedVideoUrl(iframeMatch[1], parsed.href) >= MINIMUM_IFRAME_SCORE
           ? cleanCandidateUrl(iframeMatch[1])
           : "";
 
@@ -337,7 +312,7 @@ export function createLinkedPageResolver(
   async function resolveLinkedVideoHeadless(
     candidateUrls: readonly string[],
   ): Promise<LinkedVideoResolution> {
-    const candidates = candidateUrls.slice(0, 3);
+    const candidates = candidateUrls.slice(0, MAX_LINKED_CANDIDATES);
     const preferredFallbacks: string[] = [];
 
     for (const candidateUrl of candidates) {

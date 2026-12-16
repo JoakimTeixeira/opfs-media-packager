@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../../lib/security/external-values.ts";
+
 import { type TopicCompanionDocuments } from "../../../../lib/materials/topic-assets.ts";
 
 export const EXT_ID = "abcdefghijklmnopqrstuvwxzyabcdef";
@@ -66,7 +66,7 @@ export interface TabMessageOptions {
 
 export interface RecordedTabMessage {
   readonly tabId: number;
-  readonly message: Record<string, ExternalValue>;
+  readonly message: Record<string, unknown>;
   readonly options: TabMessageOptions;
 }
 
@@ -151,9 +151,9 @@ export interface RuntimeResponse {
 }
 
 export type RuntimeMessageListener = (
-  message: Record<string, ExternalValue>,
+  message: Record<string, unknown>,
   sender: MessageSender,
-  sendResponse: (response?: ExternalValue) => void,
+  sendResponse: (response?: unknown) => void,
 ) => boolean | undefined | void;
 
 export type WebRequestListener = (details: WebRequestDetails) => void;
@@ -172,9 +172,9 @@ export interface RecordedBadgeText {
 
 export type TabMessageHandler = (
   tabId: number,
-  message: Record<string, ExternalValue>,
+  message: Record<string, unknown>,
   options: TabMessageOptions,
-) => Promise<Record<string, ExternalValue>>;
+) => Promise<Record<string, unknown>>;
 
 export type FetchHandler = (
   url: string,
@@ -182,7 +182,7 @@ export type FetchHandler = (
 ) => Promise<Response>;
 
 export function probeTopics(
-  message: Record<string, ExternalValue>,
+  message: Record<string, unknown>,
 ): readonly ProbeTopicTarget[] {
   return Array.isArray(message.items)
     ? (message.items as readonly ProbeTopicTarget[])
@@ -190,7 +190,7 @@ export function probeTopics(
 }
 
 export function stringField(
-  message: Record<string, ExternalValue>,
+  message: Record<string, unknown>,
   key: string,
 ): string {
   const value = message[key];

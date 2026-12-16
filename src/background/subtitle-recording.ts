@@ -1,7 +1,4 @@
-import {
-  externalRecord,
-  type ExternalValue,
-} from "../lib/security/external-values.ts";
+import { externalRecord } from "../lib/security/external-values.ts";
 import { knownSubtitleTracksFromPage } from "../lib/security/page-subtitles.ts";
 import type {
   HiddenFrameProbe,
@@ -9,6 +6,10 @@ import type {
   SubtitleTrack,
   TabDetectionState,
 } from "./types.ts";
+
+const MAX_STORED_SUBTITLE_TRACKS = 20;
+const HTTP_SUCCESS_STATUS_MINIMUM = 200;
+const HTTP_CLIENT_ERROR_STATUS_MINIMUM = 400;
 
 function isPresent<T>(value: T | null | undefined): value is T {
   return value !== null && value !== undefined;
@@ -45,6 +46,73 @@ interface SubtitleRecordingDependencies {
     tracks: readonly SubtitleTrack[],
   ) => Promise<void>;
   readonly isSubtitleUrl: (url: string) => boolean;
+}
+
+async function recordHiddenFrameSubtitle(
+  details: chrome.webRequest.OnCompletedDetails,
+  frameProbe: HiddenFrameProbe,
+  resolveExtraSubtitle: SubtitleRecordingDependencies["resolveExtraSubtitle"],
+): Promise<void> {
+  const frameSubtitleTrack = await resolveExtraSubtitle(
+    details.url,
+    frameProbe.sourceUrl,
+    frameProbe.topicTitle,
+    details.tabId,
+  );
+
+  if (frameSubtitleTrack) {
+    frameProbe.onSubtitles([frameSubtitleTrack]);
+  }
+}
+
+async function recordTabSubtitle(
+  details: chrome.webRequest.OnCompletedDetails,
+  dependencies: Pick<
+    SubtitleRecordingDependencies,
+    "getState" | "inspectSubtitle" | "storeProbeSubtitles"
+  > & {
+    readonly mergeSubtitlesIntoTabState: (
+      tabId: number,
+      pageUrl: string,
+      tracks: readonly SubtitleTrack[],
+    ) => Promise<SubtitleTrack[]>;
+  },
+): Promise<void> {
+  const tab = await chrome.tabs.get(details.tabId).catch(() => null);
+  const currentState = await dependencies.getState(details.tabId);
+
+  if (
+    currentState.pageUrl === (tab?.url || "") &&
+    currentState.subtitles.some((item) => item.url === details.url)
+  ) {
+    return;
+  }
+
+  const subtitle = await dependencies.inspectSubtitle(
+    details.url,
+    tab?.title || "",
+    tab?.url || "",
+    details.tabId,
+  );
+
+  if (!subtitle) {
+    return;
+  }
+
+  const resolvedUrl = subtitle.resolvedUrl || details.url;
+  const filename = new URL(resolvedUrl).pathname.split("/").pop() || "";
+
+  const track: SubtitleTrack = Object.freeze({
+    url: resolvedUrl,
+    label: filename,
+    language: subtitle.language,
+  });
+
+  await dependencies.mergeSubtitlesIntoTabState(details.tabId, tab?.url || "", [
+    track,
+  ]);
+
+  await dependencies.storeProbeSubtitles(details.tabId, [track]);
 }
 
 export function createSubtitleRecordingService({
@@ -88,7 +156,10 @@ export function createSubtitleRecordingService({
           !state.subtitles.some((existing) => existing.url === track.url),
       );
 
-      const updatedSubtitles = [...newTracks, ...state.subtitles].slice(0, 20);
+      const updatedSubtitles = [...newTracks, ...state.subtitles].slice(
+        0,
+        MAX_STORED_SUBTITLE_TRACKS,
+      );
 
       if (newTracks.length) {
         await setState(tabId, {
@@ -107,8 +178,8 @@ export function createSubtitleRecordingService({
   ): Promise<void> {
     if (
       details.tabId < 0 ||
-      details.statusCode < 200 ||
-      details.statusCode >= 400 ||
+      details.statusCode < HTTP_SUCCESS_STATUS_MINIMUM ||
+      details.statusCode >= HTTP_CLIENT_ERROR_STATUS_MINIMUM ||
       !isSubtitleUrl(details.url)
     ) {
       return;
@@ -121,57 +192,26 @@ export function createSubtitleRecordingService({
     );
 
     if (frameProbe) {
-      const frameSubtitleTrack = await resolveExtraSubtitle(
-        details.url,
-        frameProbe.sourceUrl,
-        frameProbe.topicTitle,
-        details.tabId,
+      await recordHiddenFrameSubtitle(
+        details,
+        frameProbe,
+        resolveExtraSubtitle,
       );
 
-      if (frameSubtitleTrack) {
-        frameProbe.onSubtitles([frameSubtitleTrack]);
-      }
-
       return;
     }
 
-    const tab = await chrome.tabs.get(details.tabId).catch(() => null);
-    const currentState = await getState(details.tabId);
-
-    if (
-      currentState.pageUrl === (tab?.url || "") &&
-      currentState.subtitles.some((item) => item.url === details.url)
-    ) {
-      return;
-    }
-
-    const subtitle = await inspectSubtitle(
-      details.url,
-      tab?.title || "",
-      tab?.url || "",
-      details.tabId,
-    );
-
-    if (!subtitle) {
-      return;
-    }
-
-    const resolvedUrl = subtitle.resolvedUrl || details.url;
-    const filename = new URL(resolvedUrl).pathname.split("/").pop() || "";
-
-    const track: SubtitleTrack = Object.freeze({
-      url: resolvedUrl,
-      label: filename,
-      language: subtitle.language,
+    await recordTabSubtitle(details, {
+      getState,
+      inspectSubtitle,
+      mergeSubtitlesIntoTabState,
+      storeProbeSubtitles,
     });
-
-    await mergeSubtitlesIntoTabState(details.tabId, tab?.url || "", [track]);
-    await storeProbeSubtitles(details.tabId, [track]);
   }
 
   async function recordPageSubtitles(
     tabId: number,
-    reported: ExternalValue,
+    reported: unknown,
     frameId = 0,
   ): Promise<void> {
     const frameProbe = hiddenFrameProbes.get(hiddenFrameKey(tabId, frameId));

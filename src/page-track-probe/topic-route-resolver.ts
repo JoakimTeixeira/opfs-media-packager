@@ -16,6 +16,28 @@ interface TopicRouteDependencies {
   ) => KnownTopicEntry | undefined;
 }
 
+function resolveCandidatePageUrl(
+  item: Pick<ProbeTopicInput, "url">,
+  route: RegExpExecArray | null,
+  topicId: string,
+  sectionId: string,
+): string {
+  if (item.url && item.url !== location.href) {
+    const parsed = tryParseUrl(item.url);
+
+    return parsed?.origin === location.origin ? parsed.href : "";
+  }
+
+  if (!route || !topicId || !sectionId) {
+    return "";
+  }
+
+  return new URL(
+    `/c/${route[1]}/sections/${encodeURIComponent(sectionId)}/lessons/${encodeURIComponent(topicId)}`,
+    location.origin,
+  ).href;
+}
+
 export function createTopicRouteResolver({
   observedState,
   lookupKnownTopic,
@@ -52,28 +74,6 @@ export function createTopicRouteResolver({
     }
 
     return "";
-  }
-
-  function resolveCandidatePageUrl(
-    item: Pick<ProbeTopicInput, "url">,
-    route: RegExpExecArray | null,
-    topicId: string,
-    sectionId: string,
-  ): string {
-    if (item.url && item.url !== location.href) {
-      const parsed = tryParseUrl(item.url);
-
-      return parsed?.origin === location.origin ? parsed.href : "";
-    }
-
-    if (!route || !topicId || !sectionId) {
-      return "";
-    }
-
-    return new URL(
-      `/c/${route[1]}/sections/${encodeURIComponent(sectionId)}/lessons/${encodeURIComponent(topicId)}`,
-      location.origin,
-    ).href;
   }
 
   function effectiveGenericTopicTemplate(

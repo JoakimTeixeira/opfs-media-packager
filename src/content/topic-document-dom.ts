@@ -15,6 +15,7 @@ import type {
   createTopicFileDomService,
 } from "./topic-file-dom.ts";
 import { cleanText } from "./topic-outline-dom.ts";
+import { createTopicDocumentDomCollectionHelpers } from "./topic-document-dom-collection.ts";
 
 type TopicFileDomService = ReturnType<typeof createTopicFileDomService>;
 
@@ -31,6 +32,48 @@ interface TopicDocumentDomDependencies {
   readonly pageUrl: () => string;
 }
 
+function quizGroupStatement(group: Element): string {
+  const ariaLabel = cleanText(group.getAttribute("aria-label") || "");
+
+  if (ariaLabel) {
+    return ariaLabel;
+  }
+
+  const labelledById = cleanText(group.getAttribute("aria-labelledby") || "");
+
+  if (labelledById) {
+    const labelElement = document.getElementById(labelledById);
+    const labelText = cleanText(labelElement?.textContent || "");
+
+    if (labelText) {
+      return labelText;
+    }
+  }
+
+  const innerPrompt = cleanText(
+    group.querySelector("legend, h3, h4, p")?.textContent || "",
+  );
+
+  if (innerPrompt) {
+    return innerPrompt;
+  }
+
+  return cleanText(group.previousElementSibling?.textContent || "");
+}
+
+function combinedDocumentMarkdown(
+  baseMarkdown: string,
+  quizMarkdown: string,
+): string {
+  if (!quizMarkdown) {
+    return baseMarkdown;
+  }
+
+  return baseMarkdown.trim()
+    ? `${baseMarkdown.trimEnd()}\n\n${quizMarkdown}`
+    : quizMarkdown;
+}
+
 export function createTopicDocumentDomService(
   dependencies: TopicDocumentDomDependencies,
 ) {
@@ -44,14 +87,7 @@ export function createTopicDocumentDomService(
     pageUrl,
   } = dependencies;
 
-  const {
-    collectDomActionTextAttachments,
-    collectDomDownloadAttachments,
-    collectDomTopicAnchors,
-    collectDomTopicFileCards,
-    collectDomTopicImages,
-    resolveDomElementUrl,
-  } = fileService;
+  const { resolveDomElementUrl } = fileService;
 
   function classifyDomIframe(
     iframe: Element,
@@ -150,48 +186,6 @@ export function createTopicDocumentDomService(
     );
   }
 
-  function quizGroupStatement(group: Element): string {
-    const ariaLabel = cleanText(group.getAttribute("aria-label") || "");
-
-    if (ariaLabel) {
-      return ariaLabel;
-    }
-
-    const labelledById = cleanText(group.getAttribute("aria-labelledby") || "");
-
-    if (labelledById) {
-      const labelElement = document.getElementById(labelledById);
-      const labelText = cleanText(labelElement?.textContent || "");
-
-      if (labelText) {
-        return labelText;
-      }
-    }
-
-    const innerPrompt = cleanText(
-      group.querySelector("legend, h3, h4, p")?.textContent || "",
-    );
-
-    if (innerPrompt) {
-      return innerPrompt;
-    }
-
-    return cleanText(group.previousElementSibling?.textContent || "");
-  }
-
-  function combinedDocumentMarkdown(
-    baseMarkdown: string,
-    quizMarkdown: string,
-  ): string {
-    if (!quizMarkdown) {
-      return baseMarkdown;
-    }
-
-    return baseMarkdown.trim()
-      ? `${baseMarkdown.trimEnd()}\n\n${quizMarkdown}`
-      : quizMarkdown;
-  }
-
   function extractDomQuizMarkdown(
     root: Element,
     commentsBoundary: Element | null,
@@ -238,90 +232,47 @@ export function createTopicDocumentDomService(
     return formatQuizMarkdown({ title, questions });
   }
 
+  const {
+    findTopicDocumentDomRoots,
+    collectTopicDocumentDomResources,
+    hasTopicDocumentDomContent,
+  } = createTopicDocumentDomCollectionHelpers({
+    fileService,
+    activeTopicDialogRoot,
+    findTopicCommentsBoundary,
+    isOutsideTopicBody,
+    findTopicEditorRoot,
+    collectDomTopicIframes,
+    extractDomQuizMarkdown,
+  });
+
   function extractTopicCompanionDocumentsFromDom(): TopicCompanionDocuments | null {
-    const dialogRoot = activeTopicDialogRoot();
+    const roots = findTopicDocumentDomRoots();
 
-    const containerRoot =
-      dialogRoot || document.querySelector("main, [role=main]");
-
-    const commentsBoundary = containerRoot
-      ? findTopicCommentsBoundary(containerRoot)
-      : null;
-
-    const editorRoot = findTopicEditorRoot(
-      dialogRoot,
-      containerRoot,
-      commentsBoundary,
-    );
-
-    const primaryRoot = editorRoot || containerRoot;
-
-    if (!primaryRoot || isOutsideTopicBody(primaryRoot, null)) {
+    if (!roots) {
       return null;
     }
 
-    const resolvedBoundary =
-      commentsBoundary || findTopicCommentsBoundary(primaryRoot);
-
-    const images = editorRoot
-      ? collectDomTopicImages(editorRoot, resolvedBoundary)
-      : [];
-
-    const files = collectDomDownloadAttachments(
-      containerRoot || primaryRoot,
-      resolvedBoundary,
-    );
-
-    const links: DomTopicLinkInput[] = [];
-
-    if (editorRoot) {
-      collectDomTopicFileCards(editorRoot, resolvedBoundary, images, links);
-      collectDomTopicAnchors(editorRoot, resolvedBoundary, links);
-      collectDomActionTextAttachments(editorRoot, resolvedBoundary, links);
-    }
-
-    const iframeScopes = [
-      ...(editorRoot ? [editorRoot] : []),
-      ...(containerRoot && containerRoot !== editorRoot ? [containerRoot] : []),
-    ];
-
-    const embeddedVideo = collectDomTopicIframes(
-      iframeScopes,
-      resolvedBoundary,
-      links,
-    );
-
     const pageTitle = currentPageHeading();
+    const resources = collectTopicDocumentDomResources(roots, pageTitle);
 
-    const quizMarkdown = extractDomQuizMarkdown(
-      containerRoot || primaryRoot,
-      resolvedBoundary,
-      pageTitle,
-    );
-
-    if (
-      !editorRoot &&
-      !embeddedVideo &&
-      !links.length &&
-      !files.length &&
-      !quizMarkdown
-    ) {
+    if (!hasTopicDocumentDomContent(roots, resources)) {
       return null;
     }
 
     const documents = extractTopicCompanionDocumentsFromLinksAndHtml({
       title: pageTitle,
       pageUrl: location.href,
-      html: editorRoot ? editorRoot.innerHTML : "",
-      images,
-      files,
-      links,
-      embeddedVideo,
+      html: roots.editorRoot ? roots.editorRoot.innerHTML : "",
+      images: resources.images,
+      files: resources.files,
+      links: resources.links,
+      embeddedVideo: resources.embeddedVideo,
     });
 
     const combinedMarkdown = combinedDocumentMarkdown(
       documents.markdown,
-      quizMarkdown,
+      resources.quizMarkdown,
     );
 
     const enrichedDocuments =

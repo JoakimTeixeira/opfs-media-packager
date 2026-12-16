@@ -36,11 +36,16 @@ export function createBrowserDownloadService({
     signal?: AbortSignal,
   ): Promise<string> => {
     try {
-      const registration = (await chrome.runtime.sendMessage({
+      const message = {
         type: "register-download-target",
         url: downloadUrl,
         filename: targetFilename,
-      })) as { ok?: boolean } | undefined;
+      };
+
+      const registration = await chrome.runtime.sendMessage<
+        typeof message,
+        { ok?: boolean } | undefined
+      >(message);
 
       if (!registration?.ok) {
         throw new Error(

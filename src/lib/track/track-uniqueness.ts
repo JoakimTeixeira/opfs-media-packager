@@ -1,6 +1,8 @@
 import { normalizeTopicTitleKey } from "./track-plan.ts";
 import { parseMarkdownHeadingLine } from "../shared/text-normalization.ts";
 
+const MIN_SIGNIFICANT_TITLE_TOKEN_LENGTH = 3;
+
 export interface TopicVideoIdentity {
   readonly key: string;
   readonly url?: string;
@@ -108,7 +110,9 @@ function leadingMarkdownTitle(markdown: string): string {
 }
 
 function significantTitleTokens(normalizedKey: string): readonly string[] {
-  return normalizedKey.split(" ").filter((token) => token.length >= 3);
+  return normalizedKey
+    .split(" ")
+    .filter((token) => token.length >= MIN_SIGNIFICANT_TITLE_TOKEN_LENGTH);
 }
 
 /**

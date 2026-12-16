@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../../lib/security/external-values.ts";
+
 import { test, assert } from "vitest";
 import { harness, extSender } from "./__mocks__/headless-track-scan-setup.ts";
 import { EXT_ID, TRACK_ORIGIN } from "./__mocks__/headless-track-scan-types.ts";
@@ -91,9 +91,9 @@ test("should reject video, subtitle, and companion documents sent after their To
     { type: "list-detections", tabId },
     extSender,
   )) as {
-    streams?: readonly ExternalValue[];
-    subtitles?: readonly ExternalValue[];
-    documents?: ExternalValue;
+    streams?: readonly unknown[];
+    subtitles?: readonly unknown[];
+    documents?: unknown;
   };
 
   assert.strictEqual(state.streams?.length, 0);
@@ -188,14 +188,14 @@ test("should discard an embedded video when its Topic navigates during media res
   await pendingDetection;
 
   const savedState = harness.sessionStore.get(`detections:${tabId}`) as
-    { streams?: readonly ExternalValue[] } | undefined;
+    { streams?: readonly unknown[] } | undefined;
 
   assert.strictEqual(savedState?.streams?.length ?? 0, 0);
 
   const state = (await harness.sendRuntimeMessage(
     { type: "list-detections", tabId },
     extSender,
-  )) as { streams?: readonly ExternalValue[] };
+  )) as { streams?: readonly unknown[] };
 
   assert.strictEqual(state.streams?.length, 0);
 });

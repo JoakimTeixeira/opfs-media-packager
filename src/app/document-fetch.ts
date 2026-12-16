@@ -1,10 +1,11 @@
 import type { TopicFileAsset } from "../lib/materials/topic-assets.ts";
 import { isAbortError } from "../download-display.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
-import type { ThrownValue } from "../lib/security/external-values.ts";
+
 import { isValidDocumentPayload } from "./document-format.ts";
 
 const MAX_DOCUMENT_PROGRESS_PERCENT = 95;
+const MIN_DOCUMENT_PROGRESS_PERCENT = 5;
 
 async function fetchWithCredentialFallback(
   safeUrl: string,
@@ -40,7 +41,7 @@ async function readDocumentResponse(
   if (!reader) {
     const completeResponseBytes = new Uint8Array(await response.arrayBuffer());
 
-    onProgress?.(95);
+    onProgress?.(MAX_DOCUMENT_PROGRESS_PERCENT);
 
     return completeResponseBytes;
   }
@@ -65,9 +66,9 @@ async function readDocumentResponse(
 
     onProgress?.(
       Math.min(
-        95,
+        MAX_DOCUMENT_PROGRESS_PERCENT,
         Math.max(
-          5,
+          MIN_DOCUMENT_PROGRESS_PERCENT,
           documentResponsePercentage(state.receivedBytes, totalBytes),
         ),
       ),
@@ -82,7 +83,7 @@ async function readDocumentResponse(
     offsetState.byteOffset += chunk.byteLength;
   }
 
-  onProgress?.(95);
+  onProgress?.(MAX_DOCUMENT_PROGRESS_PERCENT);
 
   return bytes;
 }
@@ -150,7 +151,7 @@ export async function fetchDocumentFile(
       Boolean(value) && all.indexOf(value) === index,
   );
 
-  const errorState: { lastError: ThrownValue } = { lastError: null };
+  const errorState: { lastError: unknown } = { lastError: null };
 
   for (const candidateUrl of candidates) {
     try {

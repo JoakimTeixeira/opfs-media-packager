@@ -1,8 +1,4 @@
-import {
-  externalRecord,
-  type ExternalRecord,
-  type ExternalValue,
-} from "../security/external-values.ts";
+import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
 import {
   activeStorageBlobUrl,
   basenameFromString,
@@ -58,7 +54,7 @@ function isImageAttachment(
 }
 
 function firstResolvedUrl(
-  candidates: readonly ExternalValue[],
+  candidates: readonly unknown[],
   pageUrl: string,
 ): string | null {
   for (const candidate of candidates) {
@@ -208,7 +204,7 @@ function buildAttachedDocumentAsset(
 }
 
 function collectSingleAttachment(
-  rawEntry: ExternalValue,
+  rawEntry: unknown,
   pageUrl: string,
   collector: DocumentCollector,
   seenSignedIds: Set<string>,
@@ -284,7 +280,7 @@ function collectSingleAttachment(
 }
 
 export function collectAttachments(
-  entries: ExternalValue,
+  entries: unknown,
   pageUrl: string,
   collector: DocumentCollector,
   seenSignedIds: Set<string>,
@@ -299,8 +295,8 @@ export function collectAttachments(
 }
 
 function attachmentEntriesFromPayload(
-  payload: ExternalValue,
-): readonly ExternalValue[] {
+  payload: unknown,
+): readonly unknown[] {
   if (Array.isArray(payload)) {
     return payload;
   }
@@ -315,7 +311,7 @@ function attachmentEntriesFromPayload(
  * bare attachment record array into `TopicCompanionDocuments`.
  */
 export function extractTopicFileAttachments(
-  payload: ExternalValue,
+  payload: unknown,
   pageUrl: string,
 ): TopicCompanionDocuments {
   const collector = createDocumentCollector();

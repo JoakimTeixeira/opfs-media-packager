@@ -16,6 +16,9 @@ import {
   prefixedDocumentFilename,
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
+
+const MAX_DOCUMENT_WARNING_NAMES = 3;
+
 import {
   annotateMarkdownWithDownloadedArtifacts,
   cleanTopicMarkdown,
@@ -24,6 +27,61 @@ import type { TopicResourceDownloadOptions } from "./track-download-types.ts";
 import { repairDoubleEncodedUtf8 } from "../lib/subtitles/subtitle-encoding.ts";
 
 type TopicDocumentDownloadOptions = TopicResourceDownloadOptions;
+
+function createDocumentBatchContext(
+  topicTitle: string,
+  signal: AbortSignal,
+  extraOrdinals: ReturnType<typeof assignExtraMaterialOrdinals>,
+  options?: TopicDocumentDownloadOptions,
+): DocumentBatchContext {
+  return {
+    topicTitle,
+    topicOrder: options?.topicOrder ?? 0,
+    extraNoteOrdinals: extraOrdinals.notes,
+    ordinalBySource: extraOrdinals.bySource,
+    signal,
+    usedFilenames: new Set<string>(),
+    downloadedDocumentsByKey:
+      options?.downloadedDocumentsByKey ??
+      new Map<string, DownloadedDocumentRecord>(),
+    topicArtifacts: [],
+    currentFolderPath: options?.currentFolderPath ?? [],
+    warnings: [],
+    resourceIdFor: options?.resourceIdFor ?? (() => null),
+    onResourceState: options?.onResourceState ?? (() => {}),
+    activeResourceId: null,
+    onStepDone: options?.onStepDone,
+  };
+}
+
+function addSavedVideoArtifacts(
+  context: DocumentBatchContext,
+  savedVideos: TopicDocumentDownloadOptions["savedVideos"],
+): void {
+  for (const savedVideo of savedVideos ?? []) {
+    if (savedVideo.sourceUrl && savedVideo.filename) {
+      context.topicArtifacts.push({
+        kind: "video",
+        url: savedVideo.sourceUrl,
+        filename: savedVideo.filename,
+        ...(savedVideo.alreadyDownloaded ? { alreadyDownloaded: true } : {}),
+      });
+    }
+  }
+}
+
+function reportDocumentWarnings(
+  warnings: readonly string[],
+  setWarningMessage: (message: string) => void,
+): void {
+  if (!warnings.length) {
+    return;
+  }
+
+  setWarningMessage(
+    `Skipped ${warnings.length} unavailable document${warnings.length === 1 ? "" : "s"} (${warnings.slice(0, MAX_DOCUMENT_WARNING_NAMES).join(", ")}).`,
+  );
+}
 
 interface TopicDocumentDownloadDependencies {
   readonly downloadFiles: (
@@ -120,46 +178,22 @@ export function createTopicDocumentDownloadService({
       return 0;
     }
 
-    const usedFilenames = new Set<string>();
-    const warnings: string[] = [];
-
     const extraOrdinals = assignExtraMaterialOrdinals(
       options?.extraVideoSources ?? [],
       (documents.extraNotes ?? []).map((note) => note.sourceUrl),
       collectDocumentSourceUrls(documents),
     );
 
-    const context: DocumentBatchContext = {
+    const context = createDocumentBatchContext(
       topicTitle,
-      topicOrder: options?.topicOrder ?? 0,
-      extraNoteOrdinals: extraOrdinals.notes,
-      ordinalBySource: extraOrdinals.bySource,
       signal,
-      usedFilenames,
-      downloadedDocumentsByKey:
-        options?.downloadedDocumentsByKey ??
-        new Map<string, DownloadedDocumentRecord>(),
-      topicArtifacts: [],
-      currentFolderPath: options?.currentFolderPath ?? [],
-      warnings,
-      resourceIdFor: options?.resourceIdFor ?? (() => null),
-      onResourceState: options?.onResourceState ?? (() => {}),
-      activeResourceId: null,
-      onStepDone: options?.onStepDone,
-    };
+      extraOrdinals,
+      options,
+    );
 
     const counts = { saved: 0 };
 
-    for (const savedVideo of options?.savedVideos ?? []) {
-      if (savedVideo.sourceUrl && savedVideo.filename) {
-        context.topicArtifacts.push({
-          kind: "video",
-          url: savedVideo.sourceUrl,
-          filename: savedVideo.filename,
-          ...(savedVideo.alreadyDownloaded ? { alreadyDownloaded: true } : {}),
-        });
-      }
-    }
+    addSavedVideoArtifacts(context, options?.savedVideos);
 
     counts.saved += await downloadFiles(documents.pdfs, context, "pdf");
 
@@ -189,11 +223,7 @@ export function createTopicDocumentDownloadService({
       context,
     );
 
-    if (warnings.length) {
-      setWarningMessage(
-        `Skipped ${warnings.length} unavailable document${warnings.length === 1 ? "" : "s"} (${warnings.slice(0, 3).join(", ")}).`,
-      );
-    }
+    reportDocumentWarnings(context.warnings, setWarningMessage);
 
     return counts.saved;
   }

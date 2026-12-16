@@ -28,6 +28,107 @@ interface OverviewOutlineDependencies {
   readonly sidebarTrackTitle: () => string;
 }
 
+function overviewSectionTitle(
+  anchor: Element,
+  overviewRoot: Element | null,
+): string {
+  for (const ancestor of ancestorChainWithin(anchor, overviewRoot)) {
+    const header = ancestor.querySelector(
+      ":scope > h3, :scope > button, :scope > [role=button], :scope > [class*=header]",
+    );
+
+    const candidate = header || ancestor.previousElementSibling;
+
+    if (!candidate) {
+      continue;
+    }
+
+    const headingLine = elementTextLines(candidate).find(
+      (line) =>
+        isSectionHeadingText(line) &&
+        !/^\d+$/.test(line) &&
+        !TOPIC_BADGE_PATTERN.test(line) &&
+        !TOPIC_BADGE_SUFFIX_PATTERN.test(line),
+    );
+
+    if (headingLine) {
+      return headingLine;
+    }
+  }
+
+  return sidebarSectionTitle(anchor);
+}
+
+function spaceSlugFromPath(pathname: string): string {
+  return /^\/c\/([^/]+)\/?$/i.exec(pathname)?.[1]?.toLowerCase() || "";
+}
+
+function spacePostItemTitle(anchor: Element): string {
+  const headingText = cleanText(
+    anchor.querySelector("h1, h2, h3")?.textContent || "",
+  );
+
+  const rawText =
+    headingText || cleanText(elementTextLines(anchor).join(" ")) || "";
+
+  const stripped = rawText.replace(/^\d{1,2}:\d{2}\s+/, "").trim();
+
+  return stripped || rawText;
+}
+
+interface SpacePostAnchor {
+  readonly id: string;
+  readonly url: string;
+  readonly title: string;
+}
+
+function collectSpacePostAnchors(
+  root: Element,
+  current: URL,
+  currentSlug: string,
+): {
+  readonly slugCounts: Map<string, number>;
+  readonly bestAnchors: Map<string, SpacePostAnchor>;
+} {
+  const postLinkPattern = /^\/c\/([^/]+)\/(?!sections\/?$)([^/?#]+)\/?$/i;
+  const slugCounts = new Map<string, number>();
+  const bestAnchors = new Map<string, SpacePostAnchor>();
+
+  for (const anchor of root.querySelectorAll("a[href]")) {
+    if (anchor.closest("header, nav, aside, footer, [role=complementary]")) {
+      continue;
+    }
+
+    const url = tryParseUrl(anchor.getAttribute("href") || "", current);
+
+    if (url?.origin !== current.origin) {
+      continue;
+    }
+
+    const match = postLinkPattern.exec(url.pathname);
+
+    if (match?.[1].toLowerCase() !== currentSlug) {
+      continue;
+    }
+
+    const slugKey = decodeURIComponent(match[2]).toLowerCase();
+
+    slugCounts.set(slugKey, (slugCounts.get(slugKey) || 0) + 1);
+    const outlineTopicTitle = spacePostItemTitle(anchor);
+    const existing = bestAnchors.get(slugKey);
+
+    if (!existing || outlineTopicTitle.length > existing.title.length) {
+      bestAnchors.set(slugKey, {
+        id: match[2],
+        url: new URL(url.pathname, current.origin).href,
+        title: outlineTopicTitle,
+      });
+    }
+  }
+
+  return { slugCounts, bestAnchors };
+}
+
 export function createOverviewOutlineService(
   dependencies: OverviewOutlineDependencies,
 ) {
@@ -35,37 +136,6 @@ export function createOverviewOutlineService(
     dependencies;
 
   const topicIdentifierCaptureIndex = 3;
-
-  function overviewSectionTitle(
-    anchor: Element,
-    overviewRoot: Element | null,
-  ): string {
-    for (const ancestor of ancestorChainWithin(anchor, overviewRoot)) {
-      const header = ancestor.querySelector(
-        ":scope > h3, :scope > button, :scope > [role=button], :scope > [class*=header]",
-      );
-
-      const candidate = header || ancestor.previousElementSibling;
-
-      if (!candidate) {
-        continue;
-      }
-
-      const headingLine = elementTextLines(candidate).find(
-        (line) =>
-          isSectionHeadingText(line) &&
-          !/^\d+$/.test(line) &&
-          !TOPIC_BADGE_PATTERN.test(line) &&
-          !TOPIC_BADGE_SUFFIX_PATTERN.test(line),
-      );
-
-      if (headingLine) {
-        return headingLine;
-      }
-    }
-
-    return sidebarSectionTitle(anchor);
-  }
 
   function overviewTrackTitle(): string {
     const cleaned = firstNonEmptyHeading(document, [
@@ -78,10 +148,6 @@ export function createOverviewOutlineService(
     }
 
     return sidebarTrackTitle();
-  }
-
-  function spaceSlugFromPath(pathname: string): string {
-    return /^\/c\/([^/]+)\/?$/i.exec(pathname)?.[1]?.toLowerCase() || "";
   }
 
   function buildOverviewTrackOutline(): TrackOutline | null {
@@ -143,19 +209,6 @@ export function createOverviewOutlineService(
     return assembleTrackOutline(overviewTrackTitle(), [...byTopic.values()]);
   }
 
-  function spacePostItemTitle(anchor: Element): string {
-    const headingText = cleanText(
-      anchor.querySelector("h1, h2, h3")?.textContent || "",
-    );
-
-    const rawText =
-      headingText || cleanText(elementTextLines(anchor).join(" ")) || "";
-
-    const stripped = rawText.replace(/^\d{1,2}:\d{2}\s+/, "").trim();
-
-    return stripped || rawText;
-  }
-
   function buildSpacePostsDomOutline(): TrackOutline | null {
     const currentSlug = spaceSlugFromPath(location.pathname);
 
@@ -170,50 +223,15 @@ export function createOverviewOutlineService(
       return null;
     }
 
-    const postLinkPattern = /^\/c\/([^/]+)\/(?!sections\/?$)([^/?#]+)\/?$/i;
-
     const isPastEventsView =
       new URLSearchParams(location.search).get("pastEvents") === "true" ||
       Boolean(root.querySelector('a[href*="pastEvents="]'));
 
-    const slugCounts = new Map<string, number>();
-
-    const bestAnchors = new Map<
-      string,
-      { readonly id: string; readonly url: string; title: string }
-    >();
-
-    for (const anchor of root.querySelectorAll("a[href]")) {
-      if (anchor.closest("header, nav, aside, footer, [role=complementary]")) {
-        continue;
-      }
-
-      const url = tryParseUrl(anchor.getAttribute("href") || "", current);
-
-      if (url?.origin !== current.origin) {
-        continue;
-      }
-
-      const match = postLinkPattern.exec(url.pathname);
-
-      if (match?.[1].toLowerCase() !== currentSlug) {
-        continue;
-      }
-
-      const slugKey = decodeURIComponent(match[2]).toLowerCase();
-
-      slugCounts.set(slugKey, (slugCounts.get(slugKey) || 0) + 1);
-      const outlineTopicTitle = spacePostItemTitle(anchor);
-      const existing = bestAnchors.get(slugKey);
-
-      if (!existing || outlineTopicTitle.length > existing.title.length) {
-        bestAnchors.set(slugKey, {
-          id: match[2],
-          url: new URL(url.pathname, current.origin).href,
-          title: outlineTopicTitle,
-        });
-      }
-    }
+    const { slugCounts, bestAnchors } = collectSpacePostAnchors(
+      root,
+      current,
+      currentSlug,
+    );
 
     const isCardLayout = [...slugCounts.values()].some((count) => count >= 2);
 
@@ -228,7 +246,7 @@ export function createOverviewOutlineService(
       (entry, index) => ({
         id: entry.id,
         url: entry.url,
-        fileTitle: `${index + 1}. ${entry.title || cleanText(entry.id.replace(/-/g, " "))}`,
+        fileTitle: `${index + 1}. ${entry.title || cleanText(entry.id.replaceAll("-", " "))}`,
         folderPath: [rootFolder],
       }),
     );

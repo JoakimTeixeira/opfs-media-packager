@@ -5,10 +5,14 @@ import type {
 import type { TopicFileAsset } from "../lib/materials/topic-assets.ts";
 import type { DownloadedArtifactAnnotation } from "../lib/materials/topic-markdown.ts";
 
+type CompanionDocumentKind = "diagram" | "slides" | "note";
+
+type DownloadedDocumentKind = TopicFileAsset["kind"] | CompanionDocumentKind;
+
 export interface DownloadedDocumentRecord {
   readonly url: string;
   readonly canonicalKey: string;
-  readonly kind: TopicFileAsset["kind"] | "diagram" | "slides" | "note";
+  readonly kind: DownloadedDocumentKind;
   readonly filename: string;
   readonly folderPath: readonly string[];
   readonly status: "downloaded" | "failed";

@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../security/external-values.ts";
+
 import { safeHttpsUrl } from "../security/security.ts";
 
 const VIMEO_PLAYER_HOST = /^player\.vimeo\.com$/i;
@@ -81,7 +81,7 @@ function unwrapIframelyTarget(parsed: URL): string | null {
 }
 
 /** Normalizes a supported embedded iframe video player or wrapper URL into canonical HTTPS. */
-export function normalizeEmbedPlayerUrl(value: ExternalValue): string | null {
+export function normalizeEmbedPlayerUrl(value: unknown): string | null {
   const parsed = safeHttpsUrl(value);
 
   if (!parsed) {
@@ -118,11 +118,11 @@ export function normalizeEmbedPlayerUrl(value: ExternalValue): string | null {
   return canonical.href;
 }
 
-export function isEmbeddedVideoPlayerUrl(value: ExternalValue): boolean {
+export function isEmbeddedVideoPlayerUrl(value: unknown): boolean {
   return normalizeEmbedPlayerUrl(value) !== null;
 }
 
-export function isDirectEmbedPlayerUrl(value: ExternalValue): boolean {
+export function isDirectEmbedPlayerUrl(value: unknown): boolean {
   const normalized = normalizeEmbedPlayerUrl(value);
 
   if (!normalized) {
@@ -139,7 +139,7 @@ export function isDirectEmbedPlayerUrl(value: ExternalValue): boolean {
 
 /** Extracts the underlying Vimeo share URL from an Iframely wrapper URL. */
 export function unwrapEmbedWrapperFallbackUrl(
-  value: ExternalValue,
+  value: unknown,
 ): string | null {
   const parsed = safeHttpsUrl(value);
 

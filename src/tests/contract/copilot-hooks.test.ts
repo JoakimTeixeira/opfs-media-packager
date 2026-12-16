@@ -1,4 +1,4 @@
-import type { ExternalValue } from "../../lib/security/external-values.ts";
+
 import { spawnSync } from "node:child_process";
 import nodeFs from "node:fs";
 import path from "node:path";
@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const hookScript = path.resolve("scripts/copilot-hooks.ts");
 const fixturePath = path.resolve("src/tests/contract/copilot-hook-fixture.md");
 
-function runHook(event: ExternalValue): Record<string, ExternalValue> {
+function runHook(event: unknown): Record<string, unknown> {
   const result = spawnSync(process.execPath, [hookScript], {
     encoding: "utf8",
     input: JSON.stringify(event),
@@ -17,7 +17,7 @@ function runHook(event: ExternalValue): Record<string, ExternalValue> {
     throw new Error(result.stderr);
   }
 
-  return JSON.parse(result.stdout) as Record<string, ExternalValue>;
+  return JSON.parse(result.stdout) as Record<string, unknown>;
 }
 
 describe("Copilot hook policy", () => {
@@ -27,6 +27,7 @@ describe("Copilot hook policy", () => {
     "git checkout -- src/app.ts",
     "git restore README.md",
     "rm -rf ./generated",
+    "rm --recursive --force ./generated",
     "Remove-Item ./generated -Recurse -Force",
     "rd /s /q generated",
     "del /s /q generated",

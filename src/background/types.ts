@@ -1,9 +1,5 @@
 import type { UsableTrackTopic } from "../lib/track/track-plan.ts";
-import type {
-  ExternalValue,
-  ExternalRecord,
-  ThrownValue,
-} from "../lib/security/external-values.ts";
+import type { ExternalRecord } from "../lib/security/external-values.ts";
 import type { VideoQualityOption } from "../lib/media/hls-master.ts";
 import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
 
@@ -11,7 +7,7 @@ export type TimerHandle = ReturnType<typeof setTimeout>;
 
 export type TrackTopic = UsableTrackTopic;
 
-export type RuntimeMessageResponse = (response?: ExternalValue) => void;
+export type RuntimeMessageResponse = (response?: unknown) => void;
 
 export type RuntimeMessageHandler = (
   message: ExternalRecord,
@@ -28,12 +24,12 @@ export interface SubtitleTrack {
 export type SubtitleCandidate =
   | string
   | {
-      readonly url?: ExternalValue;
-      readonly webvtt_file_url?: ExternalValue;
-      readonly transcript_url?: ExternalValue;
-      readonly transcript?: ExternalValue;
-      readonly language?: ExternalValue;
-      readonly label?: ExternalValue;
+      readonly url?: unknown;
+      readonly webvtt_file_url?: unknown;
+      readonly transcript_url?: unknown;
+      readonly transcript?: unknown;
+      readonly language?: unknown;
+      readonly label?: unknown;
     };
 
 export interface TopicExtraVideo {
@@ -66,6 +62,12 @@ export type ProbeStreamFactory = (
   tabId: number,
 ) => Promise<ProbedStream | null>;
 
+export interface StoreDiscoveredTopicOptions {
+  readonly appendDistinctVideo?: boolean;
+  readonly linkedPostMode?: boolean;
+  readonly rejectDuplicateFromOtherTopic?: boolean;
+}
+
 export interface TrackProbeTopicStorage {
   readonly incrementCheckedTopicCount: (
     scanId: string,
@@ -74,7 +76,13 @@ export interface TrackProbeTopicStorage {
     scanId: string,
     topicIndex: number,
     stream: ProbedStream,
-    countChecked?: boolean,
+    options?: StoreDiscoveredTopicOptions,
+  ) => Promise<void>;
+  readonly storeDiscoveredTopicAndAdvance: (
+    scanId: string,
+    topicIndex: number,
+    stream: ProbedStream,
+    options?: StoreDiscoveredTopicOptions,
   ) => Promise<void>;
   readonly documentsOnlyStream: (
     topicIndex: number,
@@ -114,13 +122,13 @@ export interface TrackScan {
 }
 
 export interface TrackStreamSignal {
-  readonly url?: ExternalValue;
-  readonly mediaUrl?: ExternalValue;
-  readonly embedUrl?: ExternalValue;
+  readonly url?: unknown;
+  readonly mediaUrl?: unknown;
+  readonly embedUrl?: unknown;
   readonly subtitles?: readonly SubtitleCandidate[];
-  readonly linkedTitle?: ExternalValue;
-  readonly sourceUrl?: ExternalValue;
-  readonly documents?: ExternalValue;
+  readonly linkedTitle?: unknown;
+  readonly sourceUrl?: unknown;
+  readonly documents?: unknown;
 }
 
 export interface PageMediaResponse {
@@ -130,7 +138,7 @@ export interface PageMediaResponse {
 
 export interface PendingPageMediaRequest {
   readonly resolve: (value: PageMediaResponse) => void;
-  readonly reject: (reason?: ThrownValue) => void;
+  readonly reject: (reason?: unknown) => void;
   readonly timeout: TimerHandle;
   readonly tabId: number;
 }
@@ -157,7 +165,7 @@ export interface ActiveHeadlessProbe {
     partial?: boolean,
   ) => void;
   readonly onDone: (
-    unresolvedIndices: readonly ExternalValue[],
+    unresolvedIndices: readonly unknown[],
     unresolvedLinks?: ExternalRecord,
     rateLimited?: boolean,
     unresolvedLinkLists?: ExternalRecord,
