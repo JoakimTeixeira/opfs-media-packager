@@ -77,7 +77,12 @@ if (basename(process.argv[1] ?? "") === "sonar-scan.ts") {
       );
     }
 
-    await reportSonarResults({ serverUrl, token, projectKey });
+    await reportSonarResults({
+      serverUrl,
+      token,
+      projectKey,
+      requireZeroFindings: environment.SONAR_REQUIRE_ZERO_FINDINGS === "1",
+    });
   })().then(
     () => undefined,
     (error: unknown) => error,

@@ -2,6 +2,50 @@ import { describe, expect, test, vi } from "vitest";
 import { reportSonarResults } from "../../../../scripts/sonar-results.ts";
 
 describe("SonarQube analysis result reporting", () => {
+  test("should reject unresolved findings when zero findings are required", async () => {
+    const fetchAnalysis = async (
+      input: RequestInfo | URL,
+    ): Promise<Response> => {
+      const requestUrl = new URL(
+        input instanceof Request ? input.url : String(input),
+      );
+
+      if (requestUrl.pathname.endsWith("/api/qualitygates/project_status")) {
+        return jsonResponse({ projectStatus: { status: "OK" } });
+      }
+
+      if (requestUrl.pathname.endsWith("/api/issues/search")) {
+        return jsonResponse({
+          issues: [
+            {
+              component: "project:src/example.ts",
+              key: "issue",
+              message: "Example",
+              rule: "typescript:S1",
+              severity: "MAJOR",
+            },
+          ],
+          paging: { total: 1 },
+        });
+      }
+
+      return jsonResponse({ hotspots: [], paging: { total: 0 } });
+    };
+
+    await expect(
+      reportSonarResults({
+        serverUrl: "http://localhost:9000",
+        token: "local-sonar-token",
+        projectKey: "opfs-media-packager",
+        fetchImpl: fetchAnalysis,
+        logger: { log: vi.fn(), error: vi.fn() },
+        requireZeroFindings: true,
+      }),
+    ).rejects.toThrow(
+      "Resolve SonarQube issues and review security hotspots before committing.",
+    );
+  });
+
   test("should list every unresolved issue and hotspot after a passed gate", async () => {
     const fetchAnalysis = vi.fn(
       async (input: RequestInfo | URL, _init?: RequestInit) => {

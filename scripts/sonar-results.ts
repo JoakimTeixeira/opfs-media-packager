@@ -37,6 +37,7 @@ interface SonarResultsDependencies {
   readonly projectKey: string;
   readonly fetchImpl?: typeof fetch;
   readonly logger?: SonarResultsLogger;
+  readonly requireZeroFindings?: boolean;
 }
 
 interface SonarSearchOptions<Value> {
@@ -63,6 +64,7 @@ export async function reportSonarResults({
   projectKey,
   fetchImpl = fetch,
   logger = console,
+  requireZeroFindings = false,
 }: SonarResultsDependencies): Promise<void> {
   const [issues, hotspots, qualityGateResponse] = await Promise.all([
     fetchAllPages({
@@ -133,6 +135,12 @@ export async function reportSonarResults({
   if (qualityGateStatus !== "OK") {
     throw new Error(
       `SonarQube quality gate status is ${String(qualityGateStatus)}.`,
+    );
+  }
+
+  if (requireZeroFindings && (issues.length || hotspots.length)) {
+    throw new Error(
+      "Resolve SonarQube issues and review security hotspots before committing.",
     );
   }
 }
