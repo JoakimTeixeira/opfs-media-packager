@@ -46,9 +46,9 @@ export function createPageLocationReporter(
       return;
     }
 
-    const navigated = Boolean(dependencies.state.lastReportedPageUrl);
+    const hasNavigated = Boolean(dependencies.state.lastReportedPageUrl);
 
-    if (navigated) {
+    if (hasNavigated) {
       resetSubtitleTrackingForNavigation();
     }
 
@@ -59,7 +59,7 @@ export function createPageLocationReporter(
     dependencies.offscreenOutlineState.cachedOutline = null;
     dependencies.sendPageLocation(location.href);
 
-    if (navigated && globalThis.top === globalThis.self) {
+    if (hasNavigated && globalThis.top === globalThis.self) {
       setTimeout(
         () => dependencies.reportTrackOutline(true),
         TOP_LEVEL_NAVIGATION_REPORT_DELAY_MS,

@@ -20,7 +20,7 @@ export function createBrowserDownloadService({
   readonly save: (
     contents: Blob | Uint8Array | string,
     outputName: string,
-    type: string,
+    mediaType: string,
     signal?: AbortSignal,
   ) => Promise<string>;
   readonly runRegisteredDownload: (
@@ -36,18 +36,18 @@ export function createBrowserDownloadService({
     signal?: AbortSignal,
   ): Promise<string> => {
     try {
-      const message = {
+      const registrationMessage = {
         type: "register-download-target",
         url: downloadUrl,
         filename: targetFilename,
       };
 
-      const registration = await chrome.runtime.sendMessage<
-        typeof message,
+      const registrationResult = await chrome.runtime.sendMessage<
+        typeof registrationMessage,
         { ok?: boolean } | undefined
-      >(message);
+      >(registrationMessage);
 
-      if (!registration?.ok) {
+      if (!registrationResult?.ok) {
         throw new Error(
           "Chrome could not prepare the requested download name.",
         );
@@ -62,11 +62,11 @@ export function createBrowserDownloadService({
 
       await waitForBrowserDownload(downloadId, signal, updateProgress);
 
-      const savedItems = await chrome.downloads
+      const savedDownloads = await chrome.downloads
         .search({ id: downloadId })
         .catch(() => []);
 
-      return basenameFromString(savedItems[0]?.filename || "");
+      return basenameFromString(savedDownloads[0]?.filename || "");
     } finally {
       chrome.runtime
         .sendMessage({ type: "release-download-target", url: downloadUrl })
@@ -77,7 +77,7 @@ export function createBrowserDownloadService({
   const save = async (
     contents: Blob | Uint8Array | string,
     outputName: string,
-    type: string,
+    mediaType: string,
     signal?: AbortSignal,
   ): Promise<string> => {
     const targetFilename = downloadRelativePath(currentSubfolder(), outputName);
@@ -85,21 +85,21 @@ export function createBrowserDownloadService({
     const blob =
       contents instanceof Blob
         ? contents
-        : new Blob([contents as BlobPart], { type });
+        : new Blob([contents as BlobPart], { type: mediaType });
 
     const objectUrl = URL.createObjectURL(blob);
 
     try {
-      const actualBasename = await runRegisteredDownload(
+      const savedBasename = await runRegisteredDownload(
         objectUrl,
         targetFilename,
         signal,
       );
 
-      const savedOutputName = actualBasename || outputName;
+      const savedOutputName = savedBasename || outputName;
 
       recordDownloadedPath(
-        actualBasename
+        savedBasename
           ? downloadRelativePath(currentSubfolder(), savedOutputName)
           : targetFilename,
       );
@@ -111,22 +111,22 @@ export function createBrowserDownloadService({
   };
 
   const withTabKeepAlive = async <T>(task: () => Promise<T>): Promise<T> => {
-    const nextDepth = getKeepAliveDepth() + 1;
+    const nextKeepAliveDepth = getKeepAliveDepth() + 1;
 
-    setKeepAliveDepth(nextDepth);
+    setKeepAliveDepth(nextKeepAliveDepth);
 
-    if (nextDepth === 1) {
+    if (nextKeepAliveDepth === 1) {
       await setDownloadTabKeepAlive(true);
     }
 
     try {
       return await task();
     } finally {
-      const remainingDepth = Math.max(0, getKeepAliveDepth() - 1);
+      const remainingKeepAliveDepth = Math.max(0, getKeepAliveDepth() - 1);
 
-      setKeepAliveDepth(remainingDepth);
+      setKeepAliveDepth(remainingKeepAliveDepth);
 
-      if (remainingDepth === 0) {
+      if (remainingKeepAliveDepth === 0) {
         await setDownloadTabKeepAlive(false);
       }
     }

@@ -39,17 +39,17 @@ export function createDocumentCollector(): DocumentCollector {
     asset: TopicFileAsset,
     extraAliases: readonly (string | null)[] = [],
   ): void => {
-    const candidates = [
+    const candidateImageUrls = [
       asset.url,
       asset.fallbackUrl ?? null,
       ...extraAliases,
-    ].filter((value): value is string => Boolean(value));
+    ].filter((candidateUrl): candidateUrl is string => Boolean(candidateUrl));
 
-    if (candidates.some((candidate) => seenImages.has(candidate))) {
+    if (candidateImageUrls.some((candidate) => seenImages.has(candidate))) {
       return;
     }
 
-    for (const candidate of candidates) {
+    for (const candidate of candidateImageUrls) {
       seenImages.add(candidate);
     }
 
@@ -75,40 +75,40 @@ export function createDocumentCollector(): DocumentCollector {
   };
 
   const addLink = (rawUrl: string, title: string, pageUrl: string): void => {
-    const resolved = resolveSafeUrl(rawUrl, pageUrl);
+    const resolvedUrl = resolveSafeUrl(rawUrl, pageUrl);
 
-    if (!resolved) {
+    if (!resolvedUrl) {
       return;
     }
 
-    const pathname = new URL(resolved).pathname;
+    const urlPathname = new URL(resolvedUrl).pathname;
 
-    if (PDF_EXTENSION_PATTERN.test(pathname)) {
-      const directBlob = activeStorageBlobUrl(resolved);
+    if (PDF_EXTENSION_PATTERN.test(urlPathname)) {
+      const directStorageUrl = activeStorageBlobUrl(resolvedUrl);
 
       addPdf({
         kind: "pdf",
-        url: resolved,
-        ...(directBlob && directBlob !== resolved
-          ? { fallbackUrl: directBlob }
+        url: resolvedUrl,
+        ...(directStorageUrl && directStorageUrl !== resolvedUrl
+          ? { fallbackUrl: directStorageUrl }
           : {}),
-        filename: filenameFromUrl(resolved, "document.pdf"),
+        filename: filenameFromUrl(resolvedUrl, "document.pdf"),
       });
 
       return;
     }
 
-    if (isSlidesDeckUrl(resolved, title)) {
-      if (seenSlides.has(resolved)) {
+    if (isSlidesDeckUrl(resolvedUrl, title)) {
+      if (seenSlides.has(resolvedUrl)) {
         return;
       }
 
-      seenSlides.add(resolved);
+      seenSlides.add(resolvedUrl);
 
       slides.push(
         Object.freeze({
           kind: "slides",
-          url: resolved,
+          url: resolvedUrl,
           title: title.trim() || "Slides",
         }),
       );
@@ -116,17 +116,17 @@ export function createDocumentCollector(): DocumentCollector {
       return;
     }
 
-    if (isExcalidrawUrl(resolved)) {
-      if (seenDiagrams.has(resolved)) {
+    if (isExcalidrawUrl(resolvedUrl)) {
+      if (seenDiagrams.has(resolvedUrl)) {
         return;
       }
 
-      seenDiagrams.add(resolved);
+      seenDiagrams.add(resolvedUrl);
 
       diagrams.push(
         Object.freeze({
           kind: "diagram",
-          url: resolved,
+          url: resolvedUrl,
           title: title.trim() || "Excalidraw diagram",
         }),
       );

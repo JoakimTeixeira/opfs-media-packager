@@ -29,15 +29,15 @@ export interface TrackOutline {
 export function usableTrackTopics(
   topics: readonly TrackTopicInput[],
 ): readonly UsableTrackTopic[] {
-  const seen = new Set<string>();
+  const seenTopicIds = new Set<string>();
 
   return Object.freeze(
     topics.flatMap((topic): UsableTrackTopic[] => {
-      if (!topic.id || !topic.url || seen.has(topic.id)) {
+      if (!topic.id || !topic.url || seenTopicIds.has(topic.id)) {
         return [];
       }
 
-      seen.add(topic.id);
+      seenTopicIds.add(topic.id);
 
       const navigationIndex =
         typeof topic.navigationIndex === "number" &&
@@ -94,10 +94,15 @@ export function trackRootFolderName(
     return title;
   }
 
-  const haystack = [title, urlPathnameWords(pageUrl)].filter(Boolean).join(" ");
+  const titleAndPathWords = [title, urlPathnameWords(pageUrl)]
+    .filter(Boolean)
+    .join(" ");
 
-  const matched = ROOT_PREFIX_RULES.find(([pattern]) => pattern.test(haystack));
-  const label = matched ? matched[1] : "Track";
+  const matchingPrefixRule = ROOT_PREFIX_RULES.find(([pattern]) =>
+    pattern.test(titleAndPathWords),
+  );
+
+  const label = matchingPrefixRule ? matchingPrefixRule[1] : "Track";
 
   return `(${label}) ${title}`;
 }
@@ -117,16 +122,16 @@ export function normalizeTopicTitleKey(value: string): string {
     .toLowerCase();
 }
 
-function isBrandVariantPair(left: string, right: string): boolean {
-  if (left === right) {
+function isBrandVariantPair(firstBrand: string, secondBrand: string): boolean {
+  if (firstBrand === secondBrand) {
     return true;
   }
 
-  if (right.length >= 4 && left.startsWith(right)) {
+  if (secondBrand.length >= 4 && firstBrand.startsWith(secondBrand)) {
     return true;
   }
 
-  return left.length >= 4 && right.startsWith(left);
+  return firstBrand.length >= 4 && secondBrand.startsWith(firstBrand);
 }
 
 /**

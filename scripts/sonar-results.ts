@@ -64,7 +64,7 @@ export async function reportSonarResults({
   fetchImpl = fetch,
   logger = console,
 }: SonarResultsDependencies): Promise<void> {
-  const [issues, hotspots, qualityGate] = await Promise.all([
+  const [issues, hotspots, qualityGateResponse] = await Promise.all([
     fetchAllPages({
       serverUrl,
       token,
@@ -95,12 +95,12 @@ export async function reportSonarResults({
   ]);
 
   const projectStatus = externalRecord(
-    externalRecord(qualityGate)?.projectStatus,
+    externalRecord(qualityGateResponse)?.projectStatus,
   );
 
-  const gateStatus = projectStatus?.status;
+  const qualityGateStatus = projectStatus?.status;
 
-  logger.log(`[sonar] Quality gate: ${String(gateStatus)}.`);
+  logger.log(`[sonar] Quality gate: ${String(qualityGateStatus)}.`);
 
   logger.log(
     `[sonar] Existing unresolved findings: ${issues.length} issue(s), ${hotspots.length} hotspot(s) awaiting review.`,
@@ -130,13 +130,15 @@ export async function reportSonarResults({
     );
   }
 
-  if (gateStatus !== "OK") {
-    throw new Error(`SonarQube quality gate status is ${String(gateStatus)}.`);
+  if (qualityGateStatus !== "OK") {
+    throw new Error(
+      `SonarQube quality gate status is ${String(qualityGateStatus)}.`,
+    );
   }
 }
 
 async function fetchAllPages<Value>(
-  options: SonarSearchOptions<Value>,
+  searchOptions: SonarSearchOptions<Value>,
 ): Promise<readonly Value[]> {
   const {
     serverUrl,
@@ -148,7 +150,7 @@ async function fetchAllPages<Value>(
     fetchImpl,
     parseEntry,
     additionalParameters = {},
-  } = options;
+  } = searchOptions;
 
   return collectPages(1, []);
 
@@ -169,22 +171,22 @@ async function fetchAllPages<Value>(
       additionalParameters,
     });
 
-    const nextEntries = [...collectedEntries, ...page.entries];
+    const updatedEntries = [...collectedEntries, ...page.entries];
 
-    if (nextEntries.length >= page.total) {
-      return nextEntries;
+    if (updatedEntries.length >= page.total) {
+      return updatedEntries;
     }
 
     if (page.entries.length === 0) {
       throw new Error(`SonarQube returned an empty ${collectionName} page.`);
     }
 
-    return collectPages(pageIndex + 1, nextEntries);
+    return collectPages(pageIndex + 1, updatedEntries);
   }
 }
 
 async function fetchSearchPage<Value>(
-  options: SonarSearchPageOptions<Value>,
+  searchOptions: SonarSearchPageOptions<Value>,
 ): Promise<SonarSearchPage<Value>> {
   const {
     serverUrl,
@@ -197,7 +199,7 @@ async function fetchSearchPage<Value>(
     fetchImpl,
     parseEntry,
     additionalParameters = {},
-  } = options;
+  } = searchOptions;
 
   const query = new URLSearchParams({
     [projectParameter]: projectKey,
@@ -211,18 +213,21 @@ async function fetchSearchPage<Value>(
     await fetchSonarJson(serverUrl, token, `${path}?${query}`, fetchImpl),
   );
 
-  const paging = externalRecord(response?.paging);
-  const rawEntries = response?.[collectionName];
+  const pagination = externalRecord(response?.paging);
+  const unparsedEntries = response?.[collectionName];
 
-  if (!Array.isArray(rawEntries) || typeof paging?.total !== "number") {
+  if (
+    !Array.isArray(unparsedEntries) ||
+    typeof pagination?.total !== "number"
+  ) {
     throw new TypeError(
       `SonarQube returned an invalid ${collectionName} response.`,
     );
   }
 
   return {
-    entries: rawEntries.map(parseEntry),
-    total: paging.total,
+    entries: unparsedEntries.map(parseEntry),
+    total: pagination.total,
   };
 }
 
@@ -232,10 +237,10 @@ async function fetchSonarJson(
   path: string,
   fetchImpl: typeof fetch,
 ): Promise<unknown> {
-  const authorization = Buffer.from(`${token}:`).toString("base64");
+  const encodedAuthorization = Buffer.from(`${token}:`).toString("base64");
 
   const response = await fetchImpl(new URL(path, `${serverUrl}/`), {
-    headers: { Authorization: `Basic ${authorization}` },
+    headers: { Authorization: `Basic ${encodedAuthorization}` },
   });
 
   if (!response.ok) {
@@ -350,8 +355,7 @@ async function readToken(): Promise<string> {
 
 export async function main(): Promise<void> {
   try {
-    const rawServerUrl =
-      process.env.SONAR_HOST_URL || "http://localhost:9000";
+    const rawServerUrl = process.env.SONAR_HOST_URL || "http://localhost:9000";
 
     await reportSonarResults({
       serverUrl: trimTrailingSlashes(rawServerUrl),

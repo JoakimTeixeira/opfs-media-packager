@@ -1,14 +1,13 @@
-
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
 const MIN_BRANCH_COVERAGE_PERCENT = 96;
 
-const [harnessPath, testPath, coveragePath, outputPath, sourceRootArg] =
+const [harnessPath, testPath, coveragePath, outputPath, sourceRootArgument] =
   process.argv.slice(2);
 
-const sourceRoot = sourceRootArg || process.cwd();
+const sourceRoot = sourceRootArgument || process.cwd();
 
 if (![harnessPath, testPath, coveragePath, outputPath].every(Boolean)) {
   throw new Error(
@@ -22,25 +21,25 @@ const [harnessReport, testReport, coverageReport] = await Promise.all(
   ),
 );
 
-type HarnessReport = {
+type CiHarnessReport = {
   level?: { index?: unknown };
   score?: { earned?: unknown; max?: unknown };
 };
 
-type TestReport = {
+type CiTestReport = {
   numTotalTests?: unknown;
   numPassedTests?: unknown;
   numFailedTests?: unknown;
 };
 
-type CoverageReport = {
+type CiCoverageReport = {
   total?: {
     lines?: { pct?: unknown };
     branches?: { pct?: unknown };
   };
 };
 
-function numericMetric(metric: unknown): number {
+function requireNumericMetric(metric: unknown): number {
   if (typeof metric !== "number" || !Number.isFinite(metric)) {
     throw new TypeError("CI reports are missing a required numeric metric.");
   }
@@ -48,17 +47,17 @@ function numericMetric(metric: unknown): number {
   return metric;
 }
 
-const harness = harnessReport as HarnessReport;
-const tests = testReport as TestReport;
-const coverage = coverageReport as CoverageReport;
-const level = numericMetric(harness.level?.index);
-const earnedPoints = numericMetric(harness.score?.earned);
-const maximumPoints = numericMetric(harness.score?.max);
-const totalTests = numericMetric(tests.numTotalTests);
-const passedTests = numericMetric(tests.numPassedTests);
-const failedTests = numericMetric(tests.numFailedTests);
-const lineCoverage = numericMetric(coverage.total?.lines?.pct);
-const branchCoverage = numericMetric(coverage.total?.branches?.pct);
+const harness = harnessReport as CiHarnessReport;
+const tests = testReport as CiTestReport;
+const coverage = coverageReport as CiCoverageReport;
+const level = requireNumericMetric(harness.level?.index);
+const earnedPoints = requireNumericMetric(harness.score?.earned);
+const maximumPoints = requireNumericMetric(harness.score?.max);
+const totalTests = requireNumericMetric(tests.numTotalTests);
+const passedTests = requireNumericMetric(tests.numPassedTests);
+const failedTests = requireNumericMetric(tests.numFailedTests);
+const lineCoverage = requireNumericMetric(coverage.total?.lines?.pct);
+const branchCoverage = requireNumericMetric(coverage.total?.branches?.pct);
 
 if (
   [

@@ -31,34 +31,34 @@ export function uniqueQualityOptions(
 }
 
 export function cleanLinkedTitle(rawTitle: string): string {
-  const cleaned = boundedText(rawTitle, MAX_LINKED_TITLE_LENGTH)
+  const cleanedTitle = boundedText(rawTitle, MAX_LINKED_TITLE_LENGTH)
     .replace(/\s+/g, " ")
     .trim();
 
-  if (!cleaned) {
+  if (!cleanedTitle) {
     return "";
   }
 
-  return stripTrailingSiteSuffixes(cleaned) || cleaned;
+  return stripTrailingSiteSuffixes(cleanedTitle) || cleanedTitle;
 }
 
 /**
- * Combines a item's numeric order prefix (e.g. "3.8 ") with a linked video's
+ * Combines an item's numeric order prefix (e.g. "3.8 ") with a linked video's
  * own title when the item points to an external/linked video post.
  */
 export function resolvedTopicTitle(
   topicFileTitle: string,
   linkedTitle?: string,
 ): string {
-  const cleanedLinked = cleanLinkedTitle(linkedTitle || "");
+  const cleanedLinkedTitle = cleanLinkedTitle(linkedTitle || "");
 
-  if (!cleanedLinked) {
+  if (!cleanedLinkedTitle) {
     return topicFileTitle;
   }
 
-  const prefix = /^(\d+\.\d+\s+)/.exec(topicFileTitle)?.[1] || "";
+  const topicOrderPrefix = /^(\d+\.\d+\s+)/.exec(topicFileTitle)?.[1] || "";
 
-  return `${prefix}${cleanedLinked}`;
+  return `${topicOrderPrefix}${cleanedLinkedTitle}`;
 }
 
 function toExtraVideoEntry(
@@ -152,10 +152,12 @@ function shouldPreferIncomingStream(
   const incomingHasMoreQualityOptions =
     incoming.qualityOptions.length > current.qualityOptions.length;
 
-  return Boolean(incoming.url) &&
+  return (
+    Boolean(incoming.url) &&
     (currentHasNoUrl ||
       incomingIsBetterManifest ||
-      incomingHasMoreQualityOptions);
+      incomingHasMoreQualityOptions)
+  );
 }
 
 function mergeSameTopicStream(

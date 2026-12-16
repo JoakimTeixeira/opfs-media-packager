@@ -1,4 +1,7 @@
-import { externalRecord, type ExternalRecord } from "../security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../security/external-values.ts";
 import { safeHttpsUrl, safeMediaUrl } from "../security/security.ts";
 import {
   type RawSubtitleTrack,
@@ -91,14 +94,17 @@ export function embedPlayerAuthorizationRule(
   });
 }
 
-interface BraceScanState {
+interface JsonObjectScanState {
   index: number;
   depth: number;
   inString: boolean;
   escaped: boolean;
 }
 
-function stepStringState(state: BraceScanState, character: string): void {
+function advanceJsonStringScan(
+  state: JsonObjectScanState,
+  character: string,
+): void {
   if (state.escaped) {
     state.escaped = false;
 
@@ -120,7 +126,7 @@ function extractBalancedJsonObject(
   source: string,
   openBraceIndex: number,
 ): string | null {
-  const state: BraceScanState = {
+  const state: JsonObjectScanState = {
     index: openBraceIndex,
     depth: 0,
     inString: false,
@@ -131,7 +137,7 @@ function extractBalancedJsonObject(
     const character = source[state.index];
 
     if (state.inString) {
-      stepStringState(state, character);
+      advanceJsonStringScan(state, character);
       state.index += 1;
       continue;
     }

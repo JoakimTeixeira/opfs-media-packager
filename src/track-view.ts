@@ -74,7 +74,7 @@ export function topicResourceCounts(
   const imageFiles = files.filter((file) => file.kind === "image").length;
   const otherFiles = files.length - markdownFiles - pdfFiles - imageFiles;
 
-  const counts: Readonly<Record<TopicResourceKind, number>> = {
+  const resourceCounts: Readonly<Record<TopicResourceKind, number>> = {
     video: hasTopicVideo(topic) ? 1 + (topic.extraVideos?.length ?? 0) : 0,
     quality: topic.qualityOptions.length,
     subtitle: uniqueTopicSubtitleLanguages(topic).length,
@@ -89,9 +89,9 @@ export function topicResourceCounts(
     slides: topic.documents?.slides.length ?? 0,
   };
 
-  return TOPIC_RESOURCE_COLUMNS.map((column) => ({
-    ...column,
-    count: counts[column.kind],
+  return TOPIC_RESOURCE_COLUMNS.map((resourceColumn) => ({
+    ...resourceColumn,
+    count: resourceCounts[resourceColumn.kind],
   }));
 }
 
@@ -124,25 +124,25 @@ export function selectableTopicsForScan(
 export function selectedIndicesForScan(
   scan: TrackScan,
   mode: TrackDownloadMode,
-  deselected: ReadonlySet<number>,
+  deselectedTopicIndices: ReadonlySet<number>,
 ): number[] {
   return selectableTopicsForScan(scan, mode)
     .map((topic) => topic.topicIndex)
-    .filter((index) => !deselected.has(index));
+    .filter((topicIndex) => !deselectedTopicIndices.has(topicIndex));
 }
 
 export function setTopicSelected(
-  deselected: Set<number>,
+  deselectedTopicIndices: Set<number>,
   topicIndex: number,
   selected: boolean,
 ): void {
   if (selected) {
-    deselected.delete(topicIndex);
+    deselectedTopicIndices.delete(topicIndex);
 
     return;
   }
 
-  deselected.add(topicIndex);
+  deselectedTopicIndices.add(topicIndex);
 }
 
 export function trackRenderSignature(

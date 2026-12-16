@@ -1,4 +1,4 @@
-interface MarkdownLinkRange {
+interface HttpMarkdownLinkRange {
   readonly start: number;
   readonly end: number;
   readonly text: string;
@@ -6,69 +6,85 @@ interface MarkdownLinkRange {
 }
 
 export function findHttpMarkdownLinkAt(
-  line: string,
-  bracketIndex: number,
-  linkStart: number,
-): MarkdownLinkRange | null {
-  const labelEnd = line.indexOf("](", bracketIndex + 1);
+  markdownLine: string,
+  openingBracketIndex: number,
+  linkStartIndex: number,
+): HttpMarkdownLinkRange | null {
+  const labelEndIndex = markdownLine.indexOf("](", openingBracketIndex + 1);
 
-  if (labelEnd === -1) {
+  if (labelEndIndex === -1) {
     return null;
   }
 
-  const targetStart = labelEnd + 2;
+  const targetStartIndex = labelEndIndex + 2;
 
-  if (line[targetStart] === "[") {
-    const nestedLabelEnd = line.indexOf("](", targetStart + 1);
+  if (markdownLine[targetStartIndex] === "[") {
+    const nestedLabelEndIndex = markdownLine.indexOf(
+      "](",
+      targetStartIndex + 1,
+    );
 
-    if (nestedLabelEnd === -1) {
+    if (nestedLabelEndIndex === -1) {
       return null;
     }
 
-    const nestedTargetStart = nestedLabelEnd + 2;
-    const nestedTargetLength = line.slice(nestedTargetStart).search(/[)\s]/u);
+    const nestedTargetStartIndex = nestedLabelEndIndex + 2;
 
-    const nestedTargetEnd =
-      nestedTargetLength < 0
-        ? line.length
-        : nestedTargetStart + nestedTargetLength;
+    const nestedTargetDelimiterOffset = markdownLine
+      .slice(nestedTargetStartIndex)
+      .search(/[)\s]/u);
 
-    const nestedTarget = line.slice(nestedTargetStart, nestedTargetEnd);
+    const nestedTargetEndIndex =
+      nestedTargetDelimiterOffset < 0
+        ? markdownLine.length
+        : nestedTargetStartIndex + nestedTargetDelimiterOffset;
+
+    const nestedTargetUrl = markdownLine.slice(
+      nestedTargetStartIndex,
+      nestedTargetEndIndex,
+    );
 
     if (
-      !isHttpTarget(nestedTarget) ||
-      line[nestedTargetEnd] !== ")" ||
-      line[nestedTargetEnd + 1] !== ")"
+      !isHttpLinkTarget(nestedTargetUrl) ||
+      markdownLine[nestedTargetEndIndex] !== ")" ||
+      markdownLine[nestedTargetEndIndex + 1] !== ")"
     ) {
       return null;
     }
 
-    const end = nestedTargetEnd + 2;
+    const end = nestedTargetEndIndex + 2;
 
     return {
-      start: linkStart,
+      start: linkStartIndex,
       end,
-      text: line.slice(linkStart, end),
-      href: nestedTarget,
+      text: markdownLine.slice(linkStartIndex, end),
+      href: nestedTargetUrl,
     };
   }
 
-  const targetLength = line.slice(targetStart).search(/[)\s]/u);
-  const targetEnd = targetLength < 0 ? line.length : targetStart + targetLength;
-  const target = line.slice(targetStart, targetEnd);
+  const targetDelimiterOffset = markdownLine
+    .slice(targetStartIndex)
+    .search(/[)\s]/u);
 
-  if (!isHttpTarget(target) || line[targetEnd] !== ")") {
+  const targetEndIndex =
+    targetDelimiterOffset < 0
+      ? markdownLine.length
+      : targetStartIndex + targetDelimiterOffset;
+
+  const targetUrl = markdownLine.slice(targetStartIndex, targetEndIndex);
+
+  if (!isHttpLinkTarget(targetUrl) || markdownLine[targetEndIndex] !== ")") {
     return null;
   }
 
   return {
-    start: linkStart,
-    end: targetEnd + 1,
-    text: line.slice(linkStart, targetEnd + 1),
-    href: target,
+    start: linkStartIndex,
+    end: targetEndIndex + 1,
+    text: markdownLine.slice(linkStartIndex, targetEndIndex + 1),
+    href: targetUrl,
   };
 }
 
-function isHttpTarget(value: string): boolean {
-  return value.startsWith("https://") || value.startsWith("http://");
+function isHttpLinkTarget(targetUrl: string): boolean {
+  return targetUrl.startsWith("https://") || targetUrl.startsWith("http://");
 }

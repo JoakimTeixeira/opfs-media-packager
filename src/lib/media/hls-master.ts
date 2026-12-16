@@ -21,7 +21,7 @@ const MEDIA_TAG_PREFIX = "#EXT-X-MEDIA:";
 
 interface AudioGroupCandidate {
   readonly uri: string;
-  readonly score: number;
+  readonly preferenceScore: number;
 }
 
 export function parseHlsAttributes(source: string): Record<string, string> {
@@ -130,24 +130,28 @@ export function parseHlsAudioGroups(
       continue;
     }
 
-    const attrs = parseHlsAttributes(line.slice(MEDIA_TAG_PREFIX.length));
+    const attributes = parseHlsAttributes(line.slice(MEDIA_TAG_PREFIX.length));
 
-    if (attrs.TYPE !== "AUDIO" || !attrs.URI || !attrs["GROUP-ID"]) {
+    if (
+      attributes.TYPE !== "AUDIO" ||
+      !attributes.URI ||
+      !attributes["GROUP-ID"]
+    ) {
       continue;
     }
 
-    const groupId = attrs["GROUP-ID"];
-    const uri = new URL(attrs.URI, baseUrl).href;
+    const groupId = attributes["GROUP-ID"];
+    const uri = new URL(attributes.URI, baseUrl).href;
 
-    const score =
-      (attrs.DEFAULT === "YES" ? 4 : 0) +
-      (attrs.AUTOSELECT === "YES" ? 2 : 0) +
+    const preferenceScore =
+      (attributes.DEFAULT === "YES" ? 4 : 0) +
+      (attributes.AUTOSELECT === "YES" ? 2 : 0) +
       1;
 
     const current = bestByGroup.get(groupId);
 
-    if (!current || score > current.score) {
-      bestByGroup.set(groupId, { uri, score });
+    if (!current || preferenceScore > current.preferenceScore) {
+      bestByGroup.set(groupId, { uri, preferenceScore });
     }
   }
 
@@ -156,13 +160,13 @@ export function parseHlsAudioGroups(
   );
 }
 
-function parseStreamInfEntry(
+function parseStreamInformationEntry(
   lines: readonly string[],
   index: number,
   baseUrl: string,
   audioGroups: ReadonlyMap<string, string>,
 ): VideoQualityOption | null {
-  const attrs = parseHlsAttributes(
+  const attributes = parseHlsAttributes(
     lines[index].slice(STREAM_INFORMATION_TAG_PREFIX.length),
   );
 
@@ -174,14 +178,19 @@ function parseStreamInfEntry(
     return null;
   }
 
-  const [width, height] = (attrs.RESOLUTION || "0x0").split("x").map(Number);
-  const audioUri = attrs.AUDIO ? audioGroups.get(attrs.AUDIO) : undefined;
+  const [width, height] = (attributes.RESOLUTION || "0x0")
+    .split("x")
+    .map(Number);
+
+  const audioUri = attributes.AUDIO
+    ? audioGroups.get(attributes.AUDIO)
+    : undefined;
 
   return {
     url: new URL(uri, baseUrl).href,
     label: height
       ? `${height}p (${width}×${height})`
-      : `${Math.round(Number(attrs.BANDWIDTH || 0) / 1000)} kbps`,
+      : `${Math.round(Number(attributes.BANDWIDTH || 0) / 1000)} kbps`,
     ...(audioUri ? { audioUri } : {}),
   };
 }
@@ -190,16 +199,16 @@ function parseSubtitleMediaEntry(
   line: string,
   baseUrl: string,
 ): RawSubtitleTrack | null {
-  const attrs = parseHlsAttributes(line.slice(MEDIA_TAG_PREFIX.length));
+  const attributes = parseHlsAttributes(line.slice(MEDIA_TAG_PREFIX.length));
 
-  if (attrs.TYPE !== "SUBTITLES" || !attrs.URI) {
+  if (attributes.TYPE !== "SUBTITLES" || !attributes.URI) {
     return null;
   }
 
   return {
-    url: new URL(attrs.URI, baseUrl).href,
-    label: attrs.NAME || attrs.LANGUAGE || "Subtitle",
-    language: attrs.LANGUAGE || attrs.NAME || "",
+    url: new URL(attributes.URI, baseUrl).href,
+    label: attributes.NAME || attributes.LANGUAGE || "Subtitle",
+    language: attributes.LANGUAGE || attributes.NAME || "",
   };
 }
 
@@ -224,7 +233,12 @@ export function parseHlsMaster(
 
   for (const [index, line] of lines.entries()) {
     if (line.startsWith(STREAM_INFORMATION_TAG_PREFIX)) {
-      const option = parseStreamInfEntry(lines, index, baseUrl, audioGroups);
+      const option = parseStreamInformationEntry(
+        lines,
+        index,
+        baseUrl,
+        audioGroups,
+      );
 
       if (
         option &&

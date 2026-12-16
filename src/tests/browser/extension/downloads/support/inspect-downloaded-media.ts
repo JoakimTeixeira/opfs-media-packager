@@ -37,7 +37,7 @@ export async function inspectDownloadedMedia(
 
         await ffmpeg.writeFile("downloaded-media", new Uint8Array(data));
 
-        const video = await ffmpeg.exec([
+        const videoExitCode = await ffmpeg.exec([
           "-i",
           "downloaded-media",
           "-map",
@@ -47,7 +47,7 @@ export async function inspectDownloadedMedia(
           "-",
         ]);
 
-        const audio = await ffmpeg.exec([
+        const audioExitCode = await ffmpeg.exec([
           "-i",
           "downloaded-media",
           "-map",
@@ -58,10 +58,10 @@ export async function inspectDownloadedMedia(
         ]);
 
         if (!inspectSubtitle) {
-          return { video, audio };
+          return { video: videoExitCode, audio: audioExitCode };
         }
 
-        const subtitle = await ffmpeg.exec([
+        const subtitleExitCode = await ffmpeg.exec([
           "-i",
           "downloaded-media",
           "-map",
@@ -74,9 +74,9 @@ export async function inspectDownloadedMedia(
         );
 
         return {
-          video,
-          audio,
-          subtitle,
+          video: videoExitCode,
+          audio: audioExitCode,
+          subtitle: subtitleExitCode,
           text,
           defaultSubtitle: messages.some((message) =>
             /Subtitle:.*\(default\)/.test(message),

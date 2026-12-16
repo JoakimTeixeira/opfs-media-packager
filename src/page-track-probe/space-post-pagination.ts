@@ -11,55 +11,55 @@ const MAX_SPACE_POST_RECORDS = 500;
 const SPACE_OVERVIEW_PATH_PATTERN = /^\/c\/([^/]+)\/?$/i;
 
 function synthesizedSpacePostsPageUrl(metadata: SpaceMetadata): string | null {
-  const currentQuery = new URLSearchParams(location.search);
+  const pageQueryParameters = new URLSearchParams(location.search);
 
   if (metadata.postType === "event") {
-    const target = new URL(
+    const postsPageUrl = new URL(
       `/internal_api/spaces/${encodeURIComponent(metadata.id)}/posts`,
       location.origin,
     );
 
-    if (currentQuery.get("pastEvents") === "true") {
-      target.searchParams.set("past_events", "true");
+    if (pageQueryParameters.get("pastEvents") === "true") {
+      postsPageUrl.searchParams.set("past_events", "true");
     }
 
-    const sortParam = currentQuery.get("sort");
+    const sortParameter = pageQueryParameters.get("sort");
 
-    if (sortParam) {
-      target.searchParams.set("sort", sortParam);
+    if (sortParameter) {
+      postsPageUrl.searchParams.set("sort", sortParameter);
     }
 
-    const topicsParam = currentQuery.get("topics");
+    const topicsParameter = pageQueryParameters.get("topics");
 
-    if (topicsParam) {
-      target.searchParams.set("topics", topicsParam);
+    if (topicsParameter) {
+      postsPageUrl.searchParams.set("topics", topicsParameter);
     }
 
-    target.searchParams.set("used_on", "posts");
-    target.searchParams.set("include_top_pinned_post", "true");
-    target.searchParams.set("page", "1");
+    postsPageUrl.searchParams.set("used_on", "posts");
+    postsPageUrl.searchParams.set("include_top_pinned_post", "true");
+    postsPageUrl.searchParams.set("page", "1");
 
-    return target.href;
+    return postsPageUrl.href;
   }
 
   if (metadata.displayView === "cards") {
-    const target = new URL(
+    const postsPageUrl = new URL(
       `/internal_api/spaces/${encodeURIComponent(metadata.id)}/posts`,
       location.origin,
     );
 
-    const topicsParam = currentQuery.get("topics");
+    const topicsParameter = pageQueryParameters.get("topics");
 
-    if (topicsParam) {
-      target.searchParams.set("topics", topicsParam);
+    if (topicsParameter) {
+      postsPageUrl.searchParams.set("topics", topicsParameter);
     }
 
-    target.searchParams.set("include_top_pinned_post", "true");
-    target.searchParams.set("used_on", "cards");
-    target.searchParams.set("per_page", "15");
-    target.searchParams.set("page", "1");
+    postsPageUrl.searchParams.set("include_top_pinned_post", "true");
+    postsPageUrl.searchParams.set("used_on", "cards");
+    postsPageUrl.searchParams.set("per_page", "15");
+    postsPageUrl.searchParams.set("page", "1");
 
-    return target.href;
+    return postsPageUrl.href;
   }
 
   return null;
@@ -119,11 +119,11 @@ export function createSpacePostPagination({
   async function fetchAndIngestNextSpacePostsPage(
     spaceSlug: string,
   ): Promise<boolean> {
-    const nextUrl = new URL(state.listUrlTemplate);
+    const nextPageUrl = new URL(state.listUrlTemplate);
 
-    nextUrl.searchParams.set("page", String(state.nextPage));
+    nextPageUrl.searchParams.set("page", String(state.nextPage));
 
-    const outcome = await fetchOriginResponseWithBackoff(nextUrl.href, {
+    const outcome = await fetchOriginResponseWithBackoff(nextPageUrl.href, {
       cache: "no-store",
       credentials: state.withCredentials ? "include" : "omit",
       headers: state.headers,

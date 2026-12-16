@@ -1,4 +1,3 @@
-
 import type { TopicStackEntry } from "./types.ts";
 
 const itemMarkerKeys = Object.freeze([
@@ -43,9 +42,7 @@ export function inheritedTopicSectionId(
   return validIdentifierString(sectionIdentifier) || inheritedSectionId;
 }
 
-export function nestedTopicRecords(
-  record: Record<string, unknown>,
-): unknown {
+export function nestedTopicRecords(record: Record<string, unknown>): unknown {
   const nestedTopicFields = [
     "lessons",
     "course_lessons",
@@ -70,7 +67,7 @@ export function queueNestedTopicRecords(
   id: string,
   rawTitle: string,
   inheritedSectionTitle: string,
-  stack: TopicStackEntry[],
+  pendingTopicRecords: TopicStackEntry[],
 ): void {
   if (!Array.isArray(nestedTopics) || !id) {
     return;
@@ -79,7 +76,7 @@ export function queueNestedTopicRecords(
   const childSectionTitle = rawTitle || inheritedSectionTitle;
 
   for (const child of nestedTopics) {
-    stack.push({
+    pendingTopicRecords.push({
       node: child,
       sectionId: id,
       sectionTitle: childSectionTitle,
@@ -101,7 +98,7 @@ export function queueNestedRecordValues(
   record: Record<string, unknown>,
   inheritedSectionId: string,
   inheritedSectionTitle: string,
-  stack: TopicStackEntry[],
+  pendingTopicRecords: TopicStackEntry[],
 ): void {
   for (const [key, value] of Object.entries(record)) {
     if (
@@ -109,7 +106,7 @@ export function queueNestedRecordValues(
       typeof value === "object" &&
       !["lessons", "course_lessons", "items"].includes(key)
     ) {
-      stack.push({
+      pendingTopicRecords.push({
         node: value,
         sectionId: inheritedSectionId,
         sectionTitle: inheritedSectionTitle,
