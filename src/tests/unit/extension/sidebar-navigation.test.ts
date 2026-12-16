@@ -96,3 +96,66 @@ describe("sidebar topic navigation", () => {
     expect(await result).toEqual({ ok: false });
   });
 });
+
+describe("sidebar navigation edge cases", () => {
+  it("recognizes the active topic without resetting subtitles", async () => {
+    document.body.innerHTML = `<aside><section><h2>Foundations</h2><div><span>Introduction</span><span>Lesson</span></div>
+      <button><span>Request validation</span><span>Lesson</span></button></section></aside>`;
+
+    const reset = vi.fn();
+
+    const navigation = createSidebarNavigationService({
+      resetSubtitleTrackingForNavigation: reset,
+      expandSidebarSections: () => false,
+    });
+
+    expect(
+      await navigation.clickSidebarTopic(undefined, "Introduction"),
+    ).toEqual({ ok: true, alreadyActive: true });
+
+    expect(reset).not.toHaveBeenCalled();
+  });
+
+  it("matches an unambiguous truncated title", async () => {
+    document.body.innerHTML = `<aside><section><h2>Foundations</h2>
+      <button><span>Understanding request</span><span>Lesson</span></button>
+      <button><span>Unrelated topic</span><span>Lesson</span></button></section></aside>`;
+
+    const click = vi.fn();
+
+    sidebarTopicButtons()[0].addEventListener("click", click);
+
+    const navigation = createSidebarNavigationService({
+      resetSubtitleTrackingForNavigation: vi.fn(),
+      expandSidebarSections: () => false,
+    });
+
+    expect(
+      await navigation.clickSidebarTopic(
+        undefined,
+        "Understanding request validation",
+      ),
+    ).toEqual({ ok: true });
+
+    expect(click).toHaveBeenCalledOnce();
+  });
+
+  it("avoids index fallback while sections are expanding", async () => {
+    vi.useFakeTimers();
+    renderSidebar();
+    const click = vi.fn();
+
+    sidebarTopicButtons()[0].addEventListener("click", click);
+
+    const navigation = createSidebarNavigationService({
+      resetSubtitleTrackingForNavigation: vi.fn(),
+      expandSidebarSections: () => true,
+    });
+
+    const result = navigation.clickSidebarTopic(0, "Missing title");
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await result).toEqual({ ok: false });
+    expect(click).not.toHaveBeenCalled();
+  });
+});

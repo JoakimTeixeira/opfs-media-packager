@@ -6,7 +6,7 @@ Vitest and Playwright.
 
 ## Code coverage
 
-The test coverage badge reports the percentage of executable TypeScript lines
+The test coverage badge reports the overall SonarQube percentage of covered lines and conditions. The local coverage check also requires at least 80% combined line and branch coverage. The separate line coverage check measures executable TypeScript lines
 under `src/` covered by Vitest. Test files and TypeScript declarations are
 excluded. The coverage check requires at least 80% of these lines. Shared
 rules under `src/lib/` also require 100% line coverage, 96% branch coverage

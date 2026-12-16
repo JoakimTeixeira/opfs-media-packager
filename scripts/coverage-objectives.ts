@@ -2,6 +2,7 @@ import path from "node:path";
 
 export const DOMAIN_COVERAGE_PATTERN = "src/lib/**/*.ts";
 export const PRODUCT_LINE_COVERAGE_THRESHOLD = 80;
+export const PRODUCT_COVERAGE_THRESHOLD = 80;
 export const DOMAIN_COVERAGE_THRESHOLDS = {
   lines: 100,
   branches: 96,
@@ -116,4 +117,17 @@ export function meetsProductLineCoverage(summary: CoverageSummary): boolean {
     summary.lines.covered * 100 >=
     PRODUCT_LINE_COVERAGE_THRESHOLD * summary.lines.total
   );
+}
+
+export function productCoverageCount(summary: CoverageSummary): CoverageCount {
+  return {
+    covered: summary.lines.covered + summary.branches.covered,
+    total: summary.lines.total + summary.branches.total,
+  };
+}
+
+export function meetsProductCoverage(summary: CoverageSummary): boolean {
+  const { covered, total } = productCoverageCount(summary);
+
+  return total > 0 && covered * 100 >= PRODUCT_COVERAGE_THRESHOLD * total;
 }

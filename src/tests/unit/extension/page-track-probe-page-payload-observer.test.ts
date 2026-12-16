@@ -73,3 +73,129 @@ describe("page payload observation", () => {
     expect(emitCurrentTrackStream).toHaveBeenCalledWith(stream);
   });
 });
+
+describe("page payload observation", () => {
+  function createObserver() {
+    const observedState: ObservedState = {
+      apiTrackTemplate: null,
+      genericTopicTemplate: null,
+      spaceId: "",
+      publishedSpaceOutlineFingerprint: "",
+      scannedDomProps: false,
+      scannedPerformanceResources: false,
+      defaultApiEndpointFailed: false,
+    };
+
+    const dependencies = {
+      observedState,
+      cachedFileAttachmentsByTopicId: new Map(),
+      cachedTopicDocumentsByTopicId: new Map(),
+      knownTopicsById: new Map(),
+      extractTopicsFromJson: vi.fn(),
+      cacheExtractedStream: vi.fn(),
+      collectSupplementaryLinkedPostUrls: vi.fn(() => []),
+      observeSpaceAndFilesMetadata: vi.fn(),
+      observeCurrentSpacePostDetail: vi.fn(),
+      emitObservedMediaTracks: vi.fn(),
+      decodeApiTrackEnvelope: vi
+        .fn()
+        .mockResolvedValue({ validEnvelope: false, stream: null }),
+      emitPageTopicDocuments: vi.fn(),
+      emitCurrentTrackStream: vi.fn(),
+    };
+
+    return {
+      ...dependencies,
+      observer: createPagePayloadObserver(
+        dependencies as unknown as Parameters<
+          typeof createPagePayloadObserver
+        >[0],
+      ),
+    };
+  }
+
+  test("ignores invalid responses and metadata for another topic", () => {
+    history.replaceState(
+      null,
+      "",
+      "/c/course/sections/section/lessons/current",
+    );
+
+    const services = createObserver();
+
+    for (const body of ["", "not JSON", "{invalid", "null"]) {
+      services.observer.inspectGenericJsonResponse(
+        "/internal_api/lessons/current",
+        body,
+        {},
+      );
+    }
+
+    expect(services.extractTopicsFromJson).not.toHaveBeenCalled();
+
+    services.observer.inspectGenericJsonResponse(
+      "/internal_api/lessons/other",
+      '{"rich_text_body":"Notes"}',
+      {},
+    );
+
+    expect(services.observeSpaceAndFilesMetadata).toHaveBeenCalledOnce();
+    expect(services.observedState.genericTopicTemplate).toBeNull();
+  });
+
+  test("caches media and request metadata for the active topic", () => {
+    history.replaceState(
+      null,
+      "",
+      "/c/course/sections/section/lessons/current",
+    );
+
+    const services = createObserver();
+
+    services.observer.inspectGenericJsonResponse(
+      "/internal_api/sections/section/lessons/current",
+      '{"video_url":"https://media.example/video.mp4"}',
+      { accept: "application/json" },
+      false,
+    );
+
+    expect(services.observedState.genericTopicTemplate).toMatchObject({
+      topicId: "current",
+      sectionId: "section",
+      withCredentials: false,
+      headers: { accept: "application/json" },
+    });
+
+    expect(services.cacheExtractedStream).toHaveBeenCalledOnce();
+  });
+
+  test("publishes documents for a generic topic and ignores invalid envelopes", async () => {
+    history.replaceState(
+      null,
+      "",
+      "/c/course/sections/section/lessons/current",
+    );
+
+    const services = createObserver();
+
+    services.observer.inspectGenericJsonResponse(
+      "/internal_api/lessons/current",
+      '{"rich_text_body":"<p>Lesson notes</p>"}',
+      {},
+    );
+
+    expect(services.observedState.genericTopicTemplate).toMatchObject({
+      topicId: "current",
+      sectionId: "",
+    });
+
+    services.observer.inspectGenericJsonResponse(
+      "/internal_api/lessons/current",
+      '{"content":"invalid"}',
+      {},
+    );
+
+    await Promise.resolve();
+    expect(services.observedState.apiTrackTemplate).toBeNull();
+  });
+});
