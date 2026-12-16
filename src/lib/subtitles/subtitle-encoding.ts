@@ -70,7 +70,7 @@ const LENIENT_UTF8_DECODER = new TextDecoder("utf-8");
 
 const STRICT_UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
 
-function windows1252Byte(char: string): number | null {
+function windows1252ByteForCharacter(char: string): number | null {
   const mapped = WINDOWS_1252_EXTRA.get(char);
 
   if (mapped !== undefined) {
@@ -86,7 +86,7 @@ function toWindows1252Bytes(text: string): Uint8Array | null {
   const bytes: number[] = [];
 
   for (const char of text) {
-    const byte = windows1252Byte(char);
+    const byte = windows1252ByteForCharacter(char);
 
     if (byte === null) {
       return null;
@@ -111,9 +111,9 @@ function countMojibakeMarkers(text: string): number {
 }
 
 function repairLine(line: string): string {
-  const beforeMarkers = countMojibakeMarkers(line);
+  const originalMarkerCount = countMojibakeMarkers(line);
 
-  if (beforeMarkers === 0) {
+  if (originalMarkerCount === 0) {
     return line;
   }
 
@@ -123,17 +123,17 @@ function repairLine(line: string): string {
     return line;
   }
 
-  const decoded = decodeStrictUtf8(bytes);
+  const decodedLine = decodeStrictUtf8(bytes);
 
   if (
-    decoded === null ||
-    decoded.includes("\uFFFD") ||
-    countMojibakeMarkers(decoded) >= beforeMarkers
+    decodedLine === null ||
+    decodedLine.includes("\uFFFD") ||
+    countMojibakeMarkers(decodedLine) >= originalMarkerCount
   ) {
     return line;
   }
 
-  return decoded;
+  return decodedLine;
 }
 
 /**

@@ -37,12 +37,12 @@ export type {
 } from "./topic-markdown-types.ts";
 
 function renderHeading(node: TiptapNode, context: RenderContext): string {
-  const attrs = externalRecord(node.attrs);
+  const attributes = externalRecord(node.attrs);
   const MAX_HEADING_LEVEL = 6;
 
   const rawLevel =
-    typeof attrs?.level === "number" && Number.isFinite(attrs.level)
-      ? Math.trunc(attrs.level)
+    typeof attributes?.level === "number" && Number.isFinite(attributes.level)
+      ? Math.trunc(attributes.level)
       : 1;
 
   const level = Math.min(MAX_HEADING_LEVEL, Math.max(1, rawLevel));
@@ -154,13 +154,13 @@ function renderBulletList(node: TiptapNode, context: RenderContext): string {
 }
 
 function renderOrderedList(node: TiptapNode, context: RenderContext): string {
-  const attrs = externalRecord(node.attrs);
+  const attributes = externalRecord(node.attrs);
 
   const start =
-    typeof attrs?.start === "number" &&
-    Number.isSafeInteger(attrs.start) &&
-    attrs.start >= 0
-      ? attrs.start
+    typeof attributes?.start === "number" &&
+    Number.isSafeInteger(attributes.start) &&
+    attributes.start >= 0
+      ? attributes.start
       : 1;
 
   const items = (node.content ?? [])
@@ -209,10 +209,10 @@ function collectCodeText(nodes: readonly TiptapNode[] | undefined): string {
 }
 
 function renderCodeBlock(node: TiptapNode): string {
-  const attrs = externalRecord(node.attrs);
+  const attributes = externalRecord(node.attrs);
   const MIN_CODE_FENCE_LENGTH = 3;
-  const rawLang = stringAttr(attrs, "language", "lang");
-  const lang = rawLang.replace(/[`\r\n]/g, "");
+  const rawLanguage = stringAttr(attributes, "language", "lang");
+  const language = rawLanguage.replace(/[`\r\n]/g, "");
   const code = collectCodeText(node.content).replace(/\r?\n$/, "");
 
   if (!code.trim()) {
@@ -223,7 +223,7 @@ function renderCodeBlock(node: TiptapNode): string {
     Math.max(MIN_CODE_FENCE_LENGTH, longestBacktickRun(code) + 1),
   );
 
-  return `${fence}${lang}\n${code}\n${fence}`;
+  return `${fence}${language}\n${code}\n${fence}`;
 }
 
 function renderContainerFallback(
@@ -295,9 +295,7 @@ function extractTopLevelNodes(doc: unknown): readonly TiptapNode[] {
     record.type === "doc" ||
     (!record.type && Array.isArray(record.content))
   ) {
-    return Array.isArray(record.content)
-      ? record.content
-      : [];
+    return Array.isArray(record.content) ? record.content : [];
   }
 
   return typeof record.type === "string" ? [record] : [];
@@ -336,9 +334,9 @@ function renderBlocksWithTightBullets(
   }
 
   return items.reduce<string[]>((acc, item, index) => {
-    const prev = index > 0 ? items[index - 1] : null;
+    const previousItem = index > 0 ? items[index - 1] : null;
 
-    if (prev?.tight && item.tight && acc.length > 0) {
+    if (previousItem?.tight && item.tight && acc.length > 0) {
       acc[acc.length - 1] = `${acc.at(-1) ?? ""}\n${item.text}`;
 
       return acc;

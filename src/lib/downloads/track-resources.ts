@@ -97,32 +97,35 @@ function addTopicVideos(
   topicTitle: string,
   includeSubtitles: boolean,
 ): void {
-  const videoEntries: TrackVideoResourceInput[] = [
+  const topicVideoResources: TrackVideoResourceInput[] = [
     {
       title: topic.primaryVideoTitle || topicTitle,
       url: topic.url,
       qualityOptions: topic.qualityOptions,
       subtitles: topic.subtitles,
     },
-    ...(topic.extraVideos || []).map((videoEntry) => ({
-      title: videoEntry.title,
-      url: videoEntry.url,
+    ...(topic.extraVideos || []).map((videoResource) => ({
+      title: videoResource.title,
+      url: videoResource.url,
       qualityOptions: null,
-      subtitles: videoEntry.subtitles,
+      subtitles: videoResource.subtitles,
     })),
-  ].filter((videoEntry) => videoEntry.url || videoEntry.qualityOptions?.length);
+  ].filter(
+    (videoResource) =>
+      videoResource.url || videoResource.qualityOptions?.length,
+  );
 
-  for (const [ordinal, videoEntry] of videoEntries.entries()) {
+  for (const [ordinal, videoResource] of topicVideoResources.entries()) {
     addResource(
       resources,
       topicOrder,
       topicTitle,
       "video",
       ordinal,
-      videoEntry.title || `${topicTitle} video ${ordinal + 1}`,
+      videoResource.title || `${topicTitle} video ${ordinal + 1}`,
     );
 
-    const subtitle = videoEntry.subtitles?.find((track) => track.url);
+    const subtitle = videoResource.subtitles?.find((track) => track.url);
 
     if (includeSubtitles && subtitle?.url) {
       addResource(
@@ -131,7 +134,7 @@ function addTopicVideos(
         topicTitle,
         "subtitle",
         ordinal,
-        `${videoEntry.title || topicTitle} · ${subtitle.language || "Subtitle"}`,
+        `${videoResource.title || topicTitle} · ${subtitle.language || "Subtitle"}`,
       );
     }
   }

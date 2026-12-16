@@ -36,13 +36,13 @@ export function collectOtherTopicStreamKeys(
         return [];
       }
 
-      const primary = entry.url && entry.key ? [entry.key] : [];
+      const primaryStreamKeys = entry.url && entry.key ? [entry.key] : [];
 
-      const extras = (entry.extraVideos || []).flatMap((extra) =>
+      const extraStreamKeys = (entry.extraVideos || []).flatMap((extra) =>
         extra.url && extra.key ? [extra.key] : [],
       );
 
-      return [...primary, ...extras];
+      return [...primaryStreamKeys, ...extraStreamKeys];
     }),
   );
 }
@@ -72,16 +72,16 @@ export function isDuplicateDocumentsForOtherTopic(
   topicIndex: number,
   documents: TopicDocumentsIdentity | null | undefined,
 ): boolean {
-  const normalized = (documents?.markdown || "").trim();
+  const normalizedMarkdown = (documents?.markdown || "").trim();
 
-  if (normalized.length < DUPLICATE_MARKDOWN_MIN_LENGTH) {
+  if (normalizedMarkdown.length < DUPLICATE_MARKDOWN_MIN_LENGTH) {
     return false;
   }
 
   return discovered.some(
     (entry) =>
       entry.topicIndex !== topicIndex &&
-      (entry.documents?.markdown || "").trim() === normalized,
+      (entry.documents?.markdown || "").trim() === normalizedMarkdown,
   );
 }
 
@@ -151,13 +151,16 @@ export function isMismatchedTopicMarkdownTitle(
     return false;
   }
 
-  const [shorter, longer] =
+  const [shorterTitleTokens, longerTitleTokens] =
     expectedTokens.length <= markdownTokens.length
       ? [expectedTokens, markdownTokens]
       : [markdownTokens, expectedTokens];
 
-  const longerSet = new Set(longer);
-  const shared = shorter.filter((token) => longerSet.has(token)).length;
+  const longerTitleTokenSet = new Set(longerTitleTokens);
 
-  return shared * 2 < shorter.length;
+  const sharedTokenCount = shorterTitleTokens.filter((token) =>
+    longerTitleTokenSet.has(token),
+  ).length;
+
+  return sharedTokenCount * 2 < shorterTitleTokens.length;
 }

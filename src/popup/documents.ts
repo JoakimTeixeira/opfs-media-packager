@@ -5,20 +5,20 @@ import type { PopupRenderContext, PopupState } from "./types.ts";
 
 function documentSummaryText(
   documentSummary: readonly string[],
-  documentsCount: number,
+  documentCount: number,
 ): string {
   if (documentSummary.length > 0) {
     return documentSummary.join(" · ");
   }
 
-  const noun = documentsCount === 1 ? "document" : "documents";
+  const noun = documentCount === 1 ? "document" : "documents";
 
-  return `${documentsCount} companion ${noun}`;
+  return `${documentCount} companion ${noun}`;
 }
 
 export function renderDocumentsOnlyRow(
   state: PopupState,
-  documentsCount: number,
+  documentCount: number,
   documentSummary: readonly string[],
   context: PopupRenderContext,
 ): HTMLElement {
@@ -30,21 +30,17 @@ export function renderDocumentsOnlyRow(
 
   header.className = "stream-header";
   header.append(node("span", "DOCS", "badge"));
-  const copy = document.createElement("div");
+  const documentTitleContainer = document.createElement("div");
 
-  copy.className = "copy";
+  documentTitleContainer.className = "copy";
   const titleText = state.pageTitle || "Companion documents";
 
-  copy.append(
+  documentTitleContainer.append(
     node("div", titleText, "title"),
-    node(
-      "div",
-      documentSummaryText(documentSummary, documentsCount),
-      "host",
-    ),
+    node("div", documentSummaryText(documentSummary, documentCount), "host"),
   );
 
-  header.append(copy);
+  header.append(documentTitleContainer);
   const button = node("button", "Download documents", "download");
 
   button.prepend(icon("download", ["icon"]));

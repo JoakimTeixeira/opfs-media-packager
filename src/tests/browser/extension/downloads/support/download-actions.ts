@@ -25,7 +25,7 @@ export async function generateTinyTsSegment(
       wasmURL: chrome.runtime.getURL("vendor/ffmpeg/ffmpeg-core.wasm"),
     });
 
-    const code = await ffmpeg.exec([
+    const segmentExitCode = await ffmpeg.exec([
       "-f",
       "lavfi",
       "-i",
@@ -50,8 +50,8 @@ export async function generateTinyTsSegment(
       "tiny.ts",
     ]);
 
-    if (code !== 0) {
-      throw new Error(`FFmpeg fixture failed: ${code}`);
+    if (segmentExitCode !== 0) {
+      throw new Error(`FFmpeg fixture failed: ${segmentExitCode}`);
     }
 
     const bytes = await ffmpeg.readFile("tiny.ts");
@@ -70,7 +70,7 @@ export async function generateTinyFmp4Streams(page: Page): Promise<{
   readonly audioInit: Buffer;
   readonly audioSegment: Buffer;
 }> {
-  const encoded = await page.evaluate(async () => {
+  const encodedStreams = await page.evaluate(async () => {
     const { FFmpeg } = (await import(
       chrome.runtime.getURL("vendor/ffmpeg/classes.js")
     )) as {
@@ -90,7 +90,7 @@ export async function generateTinyFmp4Streams(page: Page): Promise<{
       wasmURL: chrome.runtime.getURL("vendor/ffmpeg/ffmpeg-core.wasm"),
     });
 
-    const videoCode = await ffmpeg.exec([
+    const videoExitCode = await ffmpeg.exec([
       "-f",
       "lavfi",
       "-i",
@@ -104,11 +104,11 @@ export async function generateTinyFmp4Streams(page: Page): Promise<{
       "video-fmp4.mp4",
     ]);
 
-    if (videoCode !== 0) {
-      throw new Error(`FFmpeg video fMP4 fixture failed: ${videoCode}`);
+    if (videoExitCode !== 0) {
+      throw new Error(`FFmpeg video fMP4 fixture failed: ${videoExitCode}`);
     }
 
-    const audioCode = await ffmpeg.exec([
+    const audioExitCode = await ffmpeg.exec([
       "-f",
       "lavfi",
       "-i",
@@ -120,11 +120,11 @@ export async function generateTinyFmp4Streams(page: Page): Promise<{
       "audio-fmp4.mp4",
     ]);
 
-    if (audioCode !== 0) {
-      throw new Error(`FFmpeg audio fMP4 fixture failed: ${audioCode}`);
+    if (audioExitCode !== 0) {
+      throw new Error(`FFmpeg audio fMP4 fixture failed: ${audioExitCode}`);
     }
 
-    const splitInitAndMoof = (
+    const splitFragmentedMedia = (
       bytes: Uint8Array,
     ): { readonly init: string; readonly segment: string } => {
       const moofIndex = bytes.findIndex(
@@ -145,8 +145,8 @@ export async function generateTinyFmp4Streams(page: Page): Promise<{
       };
     };
 
-    const video = splitInitAndMoof(await ffmpeg.readFile("video-fmp4.mp4"));
-    const audio = splitInitAndMoof(await ffmpeg.readFile("audio-fmp4.mp4"));
+    const video = splitFragmentedMedia(await ffmpeg.readFile("video-fmp4.mp4"));
+    const audio = splitFragmentedMedia(await ffmpeg.readFile("audio-fmp4.mp4"));
 
     ffmpeg.terminate();
 
@@ -154,10 +154,10 @@ export async function generateTinyFmp4Streams(page: Page): Promise<{
   });
 
   return {
-    videoInit: Buffer.from(encoded.video.init, "base64"),
-    videoSegment: Buffer.from(encoded.video.segment, "base64"),
-    audioInit: Buffer.from(encoded.audio.init, "base64"),
-    audioSegment: Buffer.from(encoded.audio.segment, "base64"),
+    videoInit: Buffer.from(encodedStreams.video.init, "base64"),
+    videoSegment: Buffer.from(encodedStreams.video.segment, "base64"),
+    audioInit: Buffer.from(encodedStreams.audio.init, "base64"),
+    audioSegment: Buffer.from(encodedStreams.audio.segment, "base64"),
   };
 }
 

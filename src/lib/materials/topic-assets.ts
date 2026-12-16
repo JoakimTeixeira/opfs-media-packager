@@ -84,19 +84,20 @@ function collectBodyImageNode(
   collector: DocumentCollector,
   seenSignedIds: Set<string>,
 ): void {
-  const attrs = externalRecord(node.attrs);
+  const attributes = externalRecord(node.attrs);
 
-  if (!attrs) {
+  if (!attributes) {
     return;
   }
 
-  const signedId = stringField(attrs.signed_id) || stringField(attrs.signedId);
+  const signedId =
+    stringField(attributes.signed_id) || stringField(attributes.signedId);
 
   if (signedId && seenSignedIds.has(signedId)) {
     return;
   }
 
-  const url = resolveSafeUrl(attrs.url ?? attrs.src, pageUrl);
+  const url = resolveSafeUrl(attributes.url ?? attributes.src, pageUrl);
 
   if (!url) {
     return;
@@ -106,7 +107,7 @@ function collectBodyImageNode(
 
   const filename =
     basenameFromString(
-      stringField(attrs.filename) || stringField(attrs.title),
+      stringField(attributes.filename) || stringField(attributes.title),
     ) || filenameFromUrl(url, "image.png");
 
   collector.addImage({
@@ -122,10 +123,10 @@ function embeddedNodeLinkTarget(
   type: string,
   entitiesBySgid: ReadonlyMap<string, TiptapEntityRef>,
 ): { readonly url: string; readonly title: string } | null {
-  const attrs = externalRecord(node.attrs);
+  const attributes = externalRecord(node.attrs);
 
   if (SGID_LINK_NODE_TYPES.has(type)) {
-    const entityReference = entitiesBySgid.get(stringField(attrs?.sgid));
+    const entityReference = entitiesBySgid.get(stringField(attributes?.sgid));
 
     if (entityReference) {
       return entityReference;
@@ -136,7 +137,7 @@ function embeddedNodeLinkTarget(
     return null;
   }
 
-  const rawUrl = firstNonEmptyAttr(attrs, ["src", "url", "href"]);
+  const rawUrl = firstNonEmptyAttr(attributes, ["src", "url", "href"]);
 
   if (!rawUrl) {
     return null;
@@ -144,7 +145,7 @@ function embeddedNodeLinkTarget(
 
   return {
     url: rawUrl,
-    title: firstNonEmptyAttr(attrs, ["title", "label"]),
+    title: firstNonEmptyAttr(attributes, ["title", "label"]),
   };
 }
 

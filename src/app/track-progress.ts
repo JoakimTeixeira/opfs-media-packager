@@ -61,7 +61,7 @@ export function createTrackResourceView({
     totalUnits: number,
   ) => void;
 } {
-  const rows = new Map<string, TrackResourceRow>();
+  const resourceRows = new Map<string, TrackResourceRow>();
 
   const updateOverallProgress = (): void => {
     const resources = getResources();
@@ -80,7 +80,7 @@ export function createTrackResourceView({
 
   const render = (resources: readonly TrackResourceProgress[]): void => {
     setResources([...resources]);
-    rows.clear();
+    resourceRows.clear();
     elements.list.replaceChildren();
 
     for (const resource of resources) {
@@ -112,7 +112,7 @@ export function createTrackResourceView({
       heading.append(title, kind);
       row.append(heading, progress, state);
       elements.list.append(row);
-      rows.set(resource.id, { progress, state });
+      resourceRows.set(resource.id, { progress, state });
     }
 
     elements.panel.hidden = resources.length === 0;
@@ -149,7 +149,7 @@ export function createTrackResourceView({
 
     resources[resourceIndex] = updatedResource;
     setResources(resources);
-    const row = rows.get(resourceId);
+    const row = resourceRows.get(resourceId);
 
     if (row) {
       row.progress.value = updatedResource.percentage;
