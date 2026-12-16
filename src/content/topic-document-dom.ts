@@ -137,25 +137,15 @@ export function createTopicDocumentDomService(
   ): EmbeddedVideoLink | null {
     const seenSrc = new Set<string>();
 
-    const holder: { embeddedVideo: EmbeddedVideoLink | null } = {
-      embeddedVideo: null,
-    };
+    const candidates = roots.flatMap((scope) =>
+      Array.from(scope.querySelectorAll("iframe[src]"), (iframe) =>
+        isOutsideTopicBody(iframe, commentsBoundary)
+          ? null
+          : classifyDomIframe(iframe, links, seenSrc),
+      ),
+    );
 
-    for (const scope of roots) {
-      for (const iframe of scope.querySelectorAll("iframe[src]")) {
-        if (isOutsideTopicBody(iframe, commentsBoundary)) {
-          continue;
-        }
-
-        const candidate = classifyDomIframe(iframe, links, seenSrc);
-
-        if (candidate && !holder.embeddedVideo) {
-          holder.embeddedVideo = candidate;
-        }
-      }
-    }
-
-    return holder.embeddedVideo;
+    return candidates.find((candidate) => candidate !== null) ?? null;
   }
 
   function findTopicEditorRoot(
@@ -316,12 +306,6 @@ export function createTopicDocumentDomService(
 
     return "";
   }
-
-  /**
-   * Inspects the active item body (<main> or open modal dialog) for a link,
-   * embed iframe, or clickable internal post card pointing to another video
-   * when the item itself has no native HLS player.
-   */
 
   return Object.freeze({
     collectDomDirectVideoUrl,
