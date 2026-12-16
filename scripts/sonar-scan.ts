@@ -1,5 +1,5 @@
 import { scan } from "@sonar/scan";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { readOptionalSecret } from "./sonar-local-credentials.ts";
 import { reportSonarResults } from "./sonar-results.ts";
@@ -96,5 +96,19 @@ if (basename(process.argv[1] ?? "") === "sonar-scan.ts") {
 
   if (scanError || resultsError) {
     process.exitCode = 1;
+  }
+
+  if (
+    !scanError &&
+    !resultsError &&
+    environment.SONAR_REQUIRE_ZERO_FINDINGS === "1"
+  ) {
+    const badgePath = join(process.cwd(), "sonar", "quality-gate-badge.json");
+    const passedStatus = `${JSON.stringify({ status: "OK" }, null, 2)}\n`;
+    const previousStatus = await readFile(badgePath, "utf8").catch(() => "");
+
+    if (previousStatus !== passedStatus) {
+      await writeFile(badgePath, passedStatus);
+    }
   }
 }
