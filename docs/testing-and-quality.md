@@ -162,3 +162,13 @@ For a release review, check [security requirements](../SECURITY.md), video order
 - Google's [Tests Too DRY? Make Them DAMP!](https://testing.googleblog.com/2019/12/testing-on-the-toilet-tests-too-dry-make.html) explains when repeating test setup helps readability. DRY in the title means “Don't Repeat Yourself,” and DAMP means “Descriptive And Meaningful Phrases.”
 
 The [architecture guide](architecture.md) describes extension boundaries. The [project map](project-map.md) shows where those boundaries are implemented.
+
+# Pre-commit checks
+
+Run `npm run setup:hooks` once per checkout to enable the Git hook. The hook runs `npm run check:precommit -- --staged` before every commit. Stage all intended changes first and leave no unstaged or untracked files so the checks inspect the files being committed.
+
+Use the Node.js version pinned in `.github/workflows/ci.yml`, install dependencies with `npm ci`, and install Chromium with `npm run setup:e2e`. Start the local SonarQube server with `npm run sonar:server:start`, or configure `SONAR_HOST_URL` and `SONAR_TOKEN` for a reachable server. The hook blocks commits when a prerequisite is missing or a check fails.
+
+The hook checks formatting, lint, code quality, types, the Playwright version, and harness maturity first. It then builds the extension and produces coverage and ESLint reports. At most two independent checks run at once. Browser tests run after the build, followed by SonarQube analysis after its reports are ready. The SonarQube check requires a passing quality gate, zero unresolved issues, and zero security hotspots awaiting review. Check logs are written to `reports/pre-commit/`.
+
+Run `npm run check:precommit` to check the current working tree without committing. GitHub CI still runs its own checks in its Linux environment. Local checks cannot guarantee identical results on every CI runner.
