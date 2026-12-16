@@ -1,4 +1,3 @@
-
 import { test, expect } from "../../support/extension.ts";
 import { contentScript } from "./support/track-page.ts";
 
@@ -83,9 +82,7 @@ test("should recover eager page transcript VTTs while ignoring blob tracks and m
         ) => unknown)[];
       };
 
-      const dispatch = (
-        runtimeMessage: Record<string, unknown>,
-      ): unknown => {
+      const dispatch = (runtimeMessage: Record<string, unknown>): unknown => {
         const result = { value: null as unknown };
 
         for (const listener of mockWindow.__runtimeListeners) {

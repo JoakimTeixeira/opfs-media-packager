@@ -1,4 +1,3 @@
-
 import {
   embeddedMediaUrl,
   isObjectRecord,
@@ -96,9 +95,7 @@ export function createApiTrackDecoder(
         .stream()
         .pipeThrough(new DecompressionStream("deflate"));
 
-      const value: unknown = JSON.parse(
-        await new Response(compressed).text(),
-      );
+      const value: unknown = JSON.parse(await new Response(compressed).text());
 
       if (!isObjectRecord(value)) {
         return Object.freeze({ validEnvelope: false, stream: null });

@@ -1,4 +1,3 @@
-
 import { safeMediaUrl } from "../security/security.ts";
 
 function resolvePathHref(pathHref: string, pageUrl?: string): string | null {

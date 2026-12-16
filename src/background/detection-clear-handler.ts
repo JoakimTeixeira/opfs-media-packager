@@ -6,7 +6,10 @@ export function clearDetectionState(
   sendResponse: Parameters<RuntimeMessageHandler>[2],
   dependencies: {
     readonly validTabId: (value: unknown) => value is number;
-    readonly setState: (tabId: number, state: TabDetectionState) => Promise<void>;
+    readonly setState: (
+      tabId: number,
+      state: TabDetectionState,
+    ) => Promise<void>;
   },
 ): boolean {
   const tabId = message.tabId;

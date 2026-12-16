@@ -1,4 +1,3 @@
-
 import { readFile } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
 import { extensionPath } from "../../../support/extension.ts";

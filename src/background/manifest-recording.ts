@@ -1,5 +1,8 @@
 import { boundedText } from "../lib/security/security.ts";
-import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../lib/security/external-values.ts";
 import {
   cleanLinkedTitle,
   uniqueQualityOptions,

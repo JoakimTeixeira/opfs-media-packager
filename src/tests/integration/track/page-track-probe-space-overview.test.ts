@@ -1,4 +1,3 @@
-
 import { test, assert } from "vitest";
 import { fromVmRealm } from "./__mocks__/page-track-probe-environment.ts";
 import { createProbeSandbox } from "./__mocks__/page-track-probe-sandbox.ts";
@@ -81,8 +80,7 @@ test("should publish outline from track overview /c/<slug> pages, synthesize top
   const outlineMessage = posted.find(
     (entry) => entry.type === "track-outline",
   ) as
-    | { readonly outline?: { readonly topics: readonly unknown[] } }
-    | undefined;
+    { readonly outline?: { readonly topics: readonly unknown[] } } | undefined;
 
   assert.strictEqual(outlineMessage?.outline?.topics.length, 2);
 

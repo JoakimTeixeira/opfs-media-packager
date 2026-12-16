@@ -233,18 +233,19 @@ function handleProbeTopic(
     return;
   }
 
-  if (
-    handleProbeTopicWithoutMedia(
-      runtime,
-      rawUrl,
-      embedUrl,
-      partial,
-    )
-  ) {
+  if (handleProbeTopicWithoutMedia(runtime, rawUrl, embedUrl, partial)) {
     return;
   }
 
-  enqueueProbeInspection(runtime, topicIndex, stream, rawUrl, embedUrl, documents, partial);
+  enqueueProbeInspection(
+    runtime,
+    topicIndex,
+    stream,
+    rawUrl,
+    embedUrl,
+    documents,
+    partial,
+  );
 }
 
 function handleProbeTopicWithoutMedia(

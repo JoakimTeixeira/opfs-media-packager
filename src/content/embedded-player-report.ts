@@ -16,10 +16,7 @@ export function createEmbeddedPlayerReporter(
   dependencies: EmbeddedPlayerReportDependencies,
 ) {
   function report(force = false): void {
-    if (
-      dependencies.hiddenOutlineFrame ||
-      globalThis.self !== globalThis.top
-    ) {
+    if (dependencies.hiddenOutlineFrame || globalThis.self !== globalThis.top) {
       return;
     }
 

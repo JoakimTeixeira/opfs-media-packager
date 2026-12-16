@@ -171,7 +171,13 @@ export function createEmbedPlayerProbe({
     targetUrl: string,
     sourceUrl: string,
     ruleId: number,
-  ) => fetchEmbedPlayerDocument(targetUrl, sourceUrl, ruleId, toMutableSessionRule);
+  ) =>
+    fetchEmbedPlayerDocument(
+      targetUrl,
+      sourceUrl,
+      ruleId,
+      toMutableSessionRule,
+    );
 
   async function resolveEmbedFallbackPayload(
     embedUrl: string,
@@ -188,11 +194,7 @@ export function createEmbedPlayerProbe({
       return { directUrl: null, parsedConfig: null, resolvedUrl: "" };
     }
 
-    const fallbackDoc = await fetchDocument(
-      fallbackUrl,
-      sourceUrl,
-      ruleId,
-    );
+    const fallbackDoc = await fetchDocument(fallbackUrl, sourceUrl, ruleId);
 
     if (!fallbackDoc) {
       return { directUrl: null, parsedConfig: null, resolvedUrl: "" };
@@ -230,11 +232,7 @@ export function createEmbedPlayerProbe({
     readonly config: NonNullable<ReturnType<typeof parseEmbedPlayerConfig>>;
     readonly resolvedUrl: string;
   } | null> {
-    const initialDoc = await fetchDocument(
-      embedUrl,
-      sourceUrl,
-      ruleId,
-    );
+    const initialDoc = await fetchDocument(embedUrl, sourceUrl, ruleId);
 
     if (initialDoc) {
       const initialParsed = parseEmbedPlayerConfig(
@@ -297,11 +295,7 @@ export function createEmbedPlayerProbe({
       return null;
     }
 
-    const directDoc = await fetchDocument(
-      directCandidate,
-      sourceUrl,
-      ruleId,
-    );
+    const directDoc = await fetchDocument(directCandidate, sourceUrl, ruleId);
 
     if (!directDoc) {
       return null;

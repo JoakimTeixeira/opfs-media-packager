@@ -19,8 +19,7 @@ export function firstNonEmptyHeading(
       .flatMap((selector) => [...root.querySelectorAll(selector)])
       .map((heading) => cleanHeading(heading.textContent || ""))
       .find(
-        (heading) =>
-          Boolean(heading) && !isBackNavigationHeading(heading),
+        (heading) => Boolean(heading) && !isBackNavigationHeading(heading),
       ) || ""
   );
 }

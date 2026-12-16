@@ -1,4 +1,3 @@
-
 import type { Browser } from "@playwright/test";
 import { test, expect } from "../../support/extension.ts";
 import { contentScript } from "./support/track-page.ts";

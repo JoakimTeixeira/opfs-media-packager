@@ -1,6 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { externalRecord, type ExternalRecord } from "../src/lib/security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../src/lib/security/external-values.ts";
 
 const profileName = "OPFS Media Packager TypeScript";
 const profileParentName = "Sonar way core";

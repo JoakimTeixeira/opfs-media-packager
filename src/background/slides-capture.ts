@@ -10,7 +10,6 @@ type SlidesCapturePageHelper = {
 };
 
 export function runHeadlessSlidesCapture(): Promise<SlidesCaptureResult | null> {
-
   const helperKey = "__opfsMediaPackagerSlidesCaptureV1";
 
   const helperDescriptor = Object.getOwnPropertyDescriptor(

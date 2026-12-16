@@ -78,7 +78,10 @@ async function refreshPopup(): Promise<void> {
     externalString(settings.renditionPreference) ||
     legacyQualityPreference;
 
-  if (!externalString(settings.preferredQualityLabel) && preferredQualityLabel) {
+  if (
+    !externalString(settings.preferredQualityLabel) &&
+    preferredQualityLabel
+  ) {
     chrome.storage.local
       .set({ preferredQualityLabel })
       .catch(() => announce("Could not save your quality preference."));

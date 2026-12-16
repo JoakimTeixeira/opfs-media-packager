@@ -1,4 +1,3 @@
-
 import { safeHttpsUrl } from "../security/security.ts";
 
 const VIMEO_PLAYER_HOST = /^player\.vimeo\.com$/i;
@@ -138,9 +137,7 @@ export function isDirectEmbedPlayerUrl(value: unknown): boolean {
 }
 
 /** Extracts the underlying Vimeo share URL from an Iframely wrapper URL. */
-export function unwrapEmbedWrapperFallbackUrl(
-  value: unknown,
-): string | null {
+export function unwrapEmbedWrapperFallbackUrl(value: unknown): string | null {
   const parsed = safeHttpsUrl(value);
 
   return parsed ? unwrapIframelyTarget(parsed) : null;

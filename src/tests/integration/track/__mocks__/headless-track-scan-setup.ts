@@ -1,4 +1,3 @@
-
 import {
   type MessageSender,
   EXT_ID,

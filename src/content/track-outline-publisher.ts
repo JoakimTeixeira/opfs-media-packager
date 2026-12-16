@@ -1,4 +1,3 @@
-
 import type { TrackOutline } from "../lib/track/track-plan.ts";
 
 interface OffscreenOutlineState {
@@ -29,9 +28,7 @@ const offscreenDesktopStyle =
 const OFFSCREEN_OUTLINE_RESPONSE_TIMEOUT_MS = 4500;
 const MINIMUM_VISIBLE_SIDEBAR_TOPIC_COUNT = 3;
 
-function isObjectRecord(
-  value: unknown,
-): value is Record<string, unknown> {
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object");
 }
 

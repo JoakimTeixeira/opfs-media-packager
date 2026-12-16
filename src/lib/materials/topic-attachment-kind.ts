@@ -1,4 +1,3 @@
-
 import type { AttachedDocumentKind } from "./topic-asset-types.ts";
 
 const ATTACHED_DOCUMENT_EXTENSION_KINDS: Readonly<

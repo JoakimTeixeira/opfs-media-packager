@@ -99,9 +99,7 @@ export function createOpenTrackDownloadHandler({
 
         sendResponse({ ok: true });
       })
-      .catch((error: unknown) =>
-        sendResponse({ error: errorMessage(error) }),
-      );
+      .catch((error: unknown) => sendResponse({ error: errorMessage(error) }));
 
     return true;
   }

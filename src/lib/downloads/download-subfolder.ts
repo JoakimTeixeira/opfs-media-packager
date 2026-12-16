@@ -1,4 +1,3 @@
-
 import { sanitizeFilenameStem } from "../shared/filename.ts";
 
 export const DEFAULT_DOWNLOAD_SUBFOLDER = "HLS Videos";

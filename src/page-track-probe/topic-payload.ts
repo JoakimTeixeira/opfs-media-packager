@@ -13,10 +13,7 @@ import { isEmbeddedVideoPlayerUrl } from "../lib/media/embed-player.ts";
 import { firstStringField } from "./subtitle-records.ts";
 import { extractPropsTitle, isObjectRecord } from "./link-extraction.ts";
 
-export function nestedTopicField(
-  payload: unknown,
-  field: string,
-): unknown {
+export function nestedTopicField(payload: unknown, field: string): unknown {
   if (!isObjectRecord(payload)) {
     return null;
   }
@@ -36,9 +33,7 @@ const GENERIC_ITEM_KEYS: readonly string[] = [
   "quiz",
 ];
 
-function recordHasGenericTopicKey(
-  record: Record<string, unknown>,
-): boolean {
+function recordHasGenericTopicKey(record: Record<string, unknown>): boolean {
   return GENERIC_ITEM_KEYS.some((key) => key in record);
 }
 

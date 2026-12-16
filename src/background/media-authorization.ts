@@ -3,13 +3,9 @@ import { isDirectVideoUrl } from "../lib/media/stream-identity.ts";
 import { manifestMediaAuthorizationRule } from "../lib/media/media-authorization.ts";
 import type { EmbedAuthorizationRule } from "../lib/media/embed-player.ts";
 
-
 const MAX_MEDIA_AUTHORIZATION_SOURCE_LENGTH = 240;
 
-function isOwnBlobUrl(
-  value: unknown,
-  expectedOrigin: string,
-): value is string {
+function isOwnBlobUrl(value: unknown, expectedOrigin: string): value is string {
   if (typeof value !== "string") {
     return false;
   }

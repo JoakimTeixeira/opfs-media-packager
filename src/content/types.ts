@@ -1,5 +1,3 @@
-
-
 export interface PendingTrackProbe {
   readonly ackTimer: ReturnType<typeof setTimeout>;
   ackDone: boolean;
