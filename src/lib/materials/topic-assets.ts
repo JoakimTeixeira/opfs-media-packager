@@ -163,17 +163,22 @@ function collectEmbeddedNodeLink(
   }
 }
 
+interface RichTextCollectionContext {
+  readonly pageUrl: string;
+  readonly collector: DocumentCollector;
+  readonly seenSignedIds: Set<string>;
+  readonly entitiesBySgid: ReadonlyMap<string, TiptapEntityRef>;
+}
+
 function walkBodyNodes(
   nodes: readonly TiptapNode[] | undefined,
-  pageUrl: string,
-  collector: DocumentCollector,
-  seenSignedIds: Set<string>,
-  entitiesBySgid: ReadonlyMap<string, TiptapEntityRef>,
+  context: RichTextCollectionContext,
 ): void {
   if (!nodes) {
     return;
   }
 
+  const { pageUrl, collector, seenSignedIds, entitiesBySgid } = context;
   const pendingLink = { href: "", chunks: [] as string[] };
 
   const flushLink = (): void => {
@@ -211,13 +216,7 @@ function walkBodyNodes(
 
     flushLink();
 
-    walkBodyNodes(
-      node.content,
-      pageUrl,
-      collector,
-      seenSignedIds,
-      entitiesBySgid,
-    );
+    walkBodyNodes(node.content, context);
   }
 
   flushLink();
@@ -265,13 +264,12 @@ export function extractTopicCompanionDocumentsFromRichText(
 
   const bodyNode = extractRichTextBodyNode(record);
 
-  walkBodyNodes(
-    extractBodyChildren(bodyNode),
-    options.pageUrl,
+  walkBodyNodes(extractBodyChildren(bodyNode), {
+    pageUrl: options.pageUrl,
     collector,
     seenSignedIds,
     entitiesBySgid,
-  );
+  });
 
   const rawMarkdown = tiptapJsonToMarkdown(bodyNode, {
     pageUrl: options.pageUrl,

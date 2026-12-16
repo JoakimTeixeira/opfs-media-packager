@@ -1,5 +1,12 @@
-import { type Page } from "@playwright/test";
+import { type BrowserContext, type Page } from "@playwright/test";
 import { expect } from "../../../support/extension.ts";
+
+interface FixtureFfmpeg {
+  load(config: Record<string, string>): Promise<void>;
+  exec(args: string[]): Promise<number>;
+  readFile(path: string): Promise<Uint8Array>;
+  terminate(): void;
+}
 
 export async function generateTinyTsSegment(
   page: Page,
@@ -9,12 +16,7 @@ export async function generateTinyTsSegment(
     const { FFmpeg } = (await import(
       chrome.runtime.getURL("vendor/ffmpeg/classes.js")
     )) as {
-      FFmpeg: new () => {
-        load(config: Record<string, string>): Promise<void>;
-        exec(args: string[]): Promise<number>;
-        readFile(path: string): Promise<Uint8Array>;
-        terminate(): void;
-      };
+      FFmpeg: new () => FixtureFfmpeg;
     };
 
     const ffmpeg = new FFmpeg();
@@ -74,12 +76,7 @@ export async function generateTinyFmp4Streams(page: Page): Promise<{
     const { FFmpeg } = (await import(
       chrome.runtime.getURL("vendor/ffmpeg/classes.js")
     )) as {
-      FFmpeg: new () => {
-        load(config: Record<string, string>): Promise<void>;
-        exec(args: string[]): Promise<number>;
-        readFile(path: string): Promise<Uint8Array>;
-        terminate(): void;
-      };
+      FFmpeg: new () => FixtureFfmpeg;
     };
 
     const ffmpeg = new FFmpeg();
@@ -162,7 +159,7 @@ export async function generateTinyFmp4Streams(page: Page): Promise<{
 }
 
 export async function runMaterialsOnlyTrackFromTrackPage(
-  context: Page["context"] extends () => infer C ? C : never,
+  context: BrowserContext,
   extensionId: string,
   scanId: string,
 ): Promise<readonly string[]> {
