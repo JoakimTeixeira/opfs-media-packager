@@ -39,6 +39,37 @@ interface TrackResourceRow {
   readonly state: HTMLElement;
 }
 
+function createTrackResourceRow(
+  resource: TrackResourceProgress,
+): TrackResourceRow & {
+  readonly row: HTMLLIElement;
+} {
+  const row = document.createElement("li");
+  const heading = document.createElement("div");
+  const title = document.createElement("strong");
+  const kind = document.createElement("span");
+  const progress = document.createElement("progress");
+  const state = document.createElement("span");
+
+  row.className = "track-resource-row";
+  row.dataset.resourceId = resource.id;
+  heading.className = "track-resource-heading";
+  title.className = "track-resource-title";
+  title.textContent = resource.title;
+  kind.className = "track-resource-state";
+  kind.textContent = ` · ${RESOURCE_KIND_LABELS[resource.kind]}`;
+  progress.className = "track-resource-progress";
+  progress.max = 100;
+  progress.value = resource.percentage;
+  progress.setAttribute("aria-label", `${resource.title} download progress`);
+  state.className = "track-resource-state";
+  state.textContent = `${resource.status} · ${resource.percentage}%`;
+  heading.append(title, kind);
+  row.append(heading, progress, state);
+
+  return { row, progress, state };
+}
+
 export function createTrackResourceView({
   elements,
   getResources,
@@ -84,33 +115,8 @@ export function createTrackResourceView({
     elements.list.replaceChildren();
 
     for (const resource of resources) {
-      const row = document.createElement("li");
-      const heading = document.createElement("div");
-      const title = document.createElement("strong");
-      const kind = document.createElement("span");
-      const progress = document.createElement("progress");
-      const state = document.createElement("span");
+      const { row, progress, state } = createTrackResourceRow(resource);
 
-      row.className = "track-resource-row";
-      row.dataset.resourceId = resource.id;
-      heading.className = "track-resource-heading";
-      title.className = "track-resource-title";
-      title.textContent = resource.title;
-      kind.className = "track-resource-state";
-      kind.textContent = ` · ${RESOURCE_KIND_LABELS[resource.kind]}`;
-      progress.className = "track-resource-progress";
-      progress.max = 100;
-      progress.value = resource.percentage;
-
-      progress.setAttribute(
-        "aria-label",
-        `${resource.title} download progress`,
-      );
-
-      state.className = "track-resource-state";
-      state.textContent = `${resource.status} · ${resource.percentage}%`;
-      heading.append(title, kind);
-      row.append(heading, progress, state);
       elements.list.append(row);
       resourceRows.set(resource.id, { progress, state });
     }
