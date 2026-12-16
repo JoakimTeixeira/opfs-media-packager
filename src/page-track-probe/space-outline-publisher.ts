@@ -1,5 +1,3 @@
-
-
 import { trackRootFolderName } from "../lib/track/track-plan.ts";
 import {
   buildSpaceSectionOutlineTopics as buildSectionOutlineTopics,
@@ -15,8 +13,7 @@ import type {
 
 const LESSON_ID_CAPTURE_INDEX = 3;
 
-interface SpaceOutlinePublisherDependencies
-  extends SpaceSectionOutlineDependencies {
+interface SpaceOutlinePublisherDependencies extends SpaceSectionOutlineDependencies {
   readonly observedState: ObservedState;
   readonly observedSpaceSectionOutline: {
     current: SpaceSectionOutline | null;
@@ -72,8 +69,9 @@ function apiRouteMatchesCurrentTopic(
     return false;
   }
 
-  return topicRoute[LESSON_ID_CAPTURE_INDEX] ===
-    pageRoute[LESSON_ID_CAPTURE_INDEX];
+  return (
+    topicRoute[LESSON_ID_CAPTURE_INDEX] === pageRoute[LESSON_ID_CAPTURE_INDEX]
+  );
 }
 
 function mapCurrentPageOutlineTopicFromResponse(
@@ -92,7 +90,11 @@ function mapCurrentPageOutlineTopicFromResponse(
   }
 
   const section = isObjectRecord(lesson.section) ? lesson.section : null;
-  const sectionTitle = firstStringField(lesson, ["section_name", "section_title"]);
+
+  const sectionTitle = firstStringField(lesson, [
+    "section_name",
+    "section_title",
+  ]);
 
   const fallbackSectionTitle = section
     ? firstStringField(section, ["name", "title"])
@@ -138,7 +140,9 @@ export function createSpaceOutlinePublisher({
         resolved.pathname,
       );
 
-    if (!apiRouteMatchesCurrentTopic(topicRoute, route, observedState.spaceId)) {
+    if (
+      !apiRouteMatchesCurrentTopic(topicRoute, route, observedState.spaceId)
+    ) {
       return null;
     }
 

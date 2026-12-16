@@ -2,19 +2,13 @@ interface CursorState {
   cursor: number;
 }
 
-function skipAttributeWhitespace(
-  source: string,
-  state: CursorState,
-): void {
+function skipAttributeWhitespace(source: string, state: CursorState): void {
   while (/\s/.test(source[state.cursor] || "")) {
     state.cursor += 1;
   }
 }
 
-function readAttributeName(
-  source: string,
-  state: CursorState,
-): string | null {
+function readAttributeName(source: string, state: CursorState): string | null {
   skipAttributeWhitespace(source, state);
 
   if (!/[a-zA-Z_:]/.test(source[state.cursor] || "")) {

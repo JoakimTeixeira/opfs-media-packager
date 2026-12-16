@@ -1,6 +1,9 @@
 import { validatedDocumentsRecord } from "./document-validation.ts";
 import { mergeDetectedStreams } from "../lib/media/stream-collection.ts";
-import { externalRecord, type ExternalRecord } from "../lib/security/external-values.ts";
+import {
+  externalRecord,
+  type ExternalRecord,
+} from "../lib/security/external-values.ts";
 import { outlineKey, stateKey } from "./session-keys.ts";
 import type {
   ProbedStream,
@@ -13,9 +16,7 @@ import type {
  * Reads saved stream records into the current shape. The `variants` property
  * was written by earlier releases for the same list of video quality choices.
  */
-function currentStreamState(
-  storedStreams: readonly unknown[],
-): ProbedStream[] {
+function currentStreamState(storedStreams: readonly unknown[]): ProbedStream[] {
   return storedStreams.map((storedStream) => {
     const stream = storedStream as StoredStreamRecord;
     const { variants: earlierQualityOptions, ...currentStream } = stream;

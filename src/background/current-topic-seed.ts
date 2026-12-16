@@ -49,9 +49,10 @@ interface CurrentTopicSeedDependencies {
 
 type LastFunctionParameter<
   FunctionType extends (...arguments_: never[]) => unknown,
-> = Parameters<FunctionType> extends [...unknown[], infer LastParameter]
-  ? LastParameter
-  : never;
+> =
+  Parameters<FunctionType> extends [...unknown[], infer LastParameter]
+    ? LastParameter
+    : never;
 
 function isPresent<Value>(value: Value | null | undefined): value is Value {
   return value !== null && value !== undefined;
@@ -199,15 +200,11 @@ export function createCurrentTopicSeedService({
       ? storeDiscoveredTopicAndAdvance
       : storeDiscoveredTopic;
 
-    await storeTopic(
-      scanId,
-      currentIdx,
-      {
-        ...activeStream,
-        subtitles: mergedSubtitles,
-        ...(documents ? { documents } : {}),
-      },
-    );
+    await storeTopic(scanId, currentIdx, {
+      ...activeStream,
+      subtitles: mergedSubtitles,
+      ...(documents ? { documents } : {}),
+    });
 
     return fullyResolved ? new Set([currentIdx]) : new Set();
   }

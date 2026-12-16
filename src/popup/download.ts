@@ -1,5 +1,3 @@
-
-
 export async function sendOpenDownload(
   downloadPayload: Record<string, unknown>,
   button: HTMLButtonElement,

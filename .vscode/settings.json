@@ -1,6 +1,6 @@
 {
-    "sonarlint.connectedMode.project": {
-        "connectionId": "http-localhost-9000",
-        "projectKey": "opfs-media-packager"
-    }
+  "sonarlint.connectedMode.project": {
+    "connectionId": "http-localhost-9000",
+    "projectKey": "opfs-media-packager"
+  }
 }

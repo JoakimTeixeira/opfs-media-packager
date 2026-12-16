@@ -43,18 +43,16 @@ async function probeTrackTopicsInTab(
     url: scan.topics[topicIndex].url,
   }));
 
-  const attemptResult = await runTrackProbeAttempt(
-    {
-      dependencies,
-      scan,
-      scanId,
-      tabId,
-      frameId,
-      topicIndices,
-      tabUrl,
-      payload,
-    },
-  );
+  const attemptResult = await runTrackProbeAttempt({
+    dependencies,
+    scan,
+    scanId,
+    tabId,
+    frameId,
+    topicIndices,
+    tabUrl,
+    payload,
+  });
 
   if (
     !attemptResult.ok &&

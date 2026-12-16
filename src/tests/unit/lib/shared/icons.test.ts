@@ -1,4 +1,3 @@
-
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { icon } from "../../../../lib/shared/icons.ts";

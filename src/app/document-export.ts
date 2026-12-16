@@ -152,11 +152,11 @@ async function exportViaHiddenFrame<Value>(options: {
   try {
     await waitForHiddenFrameLoad(frame, options.signal);
 
-    return (await chrome.runtime.sendMessage({
+    return await chrome.runtime.sendMessage({
       type: options.messageType,
       url: safeUrl,
       frameToken,
-    }));
+    });
   } finally {
     frame.remove();
   }

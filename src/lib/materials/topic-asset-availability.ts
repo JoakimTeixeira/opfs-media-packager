@@ -1,4 +1,3 @@
-
 import type { TrackDownloadMode } from "../downloads/download-preferences.ts";
 import type {
   TopicCompanionDocuments,

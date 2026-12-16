@@ -342,7 +342,11 @@ export function createWorkerWindowLifecycle({
 
   return Object.freeze({
     startMinimizedWorkerScan,
-    finishWorkerTab: (scanId: string, tabId: number, workerWindowId: number | null) =>
+    finishWorkerTab: (
+      scanId: string,
+      tabId: number,
+      workerWindowId: number | null,
+    ) =>
       finishWorkerTab(scanId, tabId, workerWindowId, {
         activeScanWorkerTabs,
         clearWorkerEarlyAdvance,

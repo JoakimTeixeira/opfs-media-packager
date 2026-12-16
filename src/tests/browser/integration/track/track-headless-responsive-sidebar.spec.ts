@@ -1,4 +1,3 @@
-
 import { test, expect } from "../../support/extension.ts";
 import { contentScript } from "./support/track-page.ts";
 
@@ -190,9 +189,7 @@ test("should collect the current sidebar while the previous Topic's desktop fram
       .poll(
         () =>
           page.evaluate(() =>
-            (window as unknown as { __outlines: string[] }).__outlines.at(
-              -1,
-            ),
+            (window as unknown as { __outlines: string[] }).__outlines.at(-1),
           ),
         { timeout: 3500 },
       )

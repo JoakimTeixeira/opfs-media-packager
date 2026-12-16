@@ -1,11 +1,7 @@
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { probeKey, stateKey } from "./session-keys.ts";
 import type { WorkerTabProbeDependencies } from "./worker-tab-probe-types.ts";
-import type {
-  TrackProbeResult,
-  TrackScan,
-  WorkerTabProbe,
-} from "./types.ts";
+import type { TrackProbeResult, TrackScan, WorkerTabProbe } from "./types.ts";
 import {
   attachWorkerDomDocuments,
   attachWorkerDomSubtitles,
@@ -138,11 +134,7 @@ export function createWorkerTabProbe({
     tabId: number,
     workerWindowId: number | null,
   ): Promise<void> {
-    const allWorkersDone = await finishWorkerTab(
-      scanId,
-      tabId,
-      workerWindowId,
-    );
+    const allWorkersDone = await finishWorkerTab(scanId, tabId, workerWindowId);
 
     if (allWorkersDone) {
       await markTrackScanReady(scanId);
@@ -194,7 +186,7 @@ export function createWorkerTabProbe({
         nextTopic,
         nextNavIndex,
         nextLinkedUrl,
-      unresolvedLinks,
+        unresolvedLinks,
       ),
     });
 

@@ -1,4 +1,3 @@
-
 import { test, expect } from "../../support/extension.ts";
 import { contentScript, type MockChromeWindow } from "./support/track-page.ts";
 

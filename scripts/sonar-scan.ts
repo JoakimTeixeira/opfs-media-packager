@@ -5,7 +5,6 @@ import { readOptionalSecret } from "./sonar-local-credentials.ts";
 import { reportSonarResults } from "./sonar-results.ts";
 import type { SonarLocalFs } from "./sonar-local.ts";
 
-
 export interface SonarScanOptions {
   environment?: NodeJS.ProcessEnv;
   fsImpl?: Pick<SonarLocalFs, "readFile">;

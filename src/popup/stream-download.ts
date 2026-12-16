@@ -1,5 +1,3 @@
-
-
 import {
   segmentConcurrencyOrDefault,
   trackDownloadModeOrDefault,
@@ -37,11 +35,15 @@ export async function handleStreamDownloadClick(
   state: PopupState,
   context: PopupRenderContext,
   documentsCount: number,
-  qualityOptions: readonly NonNullable<DetectedStream["qualityOptions"]>[number][],
+  qualityOptions: readonly NonNullable<
+    DetectedStream["qualityOptions"]
+  >[number][],
   subtitles: ReturnType<typeof subtitleChoices>,
   controls: StreamDownloadControls,
 ): Promise<void> {
-  const { button, downloadMode, quality, subtitle, output, concurrency } = controls;
+  const { button, downloadMode, quality, subtitle, output, concurrency } =
+    controls;
+
   const selectedMode = selectedStreamDownloadMode(downloadMode);
   const qualityOption = qualityOptions[Number(quality.value)] || null;
 
@@ -66,20 +68,18 @@ export async function handleStreamDownloadClick(
   );
 
   await sendOpenDownload(
-    createStreamDownloadRequest(
-      {
-        stream,
-        state,
-        context,
-        documentsCount,
-        qualityOptions,
-        selectedMode,
-        qualityOption,
-        track,
-        selectedConcurrency,
-        outputFormat: output.value,
-      },
-    ),
+    createStreamDownloadRequest({
+      stream,
+      state,
+      context,
+      documentsCount,
+      qualityOptions,
+      selectedMode,
+      qualityOption,
+      track,
+      selectedConcurrency,
+      outputFormat: output.value,
+    }),
     button,
     "Could not open the download. Refresh the video page and try again.",
     context.announce,
@@ -125,9 +125,12 @@ interface CreateStreamDownloadRequestOptions {
   readonly state: PopupState;
   readonly context: PopupRenderContext;
   readonly documentsCount: number;
-  readonly qualityOptions: readonly NonNullable<DetectedStream["qualityOptions"]>[number][];
+  readonly qualityOptions: readonly NonNullable<
+    DetectedStream["qualityOptions"]
+  >[number][];
   readonly selectedMode: TrackDownloadMode;
-  readonly qualityOption: NonNullable<DetectedStream["qualityOptions"]>[number] | null;
+  readonly qualityOption:
+    NonNullable<DetectedStream["qualityOptions"]>[number] | null;
   readonly track: ReturnType<typeof subtitleChoices>[number] | null;
   readonly selectedConcurrency: number;
   readonly outputFormat: string;
@@ -170,4 +173,3 @@ function createStreamDownloadRequest({
 
   return request;
 }
-

@@ -35,10 +35,7 @@ export function createSpacePostDetailObserver({
 }: SpacePostDetailDependencies) {
   const spacePostRoutePath = /^\/c\/([^/]+)\/(?!sections\/?$)([^/]+)\/?$/i;
 
-  function observeCurrentSpacePostDetail(
-    resolved: URL,
-    parsed: unknown,
-  ): void {
+  function observeCurrentSpacePostDetail(resolved: URL, parsed: unknown): void {
     const postDetailMatch =
       /^\/internal_api\/spaces\/(\d+)\/posts\/([^/]+)\/?$/i.exec(
         resolved.pathname,

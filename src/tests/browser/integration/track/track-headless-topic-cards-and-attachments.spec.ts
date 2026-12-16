@@ -1,4 +1,3 @@
-
 import { syntheticOpaqueAssetUrl } from "../../../support/fixtures/attachment-tokens.ts";
 import { test, expect } from "../../support/extension.ts";
 import {

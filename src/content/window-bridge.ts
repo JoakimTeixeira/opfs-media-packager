@@ -1,4 +1,3 @@
-
 import type { TrackOutline } from "../lib/track/track-plan.ts";
 import type { PendingTrackProbe, WindowBridgeMessage } from "./types.ts";
 
@@ -6,12 +5,8 @@ interface WindowBridgeDependencies {
   readonly pendingMediaFetches: Set<string>;
   readonly pendingTrackProbes: Map<string, PendingTrackProbe>;
   readonly isCurrentPageMessage: (message: WindowBridgeMessage) => boolean;
-  readonly isObjectRecord: (
-    value: unknown,
-  ) => value is Record<string, unknown>;
-  readonly isTrackOutlinePayload: (
-    value: unknown,
-  ) => value is TrackOutline;
+  readonly isObjectRecord: (value: unknown) => value is Record<string, unknown>;
+  readonly isTrackOutlinePayload: (value: unknown) => value is TrackOutline;
   readonly publishTrackOutline: (outline: TrackOutline, force: boolean) => void;
   readonly sendMessage: (message: Record<string, unknown>) => void;
 }

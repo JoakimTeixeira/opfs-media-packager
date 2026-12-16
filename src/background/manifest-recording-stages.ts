@@ -40,11 +40,7 @@ function isEligibleManifestResponse(
     details.statusCode >= HTTP_SUCCESS_STATUS_MINIMUM &&
     details.statusCode < HTTP_CLIENT_ERROR_STATUS_MINIMUM;
 
-  return (
-    details.tabId >= 0 &&
-    successfulResponse &&
-    (isHls || isDirect)
-  );
+  return details.tabId >= 0 && successfulResponse && (isHls || isDirect);
 }
 
 export async function prepareManifestRecording(

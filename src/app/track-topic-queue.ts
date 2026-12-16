@@ -379,18 +379,16 @@ export function createTrackTopicQueue(
       mode?: TrackDownloadMode,
       runStats?: TrackRunStatistics,
     ) =>
-      finalizeTrackQueueStatus(
-        {
-          appState,
-          trackDownloadNote,
-          setStatus,
-          totalTopics,
-          failures,
-          haltedKind,
-          mode,
-          runStats,
-        },
-      ),
+      finalizeTrackQueueStatus({
+        appState,
+        trackDownloadNote,
+        setStatus,
+        totalTopics,
+        failures,
+        haltedKind,
+        mode,
+        runStats,
+      }),
     processTrackQueueTopic,
   });
 }

@@ -108,7 +108,8 @@ function extractPropsMediaAndTitle(
 
   const mediaResults = entries.map(extractMediaFromJson);
 
-  const mediaUrl = mediaResults.map((item) => item.mediaUrl).find(Boolean) || "";
+  const mediaUrl =
+    mediaResults.map((item) => item.mediaUrl).find(Boolean) || "";
 
   const subtitles = mediaResults.flatMap((item) => [...item.subtitles]);
   const title = entries.map(extractPropsTitle).find(Boolean) || "";

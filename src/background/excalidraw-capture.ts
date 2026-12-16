@@ -3,12 +3,12 @@ type ExcalidrawExportResult =
   | { readonly ok: false; readonly error: string };
 
 export async function runExcalidrawSvgExport(): Promise<ExcalidrawExportResult> {
-
   const LOAD_TIMEOUT_MS = 15_000;
   const EXPORT_TIMEOUT_MS = 15_000;
   const MENU_SETTLE_DELAY_MS = 600;
 
-  const sleep = (durationMs: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, durationMs));
+  const sleep = (durationMs: number): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, durationMs));
 
   const waitUntil = async <T>(
     probe: () => T | null | undefined,
@@ -29,7 +29,10 @@ export async function runExcalidrawSvgExport(): Promise<ExcalidrawExportResult> 
     return null;
   };
 
-  const waitElement = async (selector: string, missingError: string): Promise<HTMLElement> => {
+  const waitElement = async (
+    selector: string,
+    missingError: string,
+  ): Promise<HTMLElement> => {
     const element = await waitUntil(
       () => document.querySelector<HTMLElement>(selector),
       10000,
@@ -110,10 +113,7 @@ export async function runExcalidrawSvgExport(): Promise<ExcalidrawExportResult> 
   if (guestButton) {
     guestButton.click();
 
-    const menuReady = await waitUntil(
-      findMenuTrigger,
-      LOAD_TIMEOUT_MS,
-    );
+    const menuReady = await waitUntil(findMenuTrigger, LOAD_TIMEOUT_MS);
 
     if (!menuReady) {
       return {
@@ -223,10 +223,7 @@ export async function runExcalidrawSvgExport(): Promise<ExcalidrawExportResult> 
     selectOneXScale();
     exportSvgButton.click();
 
-    const svg = await waitUntil(
-      () => captured.svg || null,
-      EXPORT_TIMEOUT_MS,
-    );
+    const svg = await waitUntil(() => captured.svg || null, EXPORT_TIMEOUT_MS);
 
     return svg
       ? { ok: true, svg }

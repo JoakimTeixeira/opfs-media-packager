@@ -306,18 +306,15 @@ export function createPagePayloadObserver({
       return;
     }
 
-    observeCurrentTopicPayload(
-      observerDependencies,
-      {
-        resolved,
-        parsed,
-        currentTopicId,
-        currentSectionId,
-        text,
-        headers,
-        withCredentials,
-      },
-    );
+    observeCurrentTopicPayload(observerDependencies, {
+      resolved,
+      parsed,
+      currentTopicId,
+      currentSectionId,
+      text,
+      headers,
+      withCredentials,
+    });
   }
 
   return Object.freeze({ inspectGenericJsonResponse });
