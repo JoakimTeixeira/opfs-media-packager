@@ -27,7 +27,7 @@ export const preCommitPhases: readonly (readonly PreCommitCheck[])[] = [
   ],
   [{ name: "coverage:objectives", arguments: [] }],
   [
-    { name: "test:browser", arguments: [] },
+    { name: "test:browser", arguments: ["--", "--workers=2"] },
     { name: "sonar:analyze", arguments: [] },
   ],
 ];

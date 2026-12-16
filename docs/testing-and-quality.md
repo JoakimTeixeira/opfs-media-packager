@@ -173,4 +173,6 @@ The hook checks formatting, lint, code quality, types, the Playwright version, a
 
 Browser tests and SonarQube analysis run concurrently after the build and coverage reports are ready. The SonarQube check requires a passing quality gate, zero unresolved issues, and zero security hotspots awaiting review. Check logs are written to `reports/pre-commit/`.
 
+The browser suite uses four Playwright workers. Pre-commit SonarQube checks can reuse a successful analysis when tracked inputs, coverage and lint reports, server analysis, quality profiles, and quality gate settings match. The hook still checks the current gate and unresolved findings. Cache verification failures trigger a full scan. Set `SONAR_FORCE_SCAN=1` to force a fresh analysis. The cache lives under the ignored `reports/` directory.
+
 Run `npm run check:precommit` to check the current working tree without committing. GitHub CI still runs its own checks in its Linux environment. Local checks cannot guarantee identical results on every CI runner.
