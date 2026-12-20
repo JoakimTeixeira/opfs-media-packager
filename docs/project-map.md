@@ -4,12 +4,12 @@ OPFS Media Packager is a Chrome extension whose browser pages connect page readi
 
 ```text
 src/
-├── background.ts
-├── content.ts
-├── page-track-probe.ts
-├── popup.ts / popup.html
-├── track.ts / track.html
-├── app.ts / index.html
+├── background.ts / background/
+├── content.ts / content/
+├── page-track-probe.ts / page-track-probe/
+├── popup.ts / popup.html / popup/
+├── track.ts / track.html / track/
+├── app.ts / index.html / app/
 ├── scss/
 │   ├── app.scss / popup.scss / track.scss
 │   ├── app/

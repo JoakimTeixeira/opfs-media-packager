@@ -92,6 +92,18 @@ When a download stops while a part is being written, the Downloader tries to clo
 
 A stable resume key identifies the same video even if the host issues a new signed media address. A signed address contains a temporary token that can grant access to media, so keep it private.
 
+Before starting or retrying a video, the Downloader checks whether a signed media manifest has expired or is close to expiring. When it needs a fresh address, the extension refreshes the stream from the Topic's embedded player or source page while keeping completed Topic progress intact. See [refreshing expiring signed manifests](embedded-players-and-refresh.md#refreshing-expiring-signed-manifests) for the full sequence and module flow.
+
 For a Track download, the extension can skip a completed file when Chrome's Downloads history still reports it as present. After deleting a file outside the extension, let Chrome refresh that history before resuming. The [maintenance guide](maintenance.md#retry-a-file-deleted-outside-chrome) explains this case.
+
+## Progress countdown and run controls
+
+During an active Track download, the Downloader displays an estimated countdown beside the overall progress percentage. Because videos take much longer than Markdown notes, subtitles, or images, the estimator tracks durations per resource kind instead of sharing one global download pace:
+
+- **Per-kind duration model:** Starts from "Empirical Priors" so early fast files do not distort remaining video times, then shifts toward measured durations through "Bayesian Shrinkage" and a "Blended Mean/EWMA" average while clamping single-item spikes with "Outlier Winsorization".
+- **Active-only timing and in-flight updates:** Tracks elapsed time on an "Active-Only Clock" that excludes idle pauses longer than 30 seconds, and uses "In-Flight Progress Blending" so early ticks on a slow video stay steady.
+- **Display stability:** Applies "Time-Normalized Asymmetric Smoothing" (settling faster on speedups than temporary slowdowns), "Stall Capping" (stopping live countdown decay after 15 seconds without progress), and "Progressive Rounding" (exact seconds under 2 minutes, 5-second steps up to 10 minutes, whole minutes up to 1 hour, and hours plus minutes above 1 hour).
+
+Download controls stay locked while a Track run is active, the countdown clears when the run stops, and the first failure detail appears in the Track download summary. See [Track countdown estimation](track-countdown.md) for the full pipeline diagram, constants, and worked numeric examples.
 
 The [architecture guide](architecture.md) shows how the downloader, temporary storage, and Chrome Downloads relate. The [testing guide](testing-and-quality.md) describes checks for packaging, subtitles, and interrupted work.
