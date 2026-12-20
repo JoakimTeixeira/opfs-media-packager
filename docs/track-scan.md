@@ -109,3 +109,12 @@ trackAdapterId(unrelatedPage); // null
 ```
 
 Both fictional sites select the same route family because their path structure matches. The scan still checks actual Track and Topic details before using them. The [project map](project-map.md) shows which extension area owns page reading and Track display.
+
+## Embedded players, drafts, and companion counts
+
+- **Draft filtering and continuation Topics:** The scanner skips draft Sections and draft Topics so unfinished site entries do not enter scan results. Text-only continuation Topics remain in the results when explanatory prose stays after cross-Track links are removed.
+- **Supplementary links:** When a Topic links to a supplementary video page, the scanner tries to resolve it during the initial headless pass and caches results per address to avoid duplicate requests.
+- **Embedded video players:** For embedded players, the scanner prefers a direct numeric player address over a non-numeric share slug. Player requests are paced and retried after transient errors or HTTP `429`, `502`, `503`, and `504` responses, honoring `Retry-After` when provided. Concurrent workers track active request-authorization rule slots so one worker cannot overwrite or remove another worker's rule.
+- **Companion file counts:** Attached `.ppt` and `.pptx` presentations count in the **Slides** column alongside web slide decks. Attached `.docx`, `.xlsx`, and other non-image, non-PDF, non-Markdown files count in **Other files**.
+
+See [Embedded players and manifest refresh](embedded-players-and-refresh.md) for the full resolution diagram, pacing and rule-slot details, and a worked outline trace.

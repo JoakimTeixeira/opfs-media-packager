@@ -163,13 +163,13 @@ For a release review, check [security requirements](../SECURITY.md), video order
 
 The [architecture guide](architecture.md) describes extension boundaries. The [project map](project-map.md) shows where those boundaries are implemented.
 
-# Pre-commit checks
+## Pre-commit checks
 
 Run `npm run setup:hooks` once per checkout to enable the Git hook. The hook runs `npm run check:precommit -- --staged` before every commit. Stage all intended changes first and leave no unstaged or untracked files so the checks inspect the files being committed.
 
 Use the Node.js version pinned in `.github/workflows/ci.yml`, install dependencies with `npm ci`, and install Chromium with `npm run setup:e2e`. Start the local SonarQube server with `npm run sonar:server:start`, or configure `SONAR_HOST_URL` and `SONAR_TOKEN` for a reachable server. The hook blocks commits when a prerequisite is missing or a check fails.
 
-The hook checks formatting, lint, code quality, types, the Playwright version, and harness maturity first. It then builds the extension and produces coverage and ESLint reports. At most two independent checks run at once. Coverage includes extension entry points and reusable code under `src`. Tooling scripts are reported separately and excluded from product coverage. The hook verifies the combined `src/lib` results against the shared objectives of 100% lines, 96% branches, and 97% functions. The generated badge shows line coverage for all extension source files when these objectives pass and shows `coverage gate failed` in red when any objective fails. GitHub CI publishes badges only after successful checks, so a failed run leaves the previous published badge visible. The GitHub CI status badge shows the run result.
+The hook checks formatting, lint, code quality, types, the Playwright version, and harness maturity first. It then builds the extension and produces coverage and ESLint reports. At most two independent checks run at once. Coverage includes extension entry points and reusable code under `src`. Tooling scripts are reported separately and excluded from product coverage. The hook verifies the combined `src/lib` results against the shared objectives of 100% lines, 96% branches, and 97% functions, and checks the [test coverage and test pyramid](testing.md) thresholds. The generated coverage badge publishes the verified SonarQube combined line and branch percentage (requiring at least 80% overall and on new code) and shows `coverage gate failed` in red when any objective fails. GitHub CI publishes badges only after successful checks, so a failed run leaves the previous published badge visible. The GitHub CI status badge shows the run result.
 
 Browser tests and SonarQube analysis run concurrently after the build and coverage reports are ready. The SonarQube check requires a passing quality gate, zero unresolved issues, and zero security hotspots awaiting review. Check logs are written to `reports/pre-commit/`.
 
