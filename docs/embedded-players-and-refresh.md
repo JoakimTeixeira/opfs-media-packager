@@ -1,124 +1,129 @@
 # Embedded players and manifest refresh
 
-This guide covers two reliability mechanisms that prevent silent missing videos and broken Track resumes: resolving embedded video players cleanly during Track scans, and refreshing expiring signed manifests before or during Track downloads.
+Learning websites rarely host video files directly on the same server as their Topic pages. Instead, a page often embeds a video player from a separate video host inside an `<iframe>` (a window showing another website inside the page). The video host then hands out a **signed URL**, which works like a temporary concert ticket: it lets Chrome fetch the video chunks for a few hours, then expires.
 
-## Embedded video player resolution during scans
+Videos are commonly delivered through **Hypertext Transfer Protocol Live Streaming (HLS)**, which splits a video into short downloadable chunks listed in a text index file called a manifest. For a short beginner explanation, read [Cloudflare: What is HTTP Live Streaming?](https://www.cloudflare.com/learning/video/what-is-http-live-streaming/).
 
-Earlier scans could downgrade a Topic with a valid video into a documents-only row because of three separate failures:
+This guide explains three everyday problems that happen with embedded players and temporary tickets, and how the extension prevents silent missing videos and broken resumes.
 
-1. **Non-numeric share slugs:** Some Topics set `featured_media_embed.content` to a non-numeric share link (such as `https://player.example/user123/talk-title`) while `featured_media_embed.html` already contained a direct numeric iframe (`https://player.example/video/987654321`). Preferring `content` blindly dropped the video when player normalization required a numeric ID.
-2. **Burst HTTP rate limits:** Fetching many embedded player pages concurrently triggered HTTP `429` (Too Many Requests) or transient `502`/`503`/`504` errors. When a fetch failed without pacing or retry, the Topic silently ended up with zero videos.
-3. **Concurrent rule-slot collisions:** Fetching protected embed players installs a temporary `declarativeNetRequest` (DNR) session rule so the request carries the right authorization headers. Assigning rule IDs with simple modulo arithmetic let concurrent workers overwrite or delete each other's active rules.
+## Part 1: finding embedded videos reliably during scans
+
+Earlier Track scans sometimes treated a Topic with a valid video as a documents-only entry because of three traps:
+
+### Trap 1: readable share slug vs. numeric video ID
+
+Some pages list a human-readable **share slug** (a text path such as `/team-name/talk-title`) alongside an embedded frame carrying a direct **numeric player ID** (such as `/video/987654321`). Trusting the slug blindly dropped the video when the player expected a number.
+
+Illustrative embed payload with both forms:
+
+```json
+{
+  "title": "Architecture walkthrough",
+  "content": "https://player.example/team-name/architecture-walkthrough",
+  "html": "<iframe src=\"https://player.example/video/987654321\"></iframe>"
+}
+```
+
+When both a content link and an embedded frame exist, the scanner prefers the stronger address:
+
+1. Use whichever address is present if there is only one.
+2. Prefer an Iframely wrapper (a helper service that returns an `<iframe>`) over a generic share link.
+3. Prefer a player address carrying a secret access code in the URL (such as `?h=abc123`) when the other link lacks it, because that code unlocks private videos.
+4. Prefer a numeric player path over a non-numeric share slug.
+
+### Trap 2: burst rate limits
+
+When a scan fetches many embedded player pages at once, the video host may push back with Hypertext Transfer Protocol (HTTP) status `429` (Too Many Requests) or temporary `502`/`503`/`504` errors. Without pacing and retries, failed player fetches silently turned video Topics into zero-video rows.
+
+A typical paced recovery looks like this (illustrative trace):
+
+```text
+Request 1 (Topic 1.1) -> HTTP 200 OK
+  (wait brief spacing gap before next request)
+Request 2 (Topic 1.2) -> HTTP 429 Too Many Requests
+                         Header: Retry-After: 2
+  (wait 2 seconds AND push shared schedule forward so sibling workers wait too)
+Retry     (Topic 1.2) -> HTTP 200 OK
+```
+
+See [MDN: Retry-After header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Retry-After) for how servers tell clients how long to pause. Up to 3 attempts run on transient errors or `429`/`502`/`503`/`504`.
+
+### Trap 3: colliding temporary header rules
+
+Browsers stop JavaScript `fetch()` from setting the `Referer` header (the header telling a video server which webpage requested the video) directly, so the extension installs a short-lived [Chrome: declarativeNetRequest API](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest) (DNR) session rule for each protected player request. See [Extension messaging and security boundaries](extension-messaging-and-security.md) for why DNR session rules are used. When parallel workers shared rule slots carelessly, one worker could delete another worker's rule mid-request. Each worker now reserves an exclusive slot from an in-use set and frees it when the request finishes.
 
 ```mermaid
 flowchart TD
-  Payload["Topic featured_media_embed payload"] --> Select["selectPreferredEmbedUrl: prefer numeric player iframe or hash-bearing URL"]
-  Select --> Slot["acquireRuleSlot: reserve unused DNR rule slot from Set"]
-  Slot --> Pace["Wait for 250ms minimum fetch spacing"]
-  Pace --> Fetch["Fetch embedded player HTML (no-store, credentials omitted)"]
-  Fetch --> Ok{"HTTP ok?"}
-  Ok -->|"Yes"| Extract["Normalize finalUrl and extract stream"]
-  Ok -->|"429, 502, 503, 504, or network error"| Retry{"Attempt < 3?"}
-  Retry -->|"Yes"| Backoff["Honor Retry-After (500ms-10s) and push schedule forward"]
-  Backoff --> Pace
-  Retry -->|"No"| Release["Remove temporary DNR rule and release slot"]
-  Extract --> Release
+  Embed["Topic embed payload"] --> Pick["Pick best URL (numeric ID or privacy hash)"]
+  Pick --> Slot["Reserve unused temporary DNR rule slot"]
+  Slot --> Pace["Wait for shared spacing gap"]
+  Pace --> Fetch["Fetch embedded player page"]
+  Fetch --> Check{"Succeeded?"}
+  Check -->|"Yes"| Stream["Extract playable stream address"]
+  Check -->|"429, 502, 503, 504, or network error"| Retry{"Attempts left?"}
+  Retry -->|"Yes"| Wait["Honor Retry-After and delay shared schedule"]
+  Wait --> Pace
+  Retry -->|"No"| Free["Remove temporary rule and free slot"]
+  Stream --> Free
 ```
 
-_Figure: Embedded player resolution selects a canonical player URL, reserves an exclusive DNR rule slot, paces requests, retries transient failures honoring `Retry-After`, and releases the rule slot in `finally`._
+_Figure: Embedded player resolution picks the strongest player address, reserves an exclusive header-rule slot, paces requests, retries transient failures, and always frees the rule slot._
 
-### URL selection priority
+## Part 2: keeping Track outlines clean
 
-In `src/lib/materials/topic-embedded-video.ts`, `selectPreferredEmbedUrl(contentUrl, iframeUrl)` resolves conflicts in a deliberate order:
+Track scanning escalates gently across three tiers so it stays fast and avoids opening unnecessary windows:
 
-- If only one URL exists, use it.
-- If `iframeUrl` is an Iframely wrapper and `contentUrl` is a Vimeo `/share/` URL, prefer `iframeUrl`.
-- If `iframeUrl` is a `player.vimeo.com` URL carrying an `?h=` privacy hash and `contentUrl` lacks one, prefer `iframeUrl` so access is preserved.
-- If `iframeUrl` is a numeric `player.vimeo.com/video/<id>` URL and `contentUrl` is not numeric (for example, a custom share slug), prefer `iframeUrl`.
-- Otherwise keep `contentUrl`.
+| Tier   | How it reads the page                                               | When it is used                                                   |
+| ------ | ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Tier 1 | Background HTTP requests (without opening a visible browser window) | First attempt for every Topic and cached supplementary link       |
+| Tier 2 | Hidden frame on the same website                                    | When site code must run before Topic details appear               |
+| Tier 3 | Minimized Chrome window                                             | Last resort when framing is blocked or a Topic is on another site |
 
-### Pacing, retry backoff, and rule slots
-
-`src/background/embed-player-fetch.ts` coordinates concurrent fetches through a shared schedule (`createEmbedFetchSchedule`, defaulting to `250ms` minimum spacing):
-
-- Each request claims the next time slot before calling `fetch`, keeping concurrent workers from hitting the player host in a single burst.
-- Up to 3 attempts run on network errors or HTTP `429`, `502`, `503`, and `504`.
-- `Retry-After` headers (either delay seconds or HTTP dates) are clamped to `[500ms, 10s]`; without a header, backoff falls back to `1s * attempt`.
-- The retry delay also pushes `schedule.state.nextSlotAt` forward so sibling workers do not immediately hit the same rate limit.
-
-In `src/background/track-tab-probe-results.ts`, `acquireRuleSlot` searches indices `0..inspectConcurrency - 1` for one not currently in `inUseRuleSlots: Set<number>`, adds the chosen slot to the set, and lets the worker release it when the fetch finishes. Only when every slot is occupied does it fall back to the rotating counter.
-
-## Drafts, continuation Topics, supplementary links, and slide counts
-
-The Track outline builder and view counters apply four rules so scan results match what a learner actually sees in a Track:
+Outline building also applies four rules so scan counts match what a learner actually sees:
 
 ```text
-Fictional Track outline: "Systems workshop"
+Fictional Track: "Systems workshop"
   Section 1: "Foundations" (published)
-    Topic 1.1: "Overview" (published, video + slides.pptx + notes.docx)
+    Topic 1.1: "Overview" (video + slides.pptx + notes.docx)
       -> Kept. Counted as 1 Video, 1 Slide deck (.pptx), 1 Other file (.docx).
-    Topic 1.2: "Recap notes" (published, explanatory prose + link to another Track)
-      -> Cross-Track link removed; Topic stays because prose remains.
-    Topic 1.3: "See Track B" (published, only a cross-Track link, no prose)
-      -> Dropped as a pure cross-Track link stub.
-    Topic 1.4: "Unpublished draft" (status === "draft")
-      -> Skipped during outline parsing.
-  Section 2: "Bonus" (status === "draft")
+    Topic 1.2: "Recap" (helpful text + link to another Track)
+      -> Cross-Track link removed. Topic stays because helpful text remains.
+    Topic 1.3: "See Track B" (only a link to another Track, zero text)
+      -> Dropped so empty pointer links do not clutter the Track.
+    Topic 1.4: "Coming soon" (draft)
+      -> Skipped.
+  Section 2: "Bonus" (draft)
     -> Entire Section skipped.
 ```
 
-- **Draft filtering:** Draft Sections and draft Topics (`status === "draft"`) are excluded in `src/page-track-probe/space-section-outline.ts` so unfinished entries never appear in scan counts.
-- **Continuation Topics:** Text-only Topics that mix explanatory prose with links to another Track keep the Topic and its prose after removing the cross-Track link, avoiding broken reading sequences.
-- **Supplementary links:** When a Topic links to an external video page, Tier 1 (`src/page-track-probe/linked-page-resolver.ts`) resolves it headlessly and caches results per URL so repeated links across Topics do not re-fetch.
-- **Companion file counts:** In `src/track-view.ts`, `topicResourceCounts` counts `.pptx` attachments under the **Slide decks** (`Slides`) column alongside web slide decks, while `.docx`, `.xlsx`, and other non-Markdown, non-PDF, non-image attachments count under **Other files** (`File`).
+Repeated supplementary links inside a Track are cached per address during Tier 1 so the scanner does not fetch the same linked page twice.
 
 ## Refreshing expiring signed manifests
 
-Media hosts frequently sign HLS manifest URLs with short-lived expiry tokens, such as Akamai/Vimeo `/exp=1700000000~acl=...` path tokens or `exp`/`expires`/`Expires` query parameters. Pausing a Track download and resuming it hours later fails with HTTP `403` or `410` if the Downloader reuses the stale URL from the original scan.
+Suppose you scan a 30-video Track in the morning, pause halfway, and click resume that evening. The temporary ticket inside each remaining HLS manifest URL (such as `/exp=1700000000~acl=...`, where `1700000000` is a Unix timestamp counting seconds since 1970, or `?expires=...`) has expired, so the server replies HTTP `403` (Forbidden) or `410` (Gone).
 
-`src/lib/media/manifest-expiry.ts` detects expired or soon-to-expire manifests with a 60-second safety buffer (`DEFAULT_EXPIRY_BUFFER_SECONDS = 60`). Both proactive checks (before starting a queued video) and reactive checks (after a fetch error) refresh the stream without discarding completed Topic progress.
+Before starting a queued video (proactive check) or right after a fetch failure (reactive check), the extension checks whether the signed URL has expired or sits within a 60-second safety buffer. When it needs a fresh ticket, it fetches a new stream address and updates only that queued Topic without resetting any completed Topics.
 
 ```mermaid
 sequenceDiagram
   actor Person as Person using Chrome
   participant Queue as Track download queue
-  participant Expiry as manifest-expiry.ts
-  participant Refresh as source-stream-refresh.ts
   participant Host as Player or Track host
   Person->>Queue: Resume Track download
-  Queue->>Expiry: Check video URL and quality option URLs (60s buffer)
-  Expiry-->>Queue: Expiring or expired
-  Queue->>Refresh: Send refresh-embed-stream (embedUrl, sourceUrl)
-  alt Preserved embedUrl works
-    Refresh->>Host: Resolve fresh stream from embedUrl
-    Host-->>Refresh: Fresh signed manifest URL
-  else embedUrl missing or failed
-    Refresh->>Host: Fetch sourceUrl HTML and Topic API payload
-    Host-->>Refresh: Nested embed or direct HLS URL
+  Queue->>Queue: Spot expired or soon-to-expire signed URL (60s buffer)
+  alt Saved embed URL still works
+    Queue->>Host: Request fresh stream from embedded player
+    Host-->>Queue: Fresh signed manifest URL
+  else Embed URL missing or failed
+    Queue->>Host: Read original Topic page for updated stream link
+    Host-->>Queue: Updated signed manifest URL
   end
-  Refresh-->>Queue: Return updated stream details
-  Queue->>Queue: Replace queued Topic manifest URL in plan
-  Queue-->>Person: Continue download keeping completed Topics intact
+  Queue->>Queue: Swap URL on queued Topic only
+  Queue-->>Person: Continue download with completed Topics preserved
 ```
 
-_Figure: Resuming a Track detects expiring signed manifests proactively (or after failure), re-resolves a fresh manifest via `embedUrl` first or `sourceUrl` fallback, and updates the queued Topic in place without resetting completed Topics._
+_Figure: Resuming a Track replaces expired signed manifest URLs in place using the embedded player first and the original Topic page as fallback._
 
-### Active-run controls and failure reporting
+While a Track download run is active, download controls stay locked so a second run cannot race the queue. When the run ends, the countdown clears and the first failure reason appears in the summary.
 
-While a Track run is active (`trackRunActive`), download controls stay locked so a second run cannot race the active queue or mutate the plan mid-flight. When the run completes or stops, the countdown clears immediately and any first failure detail surfaces in the Track download summary.
-
-## Where the code lives
-
-| File                                            | Responsibility                                                                                       |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `src/lib/materials/topic-embedded-video.ts`     | `selectPreferredEmbedUrl`, YouTube normalization, and embedded video Markdown insertion              |
-| `src/background/embed-player-fetch.ts`          | Shared 250ms pacing schedule, 3-attempt retry on `429`/`502`/`503`/`504`, and `Retry-After` handling |
-| `src/background/track-tab-probe-results.ts`     | `acquireRuleSlot` non-overlapping DNR rule slot tracking for concurrent scan workers                 |
-| `src/page-track-probe/space-section-outline.ts` | Outline parsing and draft Section/Topic filtering                                                    |
-| `src/page-track-probe/linked-page-resolver.ts`  | Tier 1 headless supplementary link resolution with per-URL caching                                   |
-| `src/track-view.ts`                             | `topicResourceCounts` classifying `.pptx` as `Slides` and other attachments as `File`                |
-| `src/lib/media/manifest-expiry.ts`              | Parses path `exp=` and query `exp`/`expires`/`Expires` Unix timestamps with a 60s buffer             |
-| `src/app/embed-stream-refresh.ts`               | Proactive expiry check, `refresh-embed-stream` messaging, and in-place plan update                   |
-| `src/background/source-stream-refresh.ts`       | `embedUrl`-first refresh with `sourceUrl` HTML and internal Topic API fallback                       |
-
-See [Track scan](track-scan.md) for the overall scan strategy and [Download and resume](download-and-resume.md) for checkpoint reuse and queue packaging.
+**Next in onboarding:** [Companion documents and Markdown export](companion-documents.md). See also [Track scan](track-scan.md) for the broader scan flow and [Project map](project-map.md) when you are ready to browse the code.

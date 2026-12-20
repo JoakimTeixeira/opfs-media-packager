@@ -36,6 +36,10 @@ const allowedPublicIntegrationHosts = new Set([
   "notexcalidraw.com",
   "json.schemastore.org",
   "developer.mozilla.org",
+  "www.cloudflare.com",
+  "www.investopedia.com",
+  "www.statology.org",
+  "varianceexplained.org",
   "www.typescriptlang.org",
   "docs.sonarsource.com",
 ]);

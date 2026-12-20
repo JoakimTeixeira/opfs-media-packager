@@ -111,6 +111,6 @@ flowchart TD
 
 _Figure: The extension checks the page sender and media address before applying permission to one media request, then uses the browser session or required referrer when the host needs it._
 
-The extension does not export cookies, small browser records that keep someone signed in, or access tokens, temporary values that grant access to media. A host can still reject a request or a temporary token can expire. The [security requirements](../SECURITY.md) describe the checks at each boundary.
+The extension does not export cookies, small browser records that keep someone signed in, or access tokens, temporary values that grant access to media. A host can still reject a request or a temporary token can expire. The [security requirements](../SECURITY.md) describe the checks at each boundary, and [extension messaging and security boundaries](extension-messaging-and-security.md) walks through Chrome MV3 contexts, temporary header rules, and validation code.
 
 The [project map](project-map.md) links these responsibilities to source code. The [glossary](ubiquitous-language.md) defines Track, Section, Topic, and media terms.

@@ -106,4 +106,4 @@ During an active Track download, the Downloader displays an estimated countdown 
 
 Download controls stay locked while a Track run is active, the countdown clears when the run stops, and the first failure detail appears in the Track download summary. See [Track countdown estimation](track-countdown.md) for the full pipeline diagram, constants, and worked numeric examples.
 
-The [architecture guide](architecture.md) shows how the downloader, temporary storage, and Chrome Downloads relate. The [testing guide](testing-and-quality.md) describes checks for packaging, subtitles, and interrupted work.
+The [architecture guide](architecture.md) shows how the downloader, temporary storage, and Chrome Downloads relate. Read [subtitles and FFmpeg remuxing](subtitles-and-remuxing.md) for caption cleanup and container packaging, [companion documents and Markdown export](companion-documents.md) for non-video files, and the [testing guide](testing-and-quality.md) for checks covering packaging, subtitles, and interrupted work.
