@@ -1,6 +1,7 @@
 import { scan } from "@sonar/scan";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { externalRecord } from "../src/lib/security/external-values.ts";
 import { coverageInputFingerprint } from "./coverage-input-fingerprint.ts";
 import { readOptionalSecret } from "./sonar-local-credentials.ts";
 import { readSonarCoverage, validSonarCoverage } from "./sonar-coverage.ts";
@@ -103,6 +104,45 @@ async function saveSuccessfulScanCache(
   }
 }
 
+function hasValidCoverageNumber(value: unknown): boolean {
+  try {
+    return typeof value === "number" && validSonarCoverage(value) >= 0;
+  } catch {
+    return false;
+  }
+}
+
+function parseBadgeRecord(text: string): Record<string, unknown> | null {
+  try {
+    return externalRecord(JSON.parse(text) as unknown);
+  } catch {
+    return null;
+  }
+}
+
+function shouldPreserveSonarBadge(
+  previousText: string,
+  status: "OK" | "ERROR",
+  coverage: number | undefined,
+  inputFingerprint: string | undefined,
+): boolean {
+  if (!previousText || !inputFingerprint || coverage === undefined) {
+    return false;
+  }
+
+  const record = parseBadgeRecord(previousText);
+
+  if (!record) {
+    return false;
+  }
+
+  return (
+    record.status === status &&
+    record.inputFingerprint === inputFingerprint &&
+    hasValidCoverageNumber(record.coverage)
+  );
+}
+
 export async function recordSonarBadge(
   badgePath: string,
   scanError: unknown,
@@ -116,18 +156,31 @@ export async function recordSonarBadge(
     return;
   }
 
+  const normalizedCoverage =
+    coverage === undefined ? undefined : validSonarCoverage(coverage);
+
+  const previous = await readFile(badgePath, "utf8").catch(() => "");
+
+  if (
+    shouldPreserveSonarBadge(
+      previous,
+      status,
+      normalizedCoverage,
+      inputFingerprint,
+    )
+  ) {
+    return;
+  }
+
   const content = `${JSON.stringify(
     {
       status,
-      coverage:
-        coverage === undefined ? undefined : validSonarCoverage(coverage),
+      coverage: normalizedCoverage,
       inputFingerprint,
     },
     null,
     2,
   )}\n`;
-
-  const previous = await readFile(badgePath, "utf8").catch(() => "");
 
   if (previous !== content) {
     await writeFile(badgePath, content);
