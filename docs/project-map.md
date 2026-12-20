@@ -33,4 +33,18 @@ _Figure: Browser entry points, SCSS page styles, shared rules, and tests are gro
 | Shared rules ([`src/lib/`](../src/lib/))                              | Applies media, security, Track scan, and download decisions.                                                     | More than one page needs the same rule.                           |
 | Tests ([`src/tests/`](../src/tests/))                                 | Check a rule, messages between extension parts, file agreements, browser behaviour, or code boundaries.          | You need to reproduce a behaviour or protect it from regression.  |
 
+## Inside `src/lib/`
+
+The `src/lib/` folder holds reusable domain logic organized into seven areas.
+
+| Subdirectory         | Responsibility                                                                                                                                             | Related guide                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `src/lib/downloads/` | Segment concurrency, download preferences, checkpoints, FFmpeg remux helpers, and Track countdown estimation                                               | [Download and resume](download-and-resume.md), [Track countdown estimation](track-countdown.md) |
+| `src/lib/materials/` | Topic HTML/TipTap-to-Markdown conversion, image and SVG deduplication, cross-Track link stripping, extra-material numbering, quizzes, and PDF slide export | [Companion documents and Markdown export](companion-documents.md)                               |
+| `src/lib/media/`     | HLS manifest parsing, embedded player URL normalization, stream identity, and manifest expiry checks                                                       | [Embedded players and manifest refresh](embedded-players-and-refresh.md)                        |
+| `src/lib/security/`  | Sender verification, untrusted payload validation, and URL safety guards against private or malformed addresses                                            | [Extension messaging and security boundaries](extension-messaging-and-security.md)              |
+| `src/lib/shared/`    | Safe filename normalization, text helpers, DOM utilities, and icon helpers shared across pages                                                             | [Design guidelines](design-guidelines.md)                                                       |
+| `src/lib/subtitles/` | Subtitle filtering, language normalization, deduplication, and UTF-8 mojibake repair                                                                       | [Subtitles and FFmpeg remuxing](subtitles-and-remuxing.md)                                      |
+| `src/lib/track/`     | Route-family classification, Track queue policy, planning, and uniqueness rules                                                                            | [Track scan](track-scan.md)                                                                     |
+
 The [architecture guide](architecture.md) shows how these areas communicate, and the [testing guide](testing-and-quality.md) explains which test scope fits each change. See the [glossary](ubiquitous-language.md) for product terms used in source, tests, and these guides.

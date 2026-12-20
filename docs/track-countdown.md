@@ -1,137 +1,104 @@
 # Track countdown estimation
 
-During an active Track download, the progress bar shows an estimated countdown beside the overall completion percentage, such as `Track progress · 25% · ~24m left`. The estimator models durations separately for each resource kind so fast companion files cannot disguise the time required by remaining videos.
+Predicting how long a Track download will take is harder than predicting one large ZIP file. A single Track mixes tiny text notes (under half a second each) with full videos (often 30 to 90 seconds each). This guide explains how the progress bar shows a calm, honest countdown such as `Track progress · 25% · ~24m left`.
 
-## Why a global download pace fails
+## Problem 1: fast files hide slow videos
 
-A Track mixes resources whose download times differ by two orders of magnitude. A Markdown note or subtitle file often finishes in under half a second, while a full video can take 30 to 90 seconds to fetch and remux.
+Imagine timing a grocery trip by counting items. If you buy 100 apples and then wait for 30 custom cakes, your average speed from the apples tricks you into thinking the cakes will take seconds.
 
-Consider a fictional Track with 100 fast companion files (0.5 seconds each) and 30 videos (45 seconds each). A single shared download pace behaves badly in two stages:
+A shared global download pace makes that exact mistake on a mixed Track:
 
 ```text
-Naive global pace (shared across all resource kinds):
-  After 100 docs (50s elapsed): average pace = 0.5s per resource
-  30 videos remain -> 30 * 0.5s = ~15s (or ~2m under a sluggish EWMA)
-
-  Video 1 starts (takes 45s):
-  Each slow +1% progress tick drags the shared average upward
-  Countdown climbs continuously during the video
-  Next batch of fast docs crashes the estimate back down again
+Shared global pace (bad):
+  100 small files finish in 50s -> average speed = 0.5s per item
+  30 videos remain              -> estimate drops to ~15s (or ~2m)
+  First video starts (45s)      -> countdown climbs upward nonstop
+  Next small file finishes      -> countdown suddenly crashes back down
 ```
 
-The underlying mistake is treating every resource as interchangeable. Splitting statistics by kind (`video`, `slides`, `diagram`, `pdf`, `document`, `image`, `subtitle`, and `markdown`) lets the estimator predict remaining videos from video observations and empirical defaults instead of Markdown speed.
+### How we solve it
 
-## Estimation pipeline
+The estimator tracks each resource kind separately (videos, slide decks, diagrams, Portable Document Format or PDF files, documents, images, subtitles, and Markdown notes).
 
-The estimator runs two loops: a sample update whenever resource progress changes, and a 1-second UI tick that counts down between updates.
+- **Empirical Priors:** Before any video finishes, videos start with a sensible default guess (about 45 seconds) instead of borrowing Markdown speed. Small notes and subtitles start under 1 second.
+- **Bayesian Shrinkage:** Think of restaurant ratings. One 5-star review is weaker evidence than 500 reviews averaging 4.5 stars. Our estimator blends the starting default with completed downloads, giving the default the weight of one sample so real speeds take over gradually. For a short, math-free breakdown with baseball batting averages, read [Variance Explained: Empirical Bayes](https://varianceexplained.org/r/empirical_bayes_baseball/).
+
+Example after 100 fast files finish and 0 videos have finished yet:
+
+```text
+Completed: 50 Markdown notes (~0.4s), 30 images (~0.8s), 20 subtitles (~0.6s)
+Pending:   30 videos (no finished video yet)
+
+Estimate:  30 videos * 45s default = 22m 30s
+Displayed: ~23m left
+```
+
+## Problem 2: one slow outlier ruins every future estimate
+
+Sometimes a single video hits a slow Content Delivery Network (CDN) edge server (a distant or busy delivery server) and takes 5 minutes while normal videos take 40 seconds. Deleting that video hides a real slowdown, while keeping the raw 5 minutes makes every remaining video look far too slow.
+
+### How we solve it
+
+- **Outlier Winsorization:** Instead of deleting an extreme duration, we cap it to a safe range (once two videos have finished, new durations are capped between 0.25x and 3x the average). Read [Statology: How to Winsorize Data](https://www.statology.org/how-to-winsorize-data/) for a short walkthrough.
+- **Blended Mean/EWMA:** An **Exponentially Weighted Moving Average (EWMA)** (often called EMA in finance) acts like human memory, giving recent speeds more weight than older ones ([Investopedia: Exponential Moving Average](https://www.investopedia.com/terms/e/ema.asp)). We blend the long-run average (65%) with the moving average (35%) so the estimate stays steady while still noticing real speed changes.
+
+Side-by-side comparison when two 40s videos are followed by one 300s spike:
+
+| Approach                       | Value recorded for the 300s video | Resulting estimate per video                         |
+| ------------------------------ | --------------------------------- | ---------------------------------------------------- |
+| Raw average (no capping)       | 300s                              | `(40 + 40 + 300) / 3 = ~127s` (over 3x normal speed) |
+| Winsorized + blended (current) | 120s (capped at 3 x 40s)          | ~58s (notices slowdown safely)                       |
+
+## Problem 3: early ticks, laptop sleep, and Wi-Fi stalls
+
+Even with good per-kind averages, three everyday events make a countdown jump wildly: extrapolating from 1% of a video, closing a laptop lid for 10 minutes, or losing Wi-Fi for 40 seconds.
+
+### How we solve it
+
+- **Active-Only Clock:** Any gap longer than 30 seconds between progress updates is treated as idle time and excluded from duration averages.
+- **In-Flight Progress Blending:** Early in a video (under 25% done), live speed is noisy. We blend the live pace with the expected per-kind time until enough of the video has downloaded to trust it.
+- **Time-Normalized Asymmetric Smoothing:** When updating the displayed estimate, we account for time already passed since the last update. Genuine speedups settle down within a few seconds, while sudden slowdowns rise gradually over roughly 20 seconds so a brief network hiccup does not cause panic spikes.
+- **Stall Capping:** Between updates, the countdown ticks down once per second so the User Interface (UI) feels alive. If zero bytes arrive for more than 15 seconds, it holds steady instead of falsely counting down to `~1s left`.
+- **Progressive Rounding:** Showing exact seconds on a 40-minute download creates distracting flicker. Larger estimates round to coarser steps.
+
+40-second Wi-Fi drop timeline (starting from 90 seconds remaining):
+
+| Time without new data | What the countdown shows | Why                                         |
+| --------------------- | ------------------------ | ------------------------------------------- |
+| 5 seconds             | `~1m 25s left`           | Ticks down normally between updates         |
+| 15 seconds            | `~1m 15s left`           | Reaches the 15-second live decay cap        |
+| 40 seconds            | `~1m 15s left`           | Holds steady until real bytes arrive again  |
+| Download resumes      | Updated from active time | The paused gap does not inflate video speed |
+
+Progressive rounding scale:
+
+| Raw remaining time | Displayed label | Rounding rule                      |
+| ------------------ | --------------- | ---------------------------------- |
+| 47 seconds         | `~47s left`     | Exact seconds under 2 minutes      |
+| 4 minutes 12 sec   | `~4m 15s left`  | Nearest 5-second step up to 10 min |
+| 22 minutes 30 sec  | `~23m left`     | Whole minutes up to 1 hour         |
+| 1 hour 15 minutes  | `~1h 15m left`  | Hours and minutes above 1 hour     |
+
+## Full flow at a glance
 
 ```mermaid
 flowchart TD
-  Sample["Progress event arrives"] --> Clock["Advance Active-Only Clock (cap idle gap at 30s)"]
-  Clock --> Started{"New downloading or completed item?"}
-  Started -->|"Downloading"| Mark["Record resource start on Active-Only Clock"]
-  Started -->|"Completed"| Winsor["Clamp duration and update per-kind Mean + EWMA"]
-  Started -->|"Unchanged"| KindEst
-  Mark --> KindEst["Estimate each remaining item's duration"]
-  Winsor --> KindEst
-  KindEst --> Pending["Pending item: Empirical Priors + Bayesian Shrinkage"]
-  KindEst --> Active["Active item: In-Flight Progress Blending"]
-  Pending --> Raw["Sum raw remaining milliseconds"]
-  Active --> Raw
-  Raw --> Smooth["Time-Normalized Asymmetric Smoothing (tau 4s down, 20s up)"]
-  Smooth --> Tick["Live 1s tick with 15s Stall Capping"]
-  Tick --> Format["Progressive Rounding for display label"]
+  Sample["Progress update arrives"] --> Clock["Advance active-only clock (ignore gaps over 30s)"]
+  Clock --> Update["Cap extreme finished durations and update per-kind averages"]
+  Update --> Sum["Sum remaining items (defaults for unseen kinds, blended pace for active item)"]
+  Sum --> Smooth["Smooth estimate (faster downward, slower upward)"]
+  Smooth --> Tick["Tick down 1s at a time (pause after 15s stall)"]
+  Tick --> Round["Round progressively for display"]
 ```
 
-_Figure: Progress samples update per-kind duration statistics on an active-only clock, sum remaining work, smooth jumps asymmetrically, and feed a stall-capped display countdown._
+_Figure: Every progress update tracks active time by resource kind, caps outliers, blends starting defaults with observed speeds, smooths jumps asymmetrically, and pauses during stalls._
 
-## Techniques and constants
+## Core design choices
 
-Each stage in `src/lib/downloads/track-eta-model.ts`, `src/lib/downloads/track-eta.ts`, and `src/lib/downloads/track-eta-format.ts` solves one concrete failure mode.
+If you need to summarize this design in a review, three choices matter most:
 
-| Technique                              | Why it exists                                                   | Rule and constants                                                                                                                                                                                      |
-| -------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Empirical Priors"                     | Prevents unseen kinds from borrowing another kind's speed       | `video: 45s`, `slides: 4s`, `diagram: 3s`, `pdf`/`document: 2s`, `image: 0.8s`, `subtitle: 0.6s`, `markdown: 0.4s`                                                                                      |
-| "Bayesian Shrinkage"                   | Keeps early lucky or slow samples from dominating a kind        | `PRIOR_WEIGHT = 1`: `(1 * prior + n * observed) / (1 + n)`                                                                                                                                              |
-| "Blended Mean/EWMA"                    | Balances long-run stability with recent throughput changes      | `0.65 * cumulativeMean + 0.35 * ewma` with `alpha = 0.2`                                                                                                                                                |
-| "Outlier Winsorization"                | Stops one unusually long or stalled item from poisoning stats   | Global clamp `[100ms, 1h]`; once `count >= 2`, clamp to `[0.25 * mean, 3 * mean]`                                                                                                                       |
-| "Active-Only Clock"                    | Excludes laptop sleep or browser pauses from duration math      | Sample gap `> 30s` (`MAX_IDLE_GAP_MS`) adds `0ms` to the clock                                                                                                                                          |
-| "In-Flight Progress Blending"          | Stabilizes early ticks when a slow video has just started       | Active item `< 25%` blends live pace with kind remaining via `pct / 25`; unseen kind with an active item `>= 10%` and `>= 1s` blends pace with prior up to weight `0.8`, clamped to `[0.25x, 6x]` prior |
-| "Time-Normalized Asymmetric Smoothing" | Reacts faster to genuine speedups than temporary slowdowns      | `alpha = 1 - exp(-dt / tau)` relative to `max(1s, lastEstimate - dt)`; `tau_down = 4s`, `tau_up = 20s`                                                                                                  |
-| "Stall Capping"                        | Stops the clock from counting down to `~1s left` during a stall | Live 1s tick subtracts at most `15s` (`MAX_LIVE_TICK_DECAY_MS`) since the last sample                                                                                                                   |
-| "Progressive Rounding"                 | Removes noisy digit flicker on long downloads                   | `< 2m`: exact seconds; `2m-9m59s`: 5s ceiling steps; `10m-59m`: whole minutes; `>= 1h`: `~Xh YYm left`                                                                                                  |
+- Separate statistics by resource kind so fast companion files cannot disguise slow videos.
+- Protect averages with sensible defaults, outlier capping, and an active-only clock.
+- Protect user trust with asymmetric smoothing, stall capping, and progressive rounding.
 
-### Why smoothing uses `decayedPrevious`
-
-A naive exponential filter compares the new raw estimate to the old estimate without accounting for time passed since that estimate. If 10 seconds elapsed during normal downloading, `rawRemainingMs` naturally dropped by 10 seconds. Comparing against `decayedPrevious = Math.max(1000, lastEstimateMs - dtMs)` ensures the smoother reacts only to genuine changes in predicted finish time rather than lagging behind normal clock progress.
-
-### Why the countdown pauses on stalls
-
-Between progress events, `estimateTrackRemainingMs` subtracts real wall-clock time since `lastEstimatedAtMs` so the UI feels alive every second. If the network stalls for 40 seconds, subtracting all 40 seconds would drop a 30-second video down to `~1s left` even though zero bytes arrived. Capping live decay at `15_000ms` lets the timer drift gently while holding steady until real progress resumes.
-
-## Worked examples
-
-### Mixed Track after fast companion files
-
-Suppose a fictional **Architecture fundamentals** Track has 100 completed companion files (0.4s–0.8s each) and 30 pending videos (0 completed videos yet).
-
-```text
-Completed stats:
-  markdown: count = 50, observed ~0.4s
-  image:    count = 30, observed ~0.8s
-  subtitle: count = 20, observed ~0.6s
-  video:    count = 0 (no samples yet)
-
-Remaining calculation:
-  Each pending video falls back to Empirical Prior = 45,000ms
-  30 pending videos * 45,000ms = 1,350,000ms (22m 30s)
-
-Formatted label (10m-59m whole-minute rounding):
-  ~23m left
-```
-
-Even though 100 fast files finished first, the countdown stays realistic instead of collapsing to a few seconds or minutes.
-
-### Outlier video clamping
-
-Suppose two videos have already completed at 40s each (`count = 2`, `mean = 40s`, `ewma = 40s`). The third video hits a slow CDN edge and takes 300s.
-
-```text
-Raw completion duration: 300,000ms
-Winsorization bounds:    [0.25 * 40,000, 3 * 40,000] = [10,000ms, 120,000ms]
-Clamped sample:          120,000ms
-
-Updated stats:
-  count = 3
-  mean  = (80,000 + 120,000) / 3 = 66,667ms
-  ewma  = 0.2 * 120,000 + 0.8 * 40,000 = 56,000ms
-  observed = 0.65 * 66,667 + 0.35 * 56,000 = 62,933ms
-
-Bayesian Shrinkage (prior = 45,000ms, PRIOR_WEIGHT = 1):
-  kindDuration = (45,000 + 3 * 62,933) / 4 = 58,450ms
-```
-
-The single 300s spike moves the per-video estimate from 40s to ~58s instead of distorting every remaining video to 127s. Asymmetric smoothing (`tau_up = 20s`) then eases the displayed countdown upward instead of jumping all at once.
-
-### Network stall during an active video
-
-Suppose the last sample at `t = 100s` estimated `lastEstimateMs = 90,000ms`. The network stalls with no new progress events until `t = 140s`.
-
-```text
-At t = 105s (5s elapsed):  decay = 5,000ms  -> 85,000ms (~1m 25s left)
-At t = 115s (15s elapsed): decay = 15,000ms -> 75,000ms (~1m 15s left)
-At t = 140s (40s elapsed): decay = min(15,000, 40,000) = 15,000ms -> 75,000ms
-```
-
-Because the stall gap exceeds `MAX_IDLE_GAP_MS` (30s), when progress finally resumes at `t = 140s`, `effectiveDeltaMs` is `0ms` so the stalled interval never inflates `activeClockMs` or the video's recorded completion duration.
-
-## Where the code lives
-
-| File                                    | Responsibility                                                                                                       |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `src/lib/downloads/track-eta-model.ts`  | Empirical priors, winsorization, Bayesian shrinkage, blended mean/EWMA, in-flight blending, and asymmetric smoothing |
-| `src/lib/downloads/track-eta.ts`        | Immutable ETA state, active-only clock, sample recording, and stall-capped live countdown queries                    |
-| `src/lib/downloads/track-eta-format.ts` | Progressive rounding into compact labels (`~45s left`, `~3m 15s left`, `~23m left`, `~1h 05m left`)                  |
-| `src/app/track-progress.ts`             | Connects download progress events and the 1-second UI ticker to the Track progress bar and run controls              |
-
-See [Download and resume](download-and-resume.md) for the surrounding download lifecycle and [Testing and quality](testing-and-quality.md) for the ETA unit tests in `src/lib/downloads/track-eta.test.ts`.
+**Next in onboarding:** [Design guidelines](design-guidelines.md), then [Project map](project-map.md) when you are ready to browse the codebase. See also [Download and resume](download-and-resume.md) for how downloads run.
