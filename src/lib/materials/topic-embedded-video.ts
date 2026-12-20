@@ -85,6 +85,24 @@ function isVimeoPlayerWithHash(url: string): boolean {
   );
 }
 
+function isVimeoPlayerUrl(url: string): boolean {
+  const parsed = new URL(url);
+
+  return (
+    /^player\.vimeo\.com$/i.test(parsed.hostname) &&
+    /^\/video\/\d+(?:\/|$)/i.test(parsed.pathname)
+  );
+}
+
+function isNumericVimeoUrl(url: string): boolean {
+  const parsed = new URL(url);
+
+  return (
+    /^(?:(?:www|player)\.)?vimeo\.com$/i.test(parsed.hostname) &&
+    /^\/(?:video\/)?\d+(?:\/|$)/i.test(parsed.pathname)
+  );
+}
+
 function selectPreferredEmbedUrl(
   contentUrl: string | null,
   iframeUrl: string | null,
@@ -105,6 +123,10 @@ function selectPreferredEmbedUrl(
     isVimeoPlayerWithHash(iframeUrl) &&
     !new URL(contentUrl).searchParams.get("h")
   ) {
+    return iframeUrl;
+  }
+
+  if (isVimeoPlayerUrl(iframeUrl) && !isNumericVimeoUrl(contentUrl)) {
     return iframeUrl;
   }
 

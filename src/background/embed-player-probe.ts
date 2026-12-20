@@ -5,10 +5,13 @@ import {
   normalizeEmbedPlayerUrl,
   parseEmbedPlayerConfig,
   unwrapEmbedWrapperFallbackUrl,
-  embedPlayerAuthorizationRule,
   type EmbedAuthorizationRule,
 } from "../lib/media/embed-player.ts";
 import { streamIdentity } from "../lib/media/stream-identity.ts";
+import {
+  createEmbedFetchSchedule,
+  fetchEmbedPlayerDocument,
+} from "./embed-player-fetch.ts";
 import type {
   ProbedStream,
   SubtitleCandidate,
@@ -35,6 +38,8 @@ interface EmbedPlayerProbeDependencies {
     fallbackText: string,
     sourceTabId: number | null,
   ) => Promise<SubtitleTrack[]>;
+  readonly fetchPaceMs?: number;
+  readonly waitMs?: (durationMs: number) => Promise<void>;
 }
 
 function directEmbedCandidateFromDocument(
@@ -50,51 +55,6 @@ function directEmbedCandidateFromDocument(
   }
 
   return extractNestedUrl(documentData.htmlText, documentData.finalUrl);
-}
-
-async function fetchEmbedPlayerDocument(
-  targetUrl: string,
-  sourceUrl: string,
-  ruleId: number,
-  toMutableSessionRule: EmbedPlayerProbeDependencies["toMutableSessionRule"],
-): Promise<{ readonly finalUrl: string; readonly htmlText: string } | null> {
-  const rule = embedPlayerAuthorizationRule(
-    targetUrl,
-    sourceUrl,
-    chrome.runtime.id,
-    ruleId,
-  );
-
-  if (rule) {
-    await chrome.declarativeNetRequest
-      .updateSessionRules({
-        removeRuleIds: [ruleId],
-        addRules: [toMutableSessionRule(rule, ruleId)],
-      })
-      .catch(() => {});
-  }
-
-  try {
-    const response = await fetch(targetUrl, {
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "follow",
-    }).catch(() => null);
-
-    if (!response?.ok) {
-      return null;
-    }
-
-    const finalUrl = normalizeEmbedPlayerUrl(response.url) || targetUrl;
-
-    return { finalUrl, htmlText: await response.text() };
-  } finally {
-    if (rule) {
-      await chrome.declarativeNetRequest
-        .updateSessionRules({ removeRuleIds: [ruleId] })
-        .catch(() => {});
-    }
-  }
 }
 
 async function buildHlsEmbedStream(options: {
@@ -166,7 +126,11 @@ export function createEmbedPlayerProbe({
   toMutableSessionRule,
   buildProbedStream,
   resolveExtraSubtitleList,
+  fetchPaceMs,
+  waitMs,
 }: EmbedPlayerProbeDependencies) {
+  const schedule = createEmbedFetchSchedule(fetchPaceMs, waitMs);
+
   const fetchDocument = (
     targetUrl: string,
     sourceUrl: string,
@@ -177,6 +141,7 @@ export function createEmbedPlayerProbe({
       sourceUrl,
       ruleId,
       toMutableSessionRule,
+      schedule,
     );
 
   async function resolveEmbedFallbackPayload(

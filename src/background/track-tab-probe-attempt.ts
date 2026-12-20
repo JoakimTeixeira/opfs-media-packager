@@ -13,7 +13,10 @@ import type {
   TrackScan,
   TrackStreamSignal,
 } from "./types.ts";
-import { failedTrackProbeResult } from "./track-tab-probe-results.ts";
+import {
+  acquireRuleSlot,
+  failedTrackProbeResult,
+} from "./track-tab-probe-results.ts";
 import { handleDocumentsOnlyProbeTopic } from "./track-tab-probe-documents.ts";
 import { handleProbeDone } from "./track-tab-probe-completion.ts";
 
@@ -45,6 +48,7 @@ interface TrackProbeProgress {
   unresolvedIndices: number[];
   unresolvedLinks: Record<string, string>;
   unresolvedLinkLists: Record<string, readonly string[]>;
+  readonly inUseRuleSlots: Set<number>;
 }
 
 export interface TrackProbeAttemptRuntime {
@@ -134,14 +138,13 @@ function pumpProbeInspections(runtime: TrackProbeAttemptRuntime): void {
 
     progress.activeWorkers += 1;
 
-    const authorizationSlot = dependencies.workerRuntime.nextAuthorizationSlot;
+    const ruleSlot = acquireRuleSlot(
+      progress.inUseRuleSlots,
+      dependencies.inspectConcurrency,
+      dependencies.workerRuntime,
+    );
 
-    dependencies.workerRuntime.nextAuthorizationSlot += 1;
-
-    const slotRuleId =
-      dependencies.mediaAuthorizationRuleId +
-      1 +
-      (authorizationSlot % dependencies.inspectConcurrency);
+    const slotRuleId = dependencies.mediaAuthorizationRuleId + 1 + ruleSlot;
 
     inspectProbeJob({
       job,
@@ -168,6 +171,7 @@ function pumpProbeInspections(runtime: TrackProbeAttemptRuntime): void {
           .updateSessionRules({ removeRuleIds: [slotRuleId] })
           .catch(() => {});
 
+        progress.inUseRuleSlots.delete(ruleSlot);
         progress.activeWorkers -= 1;
         pumpProbeInspections(runtime);
         finishProbeAttemptIfReady(runtime);
@@ -331,30 +335,13 @@ function sendTrackProbeRequest(runtime: TrackProbeAttemptRuntime): void {
 export function runTrackProbeAttempt(
   input: TrackProbeAttemptInput,
 ): Promise<TrackProbeAttemptResult> {
-  const {
-    dependencies,
-    scan,
-    scanId,
-    tabId,
-    frameId,
-    topicIndices,
-    tabUrl,
-    payload,
-  } = input;
-
+  const { dependencies, scanId, tabId, frameId } = input;
   const requestId = crypto.randomUUID();
 
   return new Promise((resolve) => {
     const runtime: TrackProbeAttemptRuntime = {
-      dependencies,
+      ...input,
       requestId,
-      scanId,
-      tabId,
-      frameId,
-      topicIndices,
-      scan,
-      tabUrl,
-      payload,
       inspectionQueue: [],
       progress: {
         activeWorkers: 0,
@@ -363,6 +350,7 @@ export function runTrackProbeAttempt(
         unresolvedIndices: [],
         unresolvedLinks: {},
         unresolvedLinkLists: {},
+        inUseRuleSlots: new Set<number>(),
       },
       resolve,
     };

@@ -125,6 +125,25 @@ test("should normalize embedded video URLs and include videos in lesson Markdown
   assert.deepEqual(
     extractFeaturedMediaEmbed(
       {
+        lesson: {
+          featured_media_embed: {
+            title: "User Slug Embed",
+            content: "https://vimeo.com/user900001/sample-talk?share=copy",
+            html: '<iframe src="https://player.vimeo.com/video/900001002?app_id=990001"></iframe>',
+          },
+        },
+      },
+      pageUrl,
+    ),
+    {
+      url: "https://player.vimeo.com/video/900001002?app_id=990001",
+      title: "User Slug Embed",
+    },
+  );
+
+  assert.deepEqual(
+    extractFeaturedMediaEmbed(
+      {
         post: {
           featured_media_embed: {
             content: "https://youtu.be/vid22222222",
