@@ -122,3 +122,41 @@ test("should display a live estimated countdown alongside overall Track progress
   view.setProgress("topic-1-video-1", "completed", 100);
   expect(overallLabel.textContent).toBe("Track progress · 100%");
 });
+
+test("should clear the countdown timer when the Track run stops even with pending resources", () => {
+  vi.useFakeTimers();
+
+  const clock = { nowMs: 1_000 };
+  const runState = { active: true };
+  const panel = document.createElement("section");
+  const list = document.createElement("ol");
+  const count = document.createElement("span");
+  const overallLabel = document.createElement("span");
+  const overallProgress = document.createElement("progress");
+  const resources: TrackResourceProgress[] = [];
+
+  const view = createTrackResourceView({
+    elements: { panel, list, count, overallLabel, overallProgress },
+    getResources: () => resources,
+    setResources: (nextResources) => {
+      resources.splice(0, resources.length, ...nextResources);
+    },
+    getCurrentResourceId: () => "topic-1-video-1",
+    isTrackRunActive: () => runState.active,
+    now: () => clock.nowMs,
+  });
+
+  view.render([
+    resource(),
+    { ...resource(), id: "topic-2-video-1", topicOrder: 2, title: "Topic 2" },
+  ]);
+
+  view.setProgress("topic-1-video-1", "downloading", 0);
+  clock.nowMs = 3_000;
+  view.setProgress("topic-1-video-1", "downloading", 50);
+  expect(overallLabel.textContent).toContain("left");
+
+  runState.active = false;
+  view.refreshOverallProgress();
+  expect(overallLabel.textContent).toBe("Track progress · 25%");
+});

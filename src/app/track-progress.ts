@@ -26,6 +26,7 @@ interface TrackResourceViewDependencies {
   readonly getResources: () => readonly TrackResourceProgress[];
   readonly setResources: (resources: TrackResourceProgress[]) => void;
   readonly getCurrentResourceId: () => string | null;
+  readonly isTrackRunActive?: () => boolean;
   readonly now?: () => number;
 }
 
@@ -82,6 +83,7 @@ export function createTrackResourceView({
   getResources,
   setResources,
   getCurrentResourceId,
+  isTrackRunActive = () => true,
   now = Date.now,
 }: TrackResourceViewDependencies): {
   readonly render: (resources: readonly TrackResourceProgress[]) => void;
@@ -99,6 +101,7 @@ export function createTrackResourceView({
     completedUnits: number,
     totalUnits: number,
   ) => void;
+  readonly refreshOverallProgress: () => void;
 } {
   const resourceRows = new Map<string, TrackResourceRow>();
 
@@ -118,11 +121,9 @@ export function createTrackResourceView({
     const resources = getResources();
     const percentage = overallTrackProgress(resources);
 
-    const remainingMs = estimateTrackRemainingMs(
-      etaHolder.state,
-      resources,
-      now(),
-    );
+    const remainingMs = isTrackRunActive()
+      ? estimateTrackRemainingMs(etaHolder.state, resources, now())
+      : null;
 
     const countdown = formatTrackCountdown(remainingMs);
 
@@ -254,6 +255,7 @@ export function createTrackResourceView({
     setProgress,
     resourceId: findResourceId,
     updateCurrentProgress,
+    refreshOverallProgress: updateOverallProgress,
   };
 }
 
@@ -268,5 +270,6 @@ export function createDownloadTrackResourceView(
       appState.trackResources = resources;
     },
     getCurrentResourceId: () => appState.currentTrackResourceId,
+    isTrackRunActive: () => appState.trackRunActive,
   });
 }

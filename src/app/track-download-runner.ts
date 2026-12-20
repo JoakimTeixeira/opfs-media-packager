@@ -49,6 +49,7 @@ interface TrackDownloadRunnerDependencies {
     context: TrackQueueTopicContext,
   ) => Promise<boolean>;
   readonly setBusy: (busy: boolean, downloadActive?: boolean) => void;
+  readonly refreshTrackResourceProgress?: () => void;
   readonly finalizeTrackQueueStatus: (
     totalTopics: number,
     failures: readonly string[],
@@ -72,6 +73,7 @@ export function createTrackDownloadRunner(
     withDownloadTabKeepAlive,
     processTrackQueueTopic,
     setBusy,
+    refreshTrackResourceProgress,
     finalizeTrackQueueStatus,
   } = dependencies;
 
@@ -91,6 +93,7 @@ export function createTrackDownloadRunner(
     appState.trackRunActive = true;
     appState.trackDownloadCancelled = false;
     appState.trackVideoSkipped = false;
+    setBusy(true, true);
 
     for (const completedIndex of initialPlan.completedTopicIndices || []) {
       appState.trackCompletedIndices.add(completedIndex);
@@ -177,6 +180,7 @@ export function createTrackDownloadRunner(
       }
 
       setBusy(false);
+      refreshTrackResourceProgress?.();
     }
 
     finalizeTrackQueueStatus(

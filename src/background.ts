@@ -45,6 +45,7 @@ import { createTrackProbeStreamStore } from "./background/track-probe-stream-sto
 import { createTrackRuntime } from "./background/track-runtime.ts";
 import { registerDownloadFilenameTargets } from "./background/download-filename-registration.ts";
 import { createEmbedPlayerProbe } from "./background/embed-player-probe.ts";
+import { createSourceStreamRefresher } from "./background/source-stream-refresh.ts";
 import { createTrackStreamRecorder } from "./background/track-stream-recorder.ts";
 import { createPageMediaBridge } from "./background/page-media-bridge.ts";
 import { createTabDetectionState } from "./background/tab-detection-state.ts";
@@ -372,12 +373,19 @@ const trackScanMessageHandlers = createTrackScanMessageHandlers({
   errorMessage,
 });
 
+const { refreshStreamFromSource } = createSourceStreamRefresher({
+  resolveEmbedPlayerStream,
+  buildProbedStream,
+  mediaAuthorizationRuleId,
+});
+
 const trackDownloadMessageHandlers = createTrackDownloadMessageHandlers({
   handleOpenTrackDownload,
   handleAsyncExport,
   exportExcalidrawSvg,
   exportSlidesToPdf,
   mergeTrackDownloadPreferences,
+  refreshStreamFromSource,
 });
 
 registerRuntimeMessageRouter({

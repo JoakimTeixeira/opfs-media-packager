@@ -31,6 +31,7 @@ export interface TrackExtraVideoDownload {
   readonly url: string;
   readonly title: string;
   readonly sourceUrl?: string;
+  readonly embedUrl?: string;
   readonly kind?: "master" | "media" | "direct";
   readonly qualityOptions?: readonly VideoQualityOption[];
   readonly subtitles?: readonly KnownSubtitleTrack[];
@@ -67,6 +68,7 @@ export interface TrackTopicDownload {
   readonly primaryVideoTitle?: string;
   readonly extraVideos?: readonly TrackExtraVideoDownload[];
   readonly sourceUrl?: string;
+  readonly embedUrl?: string;
   readonly kind?: "master" | "media" | "direct";
   readonly folderPath?: readonly string[];
   readonly qualityOptions?: readonly VideoQualityOption[];

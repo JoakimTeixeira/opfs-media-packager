@@ -38,6 +38,7 @@ export interface TopicExtraVideo {
   readonly host: string;
   readonly title: string;
   readonly sourceUrl: string;
+  readonly embedUrl?: string;
   readonly kind: "master" | "media" | "direct";
   readonly qualityOptions: readonly VideoQualityOption[];
   readonly subtitles: readonly SubtitleTrack[];

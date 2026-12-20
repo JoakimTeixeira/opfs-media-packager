@@ -110,6 +110,7 @@ export function topicVideoEntries(
         extra.title,
       ),
       sourceUrl: extra.sourceUrl || item.sourceUrl,
+      ...(extra.embedUrl ? { embedUrl: extra.embedUrl } : {}),
       ...(extra.kind ? { kind: extra.kind } : {}),
       folderPath: item.folderPath,
       qualityOptions: extra.qualityOptions,

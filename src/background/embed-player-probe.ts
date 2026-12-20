@@ -356,15 +356,17 @@ export function createEmbedPlayerProbe({
       buildProbedStream,
     });
 
+    const resolvedEmbedUrl = resolved.resolvedUrl || embedUrl;
+
     if (hlsStream) {
-      return hlsStream;
+      return Object.freeze({ ...hlsStream, embedUrl: resolvedEmbedUrl });
     }
 
     if (!config.progressiveOptions.length) {
       return null;
     }
 
-    return buildProgressiveEmbedStream({
+    const progressiveStream = await buildProgressiveEmbedStream({
       config,
       sourceUrl,
       extraSubtitleUrls: combinedSubtitles,
@@ -372,6 +374,10 @@ export function createEmbedPlayerProbe({
       sourceTabId,
       resolveExtraSubtitleList,
     });
+
+    return progressiveStream
+      ? Object.freeze({ ...progressiveStream, embedUrl: resolvedEmbedUrl })
+      : null;
   }
 
   return Object.freeze({ resolveEmbedPlayerStream });
