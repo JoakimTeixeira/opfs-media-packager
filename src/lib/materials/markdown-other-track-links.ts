@@ -24,11 +24,27 @@ function isGroupIntroLabel(line: string): boolean {
   const heading = parseMarkdownHeadingLine(line.trim());
 
   const label = (heading?.title || line.trim())
+    .replace(/[*_~]/g, "")
     .replace(/:$/u, "")
     .trim()
     .toLowerCase();
 
   return GROUP_INTRO_LABELS.has(label);
+}
+
+function hasContinuationProse(lines: readonly string[]): boolean {
+  return lines.some((line) => {
+    if (isGroupIntroLabel(line)) {
+      return false;
+    }
+
+    const withoutLinks = line.replace(
+      /\[[^\][\n]*\]\(https?:\/\/[^)\s]+\)/g,
+      "",
+    );
+
+    return Boolean(withoutLinks.replace(/[*_`~#>\-+:.\s]/g, "").trim());
+  });
 }
 
 function isGroupBoundary(line: string): boolean {
@@ -118,7 +134,10 @@ function dropOrphanedGroupLabels(
 /**
  * Removes Markdown lines linking to a different track's topics, sections, or
  * track home (such as `"Para membros #Other Topic"` membership promotions),
- * along with any group label whose only child items were removed.
+ * along with any group label whose only child items were removed. When removing
+ * those links would leave no body content at all, preserves the original
+ * Markdown only if the lines include continuation prose beyond links and group
+ * intro labels.
  */
 export function stripOtherTrackLinks(
   markdown: string,
@@ -143,5 +162,9 @@ export function stripOtherTrackLinks(
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-  return collapsed ? `${collapsed}\n` : "";
+  if (collapsed) {
+    return `${collapsed}\n`;
+  }
+
+  return hasContinuationProse(lines) ? markdown : "";
 }

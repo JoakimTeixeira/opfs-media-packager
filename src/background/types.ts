@@ -129,6 +129,7 @@ export interface TrackStreamSignal {
   readonly linkedTitle?: unknown;
   readonly sourceUrl?: unknown;
   readonly documents?: unknown;
+  readonly supplementaryStreams?: readonly TrackStreamSignal[];
 }
 
 export interface PageMediaResponse {
@@ -143,6 +144,15 @@ export interface PendingPageMediaRequest {
   readonly tabId: number;
 }
 
+export interface SupplementaryProbeJob {
+  readonly rawUrl: string;
+  readonly embedUrl?: string;
+  readonly subtitles: readonly SubtitleCandidate[];
+  readonly linkedTitle: string;
+  readonly sourceUrl: string;
+  readonly documents?: TopicCompanionDocuments;
+}
+
 export interface ProbeJob {
   readonly topicIndex: number;
   readonly rawUrl: string;
@@ -152,6 +162,7 @@ export interface ProbeJob {
   readonly sourceUrl: string;
   readonly documents?: TopicCompanionDocuments;
   readonly partial?: boolean;
+  readonly supplementaryStreams?: readonly SupplementaryProbeJob[];
 }
 
 export interface ActiveHeadlessProbe {

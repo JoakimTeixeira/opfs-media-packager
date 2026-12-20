@@ -73,7 +73,7 @@ test("should preserve same-track links, community article posts, and fenced code
   assert.equal(stripOtherTrackLinks(markdown, PAGE_URL), markdown);
 });
 
-test("should handle missing pageUrl, empty markdown, or markdown with only cross-track links", () => {
+test("should return empty string when every line is a cross-track link or group intro label", () => {
   assert.equal(stripOtherTrackLinks("", PAGE_URL), "");
 
   assert.equal(
@@ -88,6 +88,101 @@ test("should handle missing pageUrl, empty markdown, or markdown with only cross
   ].join("\n");
 
   assert.equal(stripOtherTrackLinks(onlyCrossTrack, PAGE_URL), "");
+});
+
+test("should preserve text-only continuation topics even when a title is prepended", () => {
+  const entitiesBySgid = new Map<string, TiptapEntityRef>([
+    [
+      "entity-next-track",
+      {
+        title: "Next Track",
+        url: "https://training.example/c/next-track",
+      },
+    ],
+    [
+      "entity-related-track",
+      {
+        title: "Related Track",
+        url: "https://training.example/c/related-track",
+      },
+    ],
+  ]);
+
+  const doc = {
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          { type: "text", text: "Continue your path here: " },
+          { type: "entity", attrs: { sgid: "entity-next-track" } },
+        ],
+      },
+      {
+        type: "paragraph",
+        content: [
+          {
+            type: "text",
+            text: "Extra references below",
+            marks: [{ type: "bold" }],
+          },
+        ],
+      },
+      {
+        type: "heading",
+        attrs: { level: 2 },
+        content: [{ type: "entity", attrs: { sgid: "entity-related-track" } }],
+      },
+      {
+        type: "heading",
+        attrs: { level: 2 },
+        content: [
+          {
+            type: "text",
+            text: "Weekly sessions",
+            marks: [
+              {
+                type: "link",
+                attrs: {
+                  href: "https://training.example/c/weekly-sessions/",
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  const rendered = tiptapJsonToMarkdown(doc, {
+    title: "2.1 Continue here",
+    pageUrl: PAGE_URL,
+    entitiesBySgid,
+  });
+
+  assert.equal(rendered.startsWith("# 2.1 Continue here\n\n"), true);
+  assert.equal(rendered.includes("Continue your path here:"), true);
+
+  assert.equal(
+    rendered.includes("[Next Track](https://training.example/c/next-track)"),
+    true,
+  );
+
+  assert.equal(rendered.includes("**Extra references below**"), true);
+
+  assert.equal(
+    rendered.includes(
+      "## [Related Track](https://training.example/c/related-track)",
+    ),
+    true,
+  );
+
+  assert.equal(
+    rendered.includes(
+      "## [Weekly sessions](https://training.example/c/weekly-sessions/)",
+    ),
+    true,
+  );
 });
 
 test("should strip cross-track TipTap entity pills and orphaned membership headings via tiptapJsonToMarkdown", () => {

@@ -168,4 +168,79 @@ describe("linked page discovery", () => {
       expect.objectContaining({ credentials: "same-origin" }),
     );
   });
+
+  it("resolves supplementary HTML links, caches duplicate URLs, and keeps unresolved links", async () => {
+    const firstUrl = new URL(
+      "/c/weekly-sessions/session-alpha",
+      location.origin,
+    ).href;
+
+    const secondUrl = new URL(
+      "/c/weekly-sessions/session-beta",
+      location.origin,
+    ).href;
+
+    const missingUrl = new URL(
+      "/c/weekly-sessions/session-missing",
+      location.origin,
+    ).href;
+
+    const fetchOriginResponseWithBackoff = vi.fn(async (targetUrl: string) => {
+      if (targetUrl === firstUrl) {
+        return {
+          response: new Response(
+            '<title>Session Alpha</title><video src="https://media.example/alpha/hls/playlist.m3u8"></video>',
+          ),
+          status: 200,
+          rateLimited: false,
+        };
+      }
+
+      if (targetUrl === secondUrl) {
+        return {
+          response: new Response(
+            '<title>Session Beta</title><video src="https://media.example/beta/hls/playlist.m3u8"></video>',
+          ),
+          status: 200,
+          rateLimited: false,
+        };
+      }
+
+      return { response: null, status: 404, rateLimited: false };
+    });
+
+    const resolver = createLinkedPageResolver({
+      effectiveGenericTopicTemplate: () => null,
+      fetchOriginResponseWithBackoff,
+    });
+
+    const firstPass = await resolver.resolveSupplementaryLinksHeadless([
+      firstUrl,
+      secondUrl,
+      firstUrl,
+      missingUrl,
+    ]);
+
+    expect(firstPass.rateLimited).toBe(false);
+    expect(firstPass.unresolvedUrls).toEqual([missingUrl]);
+
+    expect(firstPass.streams.map((stream) => stream.mediaUrl)).toEqual([
+      "https://media.example/alpha/hls/playlist.m3u8",
+      "https://media.example/beta/hls/playlist.m3u8",
+    ]);
+
+    expect(fetchOriginResponseWithBackoff).toHaveBeenCalledTimes(3);
+
+    const secondPass = await resolver.resolveSupplementaryLinksHeadless([
+      firstUrl,
+      missingUrl,
+    ]);
+
+    expect(secondPass.streams.map((stream) => stream.mediaUrl)).toEqual([
+      "https://media.example/alpha/hls/playlist.m3u8",
+    ]);
+
+    expect(secondPass.unresolvedUrls).toEqual([missingUrl]);
+    expect(fetchOriginResponseWithBackoff).toHaveBeenCalledTimes(3);
+  });
 });

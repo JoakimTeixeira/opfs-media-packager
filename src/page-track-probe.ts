@@ -175,8 +175,11 @@ if (!probeWindow.__opfsMediaPackagerProbeLoaded) {
     fetchOriginResponseWithBackoff,
   });
 
-  const { fetchGenericTopicPayload, resolveLinkedVideoHeadless } =
-    linkedPageResolver;
+  const {
+    fetchGenericTopicPayload,
+    resolveLinkedVideoHeadless,
+    resolveSupplementaryLinksHeadless,
+  } = linkedPageResolver;
 
   const topicRecordIndex = createTopicRecordIndex({
     observedState,
@@ -282,6 +285,7 @@ if (!probeWindow.__opfsMediaPackagerProbeLoaded) {
       fetchGenericTopicPayload,
       fetchTopicFileAttachments,
       resolveLinkedVideoHeadless,
+      resolveSupplementaryLinksHeadless,
       mergeLinkedStreamDocuments,
       collectSupplementaryLinkedPostUrls,
       cacheExtractedStream,
@@ -343,6 +347,8 @@ if (!probeWindow.__opfsMediaPackagerProbeLoaded) {
     knownTopicsById,
     findCachedTopicStream,
     cachedProbeResult,
+    cachedStreamsById,
+    resolveSupplementaryLinksHeadless,
     isRateLimited: () => originRateLimiter.tripped,
     probeViaApiRouteIfEligible,
     resolveCandidatePageUrl,

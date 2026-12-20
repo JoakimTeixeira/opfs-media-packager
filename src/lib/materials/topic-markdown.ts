@@ -362,15 +362,18 @@ function renderTiptapWithContext(
     entitiesBySgid: options?.entitiesBySgid,
   });
 
-  const finalBlocks = withOptionalTitle(blocks, options?.title);
+  const body = blocks.length
+    ? stripOtherTrackLinks(`${blocks.join("\n\n")}\n`, options?.pageUrl)
+        .trimEnd()
+        .split("\n\n")
+        .filter(Boolean)
+    : [];
 
-  if (finalBlocks.length === 0) {
-    return "";
-  }
+  const finalBlocks = withOptionalTitle(body, options?.title);
 
-  return stripRelatedContentSections(
-    stripOtherTrackLinks(`${finalBlocks.join("\n\n")}\n`, options?.pageUrl),
-  );
+  return finalBlocks.length
+    ? stripRelatedContentSections(`${finalBlocks.join("\n\n")}\n`)
+    : "";
 }
 
 /** Converts a TipTap/ProseMirror JSON document into clean, readable Markdown. */

@@ -3,6 +3,7 @@ import type {
   KnownTopicEntry,
   ProbeTopicInput,
   ProbedStream,
+  SupplementaryLinksResolution,
 } from "./types.ts";
 import { tryParseUrl } from "./link-extraction.ts";
 
@@ -24,6 +25,10 @@ interface HeadlessTopicProbeDependencies {
     itemPostRoute: RegExpExecArray | null,
   ) => ProbedStream | undefined;
   readonly cachedProbeResult: (cached: ProbedStream) => HeadlessProbeResult;
+  readonly cachedStreamsById?: Map<string, ProbedStream>;
+  readonly resolveSupplementaryLinksHeadless?: (
+    urls: readonly string[],
+  ) => Promise<SupplementaryLinksResolution>;
   readonly isRateLimited: () => boolean;
   readonly probeViaApiRouteIfEligible: (
     isApiTrack: boolean,
@@ -76,6 +81,8 @@ export function createHeadlessTopicProbe(
     knownTopicsById,
     findCachedTopicStream,
     cachedProbeResult,
+    cachedStreamsById,
+    resolveSupplementaryLinksHeadless,
     isRateLimited,
     probeViaApiRouteIfEligible,
     resolveCandidatePageUrl,
@@ -123,8 +130,8 @@ export function createHeadlessTopicProbe(
       [
         knownById?.sectionId,
         knownByTitle?.sectionId,
-        route?.[2],
         itemRoute?.[2],
+        route?.[2],
       ].find(Boolean) || "";
 
     return {
@@ -205,6 +212,57 @@ export function createHeadlessTopicProbe(
     );
   }
 
+  async function resolveCachedTopicResult(
+    topicId: string,
+    cached: ProbedStream,
+  ): Promise<HeadlessProbeResult> {
+    if (!cached.linkedUrls?.length || !resolveSupplementaryLinksHeadless) {
+      return cachedProbeResult(cached);
+    }
+
+    const resolved = await resolveSupplementaryLinksHeadless(cached.linkedUrls);
+
+    if (resolved.rateLimited) {
+      return RATE_LIMITED_PROBE_RESULT;
+    }
+
+    const { linkedUrls: _previousLinkedUrls, ...streamBase } = cached;
+
+    const mergedSupplementary = [
+      ...(cached.supplementaryStreams || []),
+      ...resolved.streams,
+    ];
+
+    const updatedStream: ProbedStream = Object.freeze({
+      ...streamBase,
+      ...(mergedSupplementary.length
+        ? { supplementaryStreams: Object.freeze(mergedSupplementary) }
+        : {}),
+      ...(resolved.unresolvedUrls.length
+        ? { linkedUrls: resolved.unresolvedUrls }
+        : {}),
+    });
+
+    if (topicId && cachedStreamsById) {
+      cachedStreamsById.set(topicId, updatedStream);
+    }
+
+    if (resolved.unresolvedUrls.length > 0) {
+      return Object.freeze({
+        checked: false,
+        stream: updatedStream,
+        linkedUrl: resolved.unresolvedUrls[0],
+        linkedUrls: resolved.unresolvedUrls,
+      });
+    }
+
+    return Object.freeze({
+      checked: true,
+      stream: updatedStream,
+      linkedUrl: "",
+    });
+  }
+
   async function probeResolvedTopic(
     context: HeadlessTopicProbeContext,
   ): Promise<HeadlessProbeResult> {
@@ -212,7 +270,7 @@ export function createHeadlessTopicProbe(
     const cached = findCachedTopicStream(topicId, itemPostRoute);
 
     if (cached) {
-      return cachedProbeResult(cached);
+      return resolveCachedTopicResult(topicId, cached);
     }
 
     if (isRateLimited()) {
