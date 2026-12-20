@@ -26,74 +26,291 @@ function makeResource(
   };
 }
 
-test("should format countdown labels across seconds, minutes, hours, and empty states", () => {
+function makeBatch(
+  prefix: string,
+  kind: TrackResourceProgress["kind"],
+  count: number,
+): TrackResourceProgress[] {
+  return Array.from({ length: count }, (_unused, index) =>
+    makeResource(`${prefix}-${index}`, kind, "pending", 0),
+  );
+}
+
+function completeRange(
+  state: ReturnType<typeof createTrackEtaState>,
+  resources: TrackResourceProgress[],
+  startIndex: number,
+  count: number,
+  durationMs: number,
+  initialClockMs = 0,
+): { state: ReturnType<typeof createTrackEtaState>; clockMs: number } {
+  return Array.from({ length: count }).reduce<{
+    state: ReturnType<typeof createTrackEtaState>;
+    clockMs: number;
+  }>(
+    (acc, _unused, offset) => {
+      const index = startIndex + offset;
+
+      const start = {
+        ...resources[index],
+        status: "downloading" as const,
+        percentage: 0,
+      };
+
+      resources[index] = start;
+
+      const afterStart = recordTrackEtaSample(
+        acc.state,
+        resources,
+        acc.clockMs,
+        start,
+      );
+
+      const done = {
+        ...resources[index],
+        status: "completed" as const,
+        percentage: 100,
+      };
+
+      resources[index] = done;
+
+      return {
+        state: recordTrackEtaSample(
+          afterStart,
+          resources,
+          acc.clockMs + durationMs,
+          done,
+        ),
+        clockMs: acc.clockMs + durationMs,
+      };
+    },
+    { state, clockMs: initialClockMs },
+  );
+}
+
+test("should format countdown labels with progressive rounding", () => {
   assert.equal(formatTrackCountdown(null), "");
   assert.equal(formatTrackCountdown(0), "");
   assert.equal(formatTrackCountdown(-500), "");
   assert.equal(formatTrackCountdown(Number.NaN), "");
   assert.equal(formatTrackCountdown(44_100), "~45s left");
+  assert.equal(formatTrackCountdown(85_000), "~1m 25s left");
+  assert.equal(formatTrackCountdown(182_000), "~3m 05s left");
   assert.equal(formatTrackCountdown(185_000), "~3m 05s left");
-  assert.equal(formatTrackCountdown(3_729_000), "~1h 02m 09s left");
+  assert.equal(formatTrackCountdown(598_000), "~10m left");
+  assert.equal(formatTrackCountdown(900_000), "~15m left");
+  assert.equal(formatTrackCountdown(3_590_000), "~1h 00m left");
+  assert.equal(formatTrackCountdown(3_729_000), "~1h 02m left");
 });
 
 test("should return null ETA until enough active elapsed time is observed", () => {
   const initial = createTrackEtaState();
-  const idleResources = [makeResource("video-1", "video", "pending", 0)];
-  const reset = recordTrackEtaSample(initial, idleResources, 1000);
+  const idle = [makeResource("video-1", "video", "pending", 0)];
+  const reset = recordTrackEtaSample(initial, idle, 1000);
 
-  assert.equal(estimateTrackRemainingMs(reset, idleResources, 1000), null);
+  assert.equal(estimateTrackRemainingMs(reset, idle, 1000), null);
 
   const started = [makeResource("video-1", "video", "downloading", 0)];
   const afterStart = recordTrackEtaSample(reset, started, 1000, started[0]);
 
   assert.equal(estimateTrackRemainingMs(afterStart, started, 1000), null);
 
-  const earlyProgress = [makeResource("video-1", "video", "downloading", 10)];
+  const early = [makeResource("video-1", "video", "downloading", 10)];
+  const afterEarly = recordTrackEtaSample(afterStart, early, 1200, early[0]);
 
-  const afterEarly = recordTrackEtaSample(
-    afterStart,
-    earlyProgress,
-    1200,
-    earlyProgress[0],
+  assert.equal(estimateTrackRemainingMs(afterEarly, early, 1200), null);
+});
+
+test("should estimate remaining time, cap live decay on stalls, and clear on completion", () => {
+  const resources0 = [makeResource("video-1", "video", "downloading", 0)];
+
+  const state1 = recordTrackEtaSample(
+    createTrackEtaState(),
+    resources0,
+    0,
+    resources0[0],
   );
 
-  assert.equal(estimateTrackRemainingMs(afterEarly, earlyProgress, 1200), null);
-});
-
-test("should estimate remaining time from rate, decay live, and clear on completion", () => {
-  const state0 = createTrackEtaState();
-  const resources0 = [makeResource("video-1", "video", "downloading", 0)];
-  const state1 = recordTrackEtaSample(state0, resources0, 0, resources0[0]);
-
   const resources1 = [makeResource("video-1", "video", "downloading", 25)];
-  const state2 = recordTrackEtaSample(state1, resources1, 2000, resources1[0]);
 
-  const firstEstimate = estimateTrackRemainingMs(state2, resources1, 2000);
+  const state2 = recordTrackEtaSample(
+    state1,
+    resources1,
+    10_000,
+    resources1[0],
+  );
 
-  assert.equal(firstEstimate, 6000);
-  assert.equal(estimateTrackRemainingMs(state2, resources1, 3000), 5000);
-  assert.equal(estimateTrackRemainingMs(state2, resources1, 9000), 1000);
-
-  const resources2 = [makeResource("video-1", "video", "downloading", 50)];
-  const state3 = recordTrackEtaSample(state2, resources2, 4000, resources2[0]);
-
-  assert.equal(estimateTrackRemainingMs(state3, resources2, 4000), 4000);
+  assert.equal(estimateTrackRemainingMs(state2, resources1, 10_000), 30_000);
+  assert.equal(estimateTrackRemainingMs(state2, resources1, 15_000), 25_000);
+  assert.equal(estimateTrackRemainingMs(state2, resources1, 40_000), 15_000);
 
   const done = [makeResource("video-1", "video", "completed", 100)];
-  const state4 = recordTrackEtaSample(state3, done, 8000, done[0]);
+  const state3 = recordTrackEtaSample(state2, done, 40_000, done[0]);
 
-  assert.equal(estimateTrackRemainingMs(state4, done, 8000), null);
+  assert.equal(estimateTrackRemainingMs(state3, done, 40_000), null);
 });
 
-test("should ignore skipped resources and long idle pauses when computing ETA", () => {
-  const state0 = createTrackEtaState();
+test("should keep heterogeneous track ETA realistic when fast resources finish before videos", () => {
+  const resources = [
+    ...makeBatch("md", "markdown", 40),
+    ...makeBatch("img", "image", 30),
+    ...makeBatch("sub", "subtitle", 30),
+    ...makeBatch("vid", "video", 30),
+  ];
 
+  const completed = completeRange(
+    createTrackEtaState(),
+    resources,
+    0,
+    100,
+    400,
+  );
+
+  const remainingMs = estimateTrackRemainingMs(
+    completed.state,
+    resources,
+    completed.clockMs,
+  );
+
+  assert.ok(remainingMs !== null);
+  assert.ok(remainingMs >= 20 * 60_000);
+  assert.ok(remainingMs <= 26 * 60_000);
+});
+
+test("should decrease smoothly during a slow video without climbing indefinitely", () => {
+  const resources = [
+    ...makeBatch("md", "markdown", 20),
+    makeResource("vid-1", "video", "pending", 0),
+    makeResource("vid-2", "video", "pending", 0),
+  ];
+
+  const afterDocs = completeRange(createTrackEtaState(), resources, 0, 20, 300);
+
+  resources[20] = { ...resources[20], status: "downloading", percentage: 0 };
+
+  const started = recordTrackEtaSample(
+    afterDocs.state,
+    resources,
+    afterDocs.clockMs,
+    resources[20],
+  );
+
+  const run = Array.from({ length: 18 }).reduce<{
+    state: ReturnType<typeof createTrackEtaState>;
+    clockMs: number;
+    estimates: number[];
+  }>(
+    (acc, _unused, step) => {
+      const nextClockMs = acc.clockMs + 2500;
+
+      resources[20] = {
+        ...resources[20],
+        status: "downloading",
+        percentage: (step + 1) * 5,
+      };
+
+      const nextState = recordTrackEtaSample(
+        acc.state,
+        resources,
+        nextClockMs,
+        resources[20],
+      );
+
+      const estimate = estimateTrackRemainingMs(
+        nextState,
+        resources,
+        nextClockMs,
+      );
+
+      return {
+        state: nextState,
+        clockMs: nextClockMs,
+        estimates:
+          estimate === null ? acc.estimates : [...acc.estimates, estimate],
+      };
+    },
+    { state: started, clockMs: afterDocs.clockMs, estimates: [] },
+  );
+
+  const transitions = run.estimates
+    .slice(1)
+    .map((current, index) => current - run.estimates[index]);
+
+  assert.ok(run.estimates.length >= 15);
+  assert.ok(Math.max(...transitions) <= 3_000);
+  assert.ok(run.estimates.at(-1)! < run.estimates[0]);
+});
+
+test("should resist single-item outliers and damp sudden slowdowns asymmetrically", () => {
+  const resources = makeBatch("vid", "video", 6);
+
+  const baseline = completeRange(
+    createTrackEtaState(),
+    resources,
+    0,
+    3,
+    20_000,
+  );
+
+  const afterOutlier = completeRange(
+    baseline.state,
+    resources,
+    3,
+    1,
+    200_000,
+    baseline.clockMs,
+  );
+
+  const remainingMs = estimateTrackRemainingMs(
+    afterOutlier.state,
+    resources,
+    afterOutlier.clockMs,
+  );
+
+  assert.ok(remainingMs !== null);
+  assert.ok(remainingMs < 120_000);
+
+  // Early in-flight tick (< 25%) on a subsequent video blends with the learned kind duration.
+  resources[4] = { ...resources[4], status: "downloading", percentage: 0 };
+
+  const startedNext = recordTrackEtaSample(
+    afterOutlier.state,
+    resources,
+    afterOutlier.clockMs,
+    resources[4],
+  );
+
+  resources[4] = { ...resources[4], status: "downloading", percentage: 10 };
+
+  const earlyNext = recordTrackEtaSample(
+    startedNext,
+    resources,
+    afterOutlier.clockMs + 2000,
+    resources[4],
+  );
+
+  const blendedMs = estimateTrackRemainingMs(
+    earlyNext,
+    resources,
+    afterOutlier.clockMs + 2000,
+  );
+
+  assert.ok(blendedMs !== null);
+  assert.ok(blendedMs > 20_000);
+});
+
+test("should ignore skipped resources and long idle pauses on the active clock", () => {
   const resources = [
     makeResource("skipped-doc", "markdown", "skipped", 100),
     makeResource("video-1", "video", "downloading", 0),
   ];
 
-  const state1 = recordTrackEtaSample(state0, resources, 0, resources[1]);
+  const state1 = recordTrackEtaSample(
+    createTrackEtaState(),
+    resources,
+    0,
+    resources[1],
+  );
 
   const progressed = [
     makeResource("skipped-doc", "markdown", "skipped", 100),
@@ -104,82 +321,30 @@ test("should ignore skipped resources and long idle pauses when computing ETA", 
 
   assert.equal(estimateTrackRemainingMs(state2, progressed, 2000), 8000);
 
-  const afterLongPause = [
+  const afterPause = [
     makeResource("skipped-doc", "markdown", "skipped", 100),
     makeResource("video-1", "video", "downloading", 40),
   ];
 
   const state3 = recordTrackEtaSample(
     state2,
-    afterLongPause,
+    afterPause,
     60_000,
-    afterLongPause[1],
+    afterPause[1],
   );
 
-  // Idle gap > 30s is excluded from elapsed time; only 2000ms active time accumulates.
   assert.equal(state3.totalActiveElapsedMs, 2000);
-});
+  assert.equal(state3.activeClockMs, 2000);
 
-test("should weight remaining resources by observed completed durations per resource kind", () => {
-  const state0 = createTrackEtaState();
-
-  const startResources = [
-    makeResource("md-1", "markdown", "downloading", 0),
-    makeResource("md-2", "markdown", "pending", 0),
-    makeResource("md-3", "markdown", "pending", 0),
-    makeResource("vid-1", "video", "pending", 0),
+  const done = [
+    makeResource("skipped-doc", "markdown", "skipped", 100),
+    makeResource("video-1", "video", "completed", 100),
   ];
 
-  const state1 = recordTrackEtaSample(
-    state0,
-    startResources,
-    0,
-    startResources[0],
-  );
+  const state4 = recordTrackEtaSample(state3, done, 65_000, done[1]);
 
-  const completedMd1 = [
-    makeResource("md-1", "markdown", "completed", 100),
-    makeResource("md-2", "markdown", "pending", 0),
-    makeResource("md-3", "markdown", "pending", 0),
-    makeResource("vid-1", "video", "pending", 0),
-  ];
-
-  const state2 = recordTrackEtaSample(
-    state1,
-    completedMd1,
-    1000,
-    completedMd1[0],
-  );
-
-  const startedMd2 = [
-    makeResource("md-1", "markdown", "completed", 100),
-    makeResource("md-2", "markdown", "downloading", 0),
-    makeResource("md-3", "markdown", "pending", 0),
-    makeResource("vid-1", "video", "pending", 0),
-  ];
-
-  const state3 = recordTrackEtaSample(state2, startedMd2, 1000, startedMd2[1]);
-
-  const completedMd2 = [
-    makeResource("md-1", "markdown", "completed", 100),
-    makeResource("md-2", "markdown", "completed", 100),
-    makeResource("md-3", "markdown", "pending", 0),
-    makeResource("vid-1", "video", "pending", 0),
-  ];
-
-  const state4 = recordTrackEtaSample(
-    state3,
-    completedMd2,
-    3000,
-    completedMd2[1],
-  );
-
-  assert.ok(state4.completedDurationsByKind.markdown !== undefined);
-
-  // Completed markdown took 1000ms then 2000ms -> smoothed 1400ms (used for md-3);
-  // Remaining video uses blended EWMA/average rate (~1299ms) -> total 2699ms.
-  assert.equal(Math.round(state4.completedDurationsByKind.markdown), 1400);
-  assert.equal(estimateTrackRemainingMs(state4, completedMd2, 3000), 2699);
+  assert.equal(state4.kindStats.video?.count, 1);
+  assert.equal(state4.kindStats.video?.totalMs, 7000);
 });
 
 test("should handle missing resource start time, zero elapsed completion, and no-resource updates", () => {
@@ -197,9 +362,9 @@ test("should handle missing resource start time, zero elapsed completion, and no
     resources[0],
   );
 
-  assert.equal(withoutStart.completedDurationsByKind.markdown, undefined);
+  assert.equal(withoutStart.kindStats.markdown, undefined);
 
-  const withZeroElapsedStart = recordTrackEtaSample(
+  const withStart = recordTrackEtaSample(
     initial,
     [
       makeResource("md-1", "markdown", "downloading", 0),
@@ -209,49 +374,19 @@ test("should handle missing resource start time, zero elapsed completion, and no
     makeResource("md-1", "markdown", "downloading", 0),
   );
 
-  const completedSameTick = recordTrackEtaSample(
-    withZeroElapsedStart,
+  const sameTick = recordTrackEtaSample(
+    withStart,
     resources,
     2000,
     resources[0],
   );
 
-  assert.equal(completedSameTick.completedDurationsByKind.markdown, undefined);
-
-  const withoutResource = recordTrackEtaSample(
-    withZeroElapsedStart,
-    resources,
-    3000,
-  );
-
-  assert.equal(withoutResource.totalActiveUnits, 100);
-  assert.equal(estimateTrackRemainingMs(initial, [], 1000), null);
-
-  // Small rapid ticks (< 250ms each) accumulate elapsed time without setting EWMA rate.
-  const tickState = [200, 400, 600, 800, 1000].reduce(
-    (current, nowMs, index) => {
-      const progressed = [
-        makeResource("vid-1", "video", "downloading", (index + 1) * 5),
-      ];
-
-      return recordTrackEtaSample(current, progressed, nowMs, progressed[0]);
-    },
-    recordTrackEtaSample(
-      initial,
-      [makeResource("vid-1", "video", "downloading", 0)],
-      0,
-      makeResource("vid-1", "video", "downloading", 0),
-    ),
-  );
-
-  assert.equal(tickState.ewmaRatePerMs, null);
+  assert.equal(sameTick.kindStats.markdown, undefined);
 
   assert.equal(
-    estimateTrackRemainingMs(
-      tickState,
-      [makeResource("vid-1", "video", "downloading", 25)],
-      1000,
-    ),
-    3000,
+    recordTrackEtaSample(withStart, resources, 3000).totalActiveUnits,
+    100,
   );
+
+  assert.equal(estimateTrackRemainingMs(initial, [], 1000), null);
 });
