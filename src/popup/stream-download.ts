@@ -30,17 +30,36 @@ function selectedStreamDownloadMode(
   return trackDownloadModeOrDefault(control.value);
 }
 
-export async function handleStreamDownloadClick(
-  stream: DetectedStream,
-  state: PopupState,
-  context: PopupRenderContext,
-  documentsCount: number,
-  qualityOptions: readonly NonNullable<
+interface StreamDownloadClickInput {
+  readonly stream: DetectedStream;
+  readonly state: PopupState;
+  readonly context: PopupRenderContext;
+  readonly documentsCount: number;
+  readonly qualityOptions: readonly NonNullable<
     DetectedStream["qualityOptions"]
-  >[number][],
-  subtitles: ReturnType<typeof subtitleChoices>,
-  controls: StreamDownloadControls,
-): Promise<void> {
+  >[number][];
+  readonly subtitles: ReturnType<typeof subtitleChoices>;
+  readonly controls: StreamDownloadControls;
+}
+
+interface StreamDownloadPreferencesInput {
+  readonly downloadMode: HTMLSelectElement | null;
+  readonly selectedMode: TrackDownloadMode;
+  readonly qualityOption:
+    NonNullable<DetectedStream["qualityOptions"]>[number] | null;
+  readonly selectedConcurrency: number;
+  readonly outputFormat: string;
+}
+
+export async function handleStreamDownloadClick({
+  stream,
+  state,
+  context,
+  documentsCount,
+  qualityOptions,
+  subtitles,
+  controls,
+}: StreamDownloadClickInput): Promise<void> {
   const { button, downloadMode, quality, subtitle, output, concurrency } =
     controls;
 
@@ -59,13 +78,13 @@ export async function handleStreamDownloadClick(
     Number(concurrency.value),
   );
 
-  await saveStreamDownloadPreferences(
+  await saveStreamDownloadPreferences({
     downloadMode,
     selectedMode,
     qualityOption,
     selectedConcurrency,
-    output.value,
-  );
+    outputFormat: output.value,
+  });
 
   await sendOpenDownload(
     createStreamDownloadRequest({
@@ -98,13 +117,13 @@ function selectStreamSubtitle(
   return subtitles.find((item) => item.url === selectedUrl) || null;
 }
 
-async function saveStreamDownloadPreferences(
-  downloadMode: HTMLSelectElement | null,
-  selectedMode: TrackDownloadMode,
-  qualityOption: NonNullable<DetectedStream["qualityOptions"]>[number] | null,
-  selectedConcurrency: number,
-  outputFormat: string,
-): Promise<void> {
+async function saveStreamDownloadPreferences({
+  downloadMode,
+  selectedMode,
+  qualityOption,
+  selectedConcurrency,
+  outputFormat,
+}: StreamDownloadPreferencesInput): Promise<void> {
   const preferences: Record<string, unknown> = {};
 
   if (downloadMode) {

@@ -158,15 +158,14 @@ function observeCurrentTopicPayload(
     return;
   }
 
-  observeGenericTopic(
-    dependencies,
+  observeGenericTopic(dependencies, {
     resolved,
     parsed,
     currentTopicId,
     currentSectionId,
     headers,
     withCredentials,
-  );
+  });
 }
 
 interface CurrentTopicPayloadInput {
@@ -179,15 +178,28 @@ interface CurrentTopicPayloadInput {
   readonly withCredentials: boolean;
 }
 
+interface GenericTopicObservationInput {
+  readonly resolved: URL;
+  readonly parsed: unknown;
+  readonly currentTopicId: string;
+  readonly currentSectionId: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly withCredentials: boolean;
+}
+
 function observeGenericTopic(
   dependencies: PagePayloadObserverDependencies,
-  resolved: URL,
-  parsed: unknown,
-  currentTopicId: string,
-  currentSectionId: string,
-  headers: Readonly<Record<string, string>>,
-  withCredentials: boolean,
+  input: GenericTopicObservationInput,
 ): void {
+  const {
+    resolved,
+    parsed,
+    currentTopicId,
+    currentSectionId,
+    headers,
+    withCredentials,
+  } = input;
+
   const media = extractMediaFromJson(parsed);
   const embeddedVideo = extractFeaturedMediaEmbed(parsed, location.href);
 
