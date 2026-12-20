@@ -164,7 +164,9 @@ function finalizeTrackQueueStatus({
       `${totalTopics - failures.length} of ${totalTopics} ${unit} saved. Refresh the affected page or click Resume track to retry.`,
     );
 
-    trackDownloadNote.textContent = `${failures.length} ${failedWord} failed; completed topics were kept.`;
+    const detailSuffix = failures[0] ? ` First error: ${failures[0]}.` : "";
+
+    trackDownloadNote.textContent = `${failures.length} ${failedWord} failed; completed topics were kept.${detailSuffix}`;
 
     return;
   }
@@ -207,7 +209,11 @@ function handleTrackTopicAttempt(
     return true;
   }
 
-  context.failures.push(context.item.title || `Topic ${context.index + 1}`);
+  const label = context.item.title || `Topic ${context.index + 1}`;
+
+  context.failures.push(
+    attempt.message ? `${label} (${attempt.message})` : label,
+  );
 
   return !shouldHaltTrackQueue(attempt.kind, context.queueState);
 }

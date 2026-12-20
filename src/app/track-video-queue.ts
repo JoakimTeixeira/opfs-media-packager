@@ -10,6 +10,11 @@ import {
 import type { TrackResourceStatus } from "../lib/downloads/track-resources.ts";
 import type { createTrackVideoDownloader } from "./track-video-download.ts";
 import { isAbortError } from "../download-display.ts";
+import {
+  applyRefreshedPrimaryVideoToPlan,
+  isTrackVideoManifestExpiring,
+  refreshTrackVideoEmbedStream,
+} from "./embed-stream-refresh.ts";
 
 type TrackVideoDownloadService = ReturnType<typeof createTrackVideoDownloader>;
 
@@ -55,11 +60,95 @@ export function createTrackVideoQueue(
 
   const { downloadDirectTrackVideo, runHlsTrackVideo } = videoDownloader;
 
+  async function executeTrackVideoAttempt(
+    entry: TrackTopicDownload,
+    plan: TrackDownloadPlan,
+  ): Promise<Awaited<ReturnType<typeof downloadDirectTrackVideo>>> {
+    if (isDirectTrackVideo(entry)) {
+      return downloadDirectTrackVideo(entry, plan);
+    }
+
+    return runHlsTrackVideo(entry, plan);
+  }
+
+  async function refreshVideoLink(
+    videoEntry: TrackTopicDownload,
+    trackDownload: TrackDownloadPlan,
+    isPrimaryVideo: boolean,
+    statusTitle: string,
+  ): Promise<TrackTopicDownload | null> {
+    setStatus(statusTitle, "Requesting a fresh player link.");
+
+    const refreshed = await refreshTrackVideoEmbedStream(
+      videoEntry,
+      trackDownload,
+    );
+
+    if (refreshed && isPrimaryVideo) {
+      appState.activeTrackDownload = applyRefreshedPrimaryVideoToPlan(
+        appState.activeTrackDownload,
+        refreshed,
+      );
+    }
+
+    return refreshed;
+  }
+
+  async function executeWithEmbedRefreshRetry(
+    videoEntry: TrackTopicDownload,
+    trackDownload: TrackDownloadPlan,
+    videoResourceId: string | null,
+    isPrimaryVideo: boolean,
+  ): Promise<Awaited<ReturnType<typeof downloadDirectTrackVideo>>> {
+    const canRefresh = Boolean(videoEntry.embedUrl || videoEntry.sourceUrl);
+
+    const proactivelyRefreshed =
+      canRefresh && isTrackVideoManifestExpiring(videoEntry)
+        ? await refreshVideoLink(
+            videoEntry,
+            trackDownload,
+            isPrimaryVideo,
+            "Refreshing expired video link…",
+          )
+        : null;
+
+    const activeEntry = proactivelyRefreshed || videoEntry;
+
+    try {
+      return await executeTrackVideoAttempt(activeEntry, trackDownload);
+    } catch (error) {
+      if (
+        proactivelyRefreshed ||
+        appState.trackVideoSkipped ||
+        isAbortError(error) ||
+        !canRefresh
+      ) {
+        throw error;
+      }
+
+      const refreshed = await refreshVideoLink(
+        videoEntry,
+        trackDownload,
+        isPrimaryVideo,
+        "Refreshing video link…",
+      );
+
+      if (!refreshed) {
+        throw error;
+      }
+
+      setTrackResourceProgress(videoResourceId, "downloading", 0);
+
+      return executeTrackVideoAttempt(refreshed, trackDownload);
+    }
+  }
+
   async function downloadTrackVideoEntry(
     videoEntry: TrackTopicDownload,
     trackDownload: TrackDownloadPlan,
     videoResourceId: string | null,
     subtitleResourceId: string | null,
+    isPrimaryVideo: boolean,
   ): Promise<
     Awaited<ReturnType<typeof downloadDirectTrackVideo>> & {
       readonly skippedByUser: boolean;
@@ -70,13 +159,14 @@ export function createTrackVideoQueue(
     appState.currentTrackResourceId = videoResourceId;
     setTrackResourceProgress(videoResourceId, "downloading", 0);
 
-    const isDirect = isDirectTrackVideo(videoEntry);
-
     try {
       try {
-        const result = isDirect
-          ? await downloadDirectTrackVideo(videoEntry, trackDownload)
-          : await runHlsTrackVideo(videoEntry, trackDownload);
+        const result = await executeWithEmbedRefreshRetry(
+          videoEntry,
+          trackDownload,
+          videoResourceId,
+          isPrimaryVideo,
+        );
 
         const skippedByUser = appState.trackVideoSkipped;
 
@@ -154,6 +244,7 @@ export function createTrackVideoQueue(
           "subtitle",
           videoOrder,
         ),
+        videoOrder === 0,
       );
 
       if (result.skippedByUser) {

@@ -30,6 +30,7 @@ const extensionOnlyMessages = new Set([
   "get-track-scan",
   "open-track-download",
   "take-track-download",
+  "refresh-embed-stream",
   "complete-track-download-topic",
   "update-track-download-preferences",
   "set-download-tab-keepalive",

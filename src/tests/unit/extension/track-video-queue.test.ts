@@ -10,7 +10,14 @@ function createVideoQueue() {
     currentTrackResourceId: null as string | null,
     currentTrackTopicOrder: 0,
     trackDownloadCancelled: false,
-    activeTrackDownload: null,
+    activeTrackDownload: null as {
+      readonly title?: string;
+      readonly topics?: readonly {
+        readonly topicIndex?: number;
+        readonly url?: string;
+        readonly embedUrl?: string;
+      }[];
+    } | null,
   };
 
   const button = document.createElement("button");
@@ -149,6 +156,126 @@ describe("track video queue", () => {
     );
 
     expect(services.appState.trackVideoActive).toBe(false);
+  });
+
+  it("refreshes an expired embed stream and retries once on failure", async () => {
+    const services = createVideoQueue();
+
+    const topic = {
+      topicIndex: 0,
+      title: "2.7 Clustering",
+      url: "https://media.example/expired.m3u8",
+      embedUrl: "https://player.vimeo.com/video/12345678",
+      sourceUrl: "https://training.example/c/geo/sections/2/lessons/7",
+    };
+
+    services.appState.activeTrackDownload = {
+      title: "GEO",
+      topics: [topic],
+    };
+
+    const sendMessage = vi.fn(async () => ({
+      stream: {
+        url: "https://media.example/fresh.m3u8",
+        embedUrl: "https://player.vimeo.com/video/12345678",
+        kind: "master",
+        qualityOptions: [],
+        subtitles: [],
+      },
+    }));
+
+    vi.stubGlobal("chrome", { runtime: { sendMessage } });
+
+    services.download
+      .mockRejectedValueOnce(new Error("HTTP 403"))
+      .mockResolvedValueOnce({
+        outcome: "completed",
+        savedFilename: "2.7 Clustering.mp4",
+        skipped: false,
+      });
+
+    try {
+      expect(
+        await services.queue.runTrackTopicVideos(
+          topic,
+          services.appState.activeTrackDownload,
+          [],
+          { hadContent: false, downloadedAny: false, skippedVideoCount: 0 },
+        ),
+      ).toBe(true);
+
+      expect(sendMessage).toHaveBeenCalledWith({
+        type: "refresh-embed-stream",
+        embedUrl: "https://player.vimeo.com/video/12345678",
+        sourceUrl: "https://training.example/c/geo/sections/2/lessons/7",
+        title: "2.7 Clustering",
+        sourceTabId: null,
+      });
+
+      expect(services.download).toHaveBeenCalledTimes(2);
+
+      expect(services.appState.activeTrackDownload?.topics?.[0]?.url).toBe(
+        "https://media.example/fresh.m3u8",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("proactively refreshes an expiring manifest URL before the first download attempt", async () => {
+    const services = createVideoQueue();
+
+    const topic = {
+      topicIndex: 0,
+      title: "3.1 UCP",
+      url: "https://media.example/exp=1000000000~acl=%2Fa/playlist.m3u8",
+      sourceUrl: "https://training.example/c/geo/sections/3/lessons/1",
+    };
+
+    services.appState.activeTrackDownload = {
+      title: "GEO",
+      topics: [topic],
+    };
+
+    const sendMessage = vi.fn(async () => ({
+      stream: {
+        url: "https://media.example/exp=1999999999~acl=%2Fa/fresh.m3u8",
+        kind: "master",
+        qualityOptions: [],
+        subtitles: [],
+      },
+    }));
+
+    vi.stubGlobal("chrome", { runtime: { sendMessage } });
+
+    services.download.mockResolvedValueOnce({
+      outcome: "completed",
+      savedFilename: "3.1 UCP.mp4",
+      skipped: false,
+    });
+
+    try {
+      expect(
+        await services.queue.runTrackTopicVideos(
+          topic,
+          services.appState.activeTrackDownload,
+          [],
+          { hadContent: false, downloadedAny: false, skippedVideoCount: 0 },
+        ),
+      ).toBe(true);
+
+      expect(sendMessage).toHaveBeenCalledOnce();
+      expect(services.download).toHaveBeenCalledOnce();
+
+      expect(services.download).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: "https://media.example/exp=1999999999~acl=%2Fa/fresh.m3u8",
+        }),
+        expect.any(Object),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

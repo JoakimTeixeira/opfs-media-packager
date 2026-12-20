@@ -71,6 +71,7 @@ function toExtraVideoEntry(
     host: stream.host,
     title,
     sourceUrl: stream.sourceUrl,
+    ...(stream.embedUrl ? { embedUrl: stream.embedUrl } : {}),
     kind: stream.kind,
     qualityOptions: stream.qualityOptions,
     subtitles: stream.subtitles,
@@ -168,9 +169,11 @@ function mergeSameTopicStream(
 ): ProbedStream {
   const base = preferIncoming ? incoming : current;
   const isMaster = current.kind === "master" || incoming.kind === "master";
+  const embedUrl = incoming.embedUrl || current.embedUrl;
 
   return Object.freeze({
     ...base,
+    ...(embedUrl ? { embedUrl } : {}),
     kind: isMaster ? ("master" as const) : base.kind,
     qualityOptions: uniqueQualityOptions([
       ...current.qualityOptions,

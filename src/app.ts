@@ -109,6 +109,7 @@ const {
   setProgress: setTrackResourceProgress,
   resourceId: trackResourceId,
   updateCurrentProgress: updateCurrentTrackResourceProgress,
+  refreshOverallProgress: refreshTrackResourceProgress,
   saveBrowserDownload,
   runRegisteredBrowserDownload,
   withDownloadTabKeepAlive,
@@ -296,6 +297,7 @@ const { runTrackDownloads } = createTrackDownloadRunner({
   withDownloadTabKeepAlive,
   processTrackQueueTopic,
   setBusy,
+  refreshTrackResourceProgress,
   finalizeTrackQueueStatus,
 });
 

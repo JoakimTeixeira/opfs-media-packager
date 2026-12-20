@@ -2,7 +2,12 @@ import {
   externalRecord,
   type ExternalRecord,
 } from "../lib/security/external-values.ts";
-import type { RuntimeMessageHandler, RuntimeMessageResponse } from "./types.ts";
+import type {
+  ProbedStream,
+  RuntimeMessageHandler,
+  RuntimeMessageResponse,
+  SubtitleCandidate,
+} from "./types.ts";
 
 interface TrackDownloadMessageDependencies {
   readonly handleOpenTrackDownload: (
@@ -28,6 +33,21 @@ interface TrackDownloadMessageDependencies {
     current: ExternalRecord,
     message: ExternalRecord,
   ) => ExternalRecord;
+  readonly resolveEmbedPlayerStream?: (
+    rawEmbedUrl: string,
+    sourceUrl: string,
+    extraSubtitleUrls?: readonly SubtitleCandidate[],
+    ruleId?: number,
+    fallbackText?: string,
+    sourceTabId?: number | null,
+  ) => Promise<ProbedStream | null>;
+  readonly refreshStreamFromSource?: (request: {
+    readonly embedUrl: string;
+    readonly sourceUrl: string;
+    readonly title: string;
+    readonly sourceTabId: number | null;
+  }) => Promise<ProbedStream | null>;
+  readonly mediaAuthorizationRuleId?: number;
 }
 
 export function createTrackDownloadMessageHandlers({
@@ -36,6 +56,9 @@ export function createTrackDownloadMessageHandlers({
   exportExcalidrawSvg,
   exportSlidesToPdf,
   mergeTrackDownloadPreferences,
+  resolveEmbedPlayerStream,
+  refreshStreamFromSource,
+  mediaAuthorizationRuleId,
 }: TrackDownloadMessageDependencies): Readonly<
   Record<string, RuntimeMessageHandler>
 > {
@@ -76,6 +99,51 @@ export function createTrackDownloadMessageHandlers({
           sendResponse({ trackDownload: stored[key] || null });
         })
         .catch(() => sendResponse({ trackDownload: null }));
+
+      return true;
+    },
+    "refresh-embed-stream"(message, _sender, sendResponse) {
+      const embedUrl =
+        typeof message.embedUrl === "string" ? message.embedUrl : "";
+
+      const sourceUrl =
+        typeof message.sourceUrl === "string" ? message.sourceUrl : "";
+
+      const title = typeof message.title === "string" ? message.title : "";
+
+      const sourceTabId =
+        typeof message.sourceTabId === "number" ? message.sourceTabId : null;
+
+      if (!embedUrl && !sourceUrl) {
+        sendResponse({ stream: null });
+
+        return false;
+      }
+
+      if (refreshStreamFromSource) {
+        refreshStreamFromSource({ embedUrl, sourceUrl, title, sourceTabId })
+          .then((stream) => sendResponse({ stream }))
+          .catch(() => sendResponse({ stream: null }));
+
+        return true;
+      }
+
+      if (!embedUrl || !resolveEmbedPlayerStream) {
+        sendResponse({ stream: null });
+
+        return false;
+      }
+
+      resolveEmbedPlayerStream(
+        embedUrl,
+        sourceUrl,
+        [],
+        mediaAuthorizationRuleId,
+        title,
+        sourceTabId,
+      )
+        .then((stream) => sendResponse({ stream }))
+        .catch(() => sendResponse({ stream: null }));
 
       return true;
     },

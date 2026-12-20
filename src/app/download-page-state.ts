@@ -136,10 +136,13 @@ export function createDownloadPageStateService({
   }
 
   function setBusy(busy: boolean, downloadActive = false): void {
+    const effectiveBusy = busy || appState.trackRunActive;
+    const effectiveDownloadActive = downloadActive || appState.trackRunActive;
+
     const state = downloadControlState({
-      busy,
+      busy: effectiveBusy,
       hasManifest: Boolean(appState.manifestAnalysis),
-      downloadActive,
+      downloadActive: effectiveDownloadActive,
       canResumeTrack: hasResumableTrackPlan(),
     });
 
