@@ -1,4 +1,10 @@
 import {
+  createTrackEtaState,
+  estimateTrackRemainingMs,
+  formatTrackCountdown,
+  recordTrackEtaSample,
+} from "../lib/downloads/track-eta.ts";
+import {
   overallTrackProgress,
   updateTrackResourceProgress,
   type TrackResourceKind,
@@ -20,6 +26,7 @@ interface TrackResourceViewDependencies {
   readonly getResources: () => readonly TrackResourceProgress[];
   readonly setResources: (resources: TrackResourceProgress[]) => void;
   readonly getCurrentResourceId: () => string | null;
+  readonly now?: () => number;
 }
 
 const RESOURCE_KIND_LABELS: Readonly<Record<TrackResourceKind, string>> =
@@ -75,6 +82,7 @@ export function createTrackResourceView({
   getResources,
   setResources,
   getCurrentResourceId,
+  now = Date.now,
 }: TrackResourceViewDependencies): {
   readonly render: (resources: readonly TrackResourceProgress[]) => void;
   readonly setProgress: (
@@ -94,9 +102,29 @@ export function createTrackResourceView({
 } {
   const resourceRows = new Map<string, TrackResourceRow>();
 
+  const etaHolder = {
+    state: createTrackEtaState(),
+    timer: null as ReturnType<typeof setInterval> | null,
+  };
+
+  const stopCountdownTimer = (): void => {
+    if (etaHolder.timer !== null) {
+      clearInterval(etaHolder.timer);
+      etaHolder.timer = null;
+    }
+  };
+
   const updateOverallProgress = (): void => {
     const resources = getResources();
     const percentage = overallTrackProgress(resources);
+
+    const remainingMs = estimateTrackRemainingMs(
+      etaHolder.state,
+      resources,
+      now(),
+    );
+
+    const countdown = formatTrackCountdown(remainingMs);
 
     const completedCount = resources.filter(
       (resource) =>
@@ -105,11 +133,27 @@ export function createTrackResourceView({
 
     elements.overallProgress.max = 100;
     elements.overallProgress.value = percentage;
-    elements.overallLabel.textContent = `Track progress · ${percentage}%`;
+
+    elements.overallLabel.textContent = countdown
+      ? `Track progress · ${percentage}% · ${countdown}`
+      : `Track progress · ${percentage}%`;
+
     elements.count.textContent = `${completedCount} of ${resources.length} resources complete`;
+
+    if (!countdown) {
+      stopCountdownTimer();
+
+      return;
+    }
+
+    etaHolder.timer ??= setInterval(() => {
+      updateOverallProgress();
+    }, 1000);
   };
 
   const render = (resources: readonly TrackResourceProgress[]): void => {
+    etaHolder.state = createTrackEtaState();
+    stopCountdownTimer();
     setResources([...resources]);
     resourceRows.clear();
     elements.list.replaceChildren();
@@ -155,6 +199,14 @@ export function createTrackResourceView({
 
     resources[resourceIndex] = updatedResource;
     setResources(resources);
+
+    etaHolder.state = recordTrackEtaSample(
+      etaHolder.state,
+      resources,
+      now(),
+      updatedResource,
+    );
+
     const row = resourceRows.get(resourceId);
 
     if (row) {

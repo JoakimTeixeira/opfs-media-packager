@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { createTrackResourceView } from "../../../app/track-progress.ts";
 import type { TrackResourceProgress } from "../../../lib/downloads/track-resources.ts";
 
@@ -79,4 +79,46 @@ test("should hide the Track resource panel when no resources are available", () 
 
   expect(panel.hidden).toBe(true);
   expect(count.textContent).toBe("0 of 0 resources complete");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("should display a live estimated countdown alongside overall Track progress", () => {
+  vi.useFakeTimers();
+
+  const clock = { nowMs: 1_000 };
+  const panel = document.createElement("section");
+  const list = document.createElement("ol");
+  const count = document.createElement("span");
+  const overallLabel = document.createElement("span");
+  const overallProgress = document.createElement("progress");
+  const resources: TrackResourceProgress[] = [];
+
+  const view = createTrackResourceView({
+    elements: { panel, list, count, overallLabel, overallProgress },
+    getResources: () => resources,
+    setResources: (nextResources) => {
+      resources.splice(0, resources.length, ...nextResources);
+    },
+    getCurrentResourceId: () => "topic-1-video-1",
+    now: () => clock.nowMs,
+  });
+
+  view.render([resource()]);
+  view.setProgress("topic-1-video-1", "downloading", 0);
+  expect(overallLabel.textContent).toBe("Track progress · 0%");
+
+  clock.nowMs = 3_000;
+  view.setProgress("topic-1-video-1", "downloading", 25);
+  expect(overallLabel.textContent).toBe("Track progress · 25% · ~6s left");
+
+  clock.nowMs = 4_000;
+  vi.advanceTimersByTime(1_000);
+  expect(overallLabel.textContent).toBe("Track progress · 25% · ~5s left");
+
+  clock.nowMs = 9_000;
+  view.setProgress("topic-1-video-1", "completed", 100);
+  expect(overallLabel.textContent).toBe("Track progress · 100%");
 });
