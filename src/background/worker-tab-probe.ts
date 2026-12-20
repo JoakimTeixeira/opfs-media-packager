@@ -25,15 +25,25 @@ function isReturningFromLinkedPage(
   return !nextLinkedUrl;
 }
 
-function nextWorkerProbeState(
-  probe: WorkerTabProbe,
-  ownedQueue: number[],
-  nextTopicIndex: number,
-  nextTopic: TrackScan["topics"][number],
-  nextNavIndex: number | null,
-  nextLinkedUrl: string | null,
-  unresolvedLinks: Record<string, string>,
-): WorkerTabProbe {
+interface NextWorkerProbeStateInput {
+  readonly probe: WorkerTabProbe;
+  readonly ownedQueue: number[];
+  readonly nextTopicIndex: number;
+  readonly nextTopic: TrackScan["topics"][number];
+  readonly nextNavIndex: number | null;
+  readonly nextLinkedUrl: string | null;
+  readonly unresolvedLinks: Record<string, string>;
+}
+
+function nextWorkerProbeState({
+  probe,
+  ownedQueue,
+  nextTopicIndex,
+  nextTopic,
+  nextNavIndex,
+  nextLinkedUrl,
+  unresolvedLinks,
+}: NextWorkerProbeStateInput): WorkerTabProbe {
   return Object.freeze({
     ...probe,
     unresolvedLinks,
@@ -179,7 +189,7 @@ export function createWorkerTabProbe({
     );
 
     await chrome.storage.session.set({
-      [probeKey(tabId)]: nextWorkerProbeState(
+      [probeKey(tabId)]: nextWorkerProbeState({
         probe,
         ownedQueue,
         nextTopicIndex,
@@ -187,7 +197,7 @@ export function createWorkerTabProbe({
         nextNavIndex,
         nextLinkedUrl,
         unresolvedLinks,
-      ),
+      }),
     });
 
     await chrome.storage.session.remove(stateKey(tabId));
