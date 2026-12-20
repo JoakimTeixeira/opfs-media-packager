@@ -244,15 +244,14 @@ function handleProbeTopic(
     return;
   }
 
-  enqueueProbeInspection(
-    runtime,
+  enqueueProbeInspection(runtime, {
     topicIndex,
     stream,
     rawUrl,
     embedUrl,
     documents,
     partial,
-  );
+  });
 }
 
 function handleProbeTopicWithoutMedia(
@@ -274,15 +273,21 @@ function handleProbeTopicWithoutMedia(
   return true;
 }
 
+interface EnqueueProbeInspectionInput {
+  readonly topicIndex: number;
+  readonly stream: TrackStreamSignal | null;
+  readonly rawUrl: string;
+  readonly embedUrl: string;
+  readonly documents: ReturnType<typeof validatedDocumentsRecord>;
+  readonly partial: boolean;
+}
+
 function enqueueProbeInspection(
   runtime: TrackProbeAttemptRuntime,
-  topicIndex: number,
-  stream: TrackStreamSignal | null,
-  rawUrl: string,
-  embedUrl: string,
-  documents: ReturnType<typeof validatedDocumentsRecord>,
-  partial: boolean,
+  input: EnqueueProbeInspectionInput,
 ): void {
+  const { topicIndex, stream, rawUrl, embedUrl, documents, partial } = input;
+
   const supplementaryStreams = normalizeSupplementaryProbeJobs(
     stream?.supplementaryStreams,
   );

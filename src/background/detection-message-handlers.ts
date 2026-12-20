@@ -67,14 +67,30 @@ type DetectionTitleDependencies = Pick<
   "isGenericStreamTitle" | "topicNumberPrefix"
 >;
 
+interface ResolveStreamTitleInput {
+  readonly stream: ProbedStream;
+  readonly streamCount: number;
+  readonly authoritativeTitle: string;
+  readonly outlinePrefix: string;
+  readonly tabTitle: string;
+}
+
+interface UpgradeDetectedStreamsInput {
+  readonly state: TabDetectionState;
+  readonly stored: unknown;
+  readonly tabId: number;
+  readonly pageUrl: string;
+  readonly pageHeading: string;
+  readonly tabTitle: string;
+}
+
 function resolveStreamTitle(
-  stream: ProbedStream,
-  streamCount: number,
-  authoritativeTitle: string,
-  outlinePrefix: string,
-  tabTitle: string,
+  input: ResolveStreamTitleInput,
   dependencies: DetectionTitleDependencies,
 ): ProbedStream {
+  const { stream, streamCount, authoritativeTitle, outlinePrefix, tabTitle } =
+    input;
+
   const shouldReplaceTitle =
     Boolean(authoritativeTitle) &&
     (streamCount === 1 ||
@@ -95,12 +111,7 @@ function resolveStreamTitle(
 }
 
 function upgradeDetectedStreams(
-  state: TabDetectionState,
-  stored: unknown,
-  tabId: number,
-  pageUrl: string,
-  pageHeading: string,
-  tabTitle: string,
+  input: UpgradeDetectedStreamsInput,
   dependencies: Pick<
     DetectionMessageDependencies,
     | "outlineKey"
@@ -114,6 +125,8 @@ function upgradeDetectedStreams(
   readonly authoritativeTitle: string;
   readonly streams: ProbedStream[];
 } {
+  const { state, stored, tabId, pageUrl, pageHeading, tabTitle } = input;
+
   const trackOutline =
     dependencies.externalRecord(stored)?.[dependencies.outlineKey(tabId)] ||
     null;
@@ -140,11 +153,13 @@ function upgradeDetectedStreams(
 
   const streams = state.streams.map((stream) =>
     resolveStreamTitle(
-      stream,
-      state.streams.length,
-      authoritativeTitle,
-      outlinePrefix,
-      tabTitle,
+      {
+        stream,
+        streamCount: state.streams.length,
+        authoritativeTitle,
+        outlinePrefix,
+        tabTitle,
+      },
       dependencies,
     ),
   );
@@ -252,12 +267,14 @@ export function createDetectionMessageHandlers({
             authoritativeTitle,
             streams: upgradedStreams,
           } = upgradeDetectedStreams(
-            state,
-            stored,
-            tabId,
-            pageUrl,
-            pageHeading,
-            tab.title || "",
+            {
+              state,
+              stored,
+              tabId,
+              pageUrl,
+              pageHeading,
+              tabTitle: tab.title || "",
+            },
             {
               outlineKey,
               externalRecord,

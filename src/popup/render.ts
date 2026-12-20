@@ -202,15 +202,22 @@ function renderStreamRow(
   });
 
   button.addEventListener("click", async () => {
-    await handleStreamDownloadClick(
+    await handleStreamDownloadClick({
       stream,
-      { ...state, pageUrl: state.pageUrl || initialPageUrl },
+      state: { ...state, pageUrl: state.pageUrl || initialPageUrl },
       context,
       documentsCount,
       qualityOptions,
       subtitles,
-      { button, downloadMode, quality, subtitle, output, concurrency },
-    );
+      controls: {
+        button,
+        downloadMode,
+        quality,
+        subtitle,
+        output,
+        concurrency,
+      },
+    });
   });
 
   const controls = document.createElement("div");

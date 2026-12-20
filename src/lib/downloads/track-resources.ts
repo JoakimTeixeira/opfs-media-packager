@@ -90,13 +90,21 @@ function addResource(
   });
 }
 
-function addTopicVideos(
-  resources: TrackResourceProgress[],
-  topic: TrackTopicResourceInput,
-  topicOrder: number,
-  topicTitle: string,
-  includeSubtitles: boolean,
-): void {
+interface TopicVideoResourcesInput {
+  readonly resources: TrackResourceProgress[];
+  readonly topic: TrackTopicResourceInput;
+  readonly topicOrder: number;
+  readonly topicTitle: string;
+  readonly includeSubtitles: boolean;
+}
+
+function addTopicVideos({
+  resources,
+  topic,
+  topicOrder,
+  topicTitle,
+  includeSubtitles,
+}: TopicVideoResourcesInput): void {
   const topicVideoResources: TrackVideoResourceInput[] = [
     {
       title: topic.primaryVideoTitle || topicTitle,
@@ -140,19 +148,29 @@ function addTopicVideos(
   }
 }
 
-function addNamedResources(
-  resources: TrackResourceProgress[],
-  topicOrder: number,
-  topicTitle: string,
-  kind: TrackResourceKind,
-  entries: readonly {
+interface NamedTopicResourcesInput {
+  readonly resources: TrackResourceProgress[];
+  readonly topicOrder: number;
+  readonly topicTitle: string;
+  readonly kind: TrackResourceKind;
+  readonly entries: readonly {
     readonly title?: string;
     readonly filename?: string;
     readonly markdown?: string;
-  }[],
-  fallbackLabel: string,
+  }[];
+  readonly fallbackLabel: string;
+  readonly ordinalOffset?: number;
+}
+
+function addNamedResources({
+  resources,
+  topicOrder,
+  topicTitle,
+  kind,
+  entries,
+  fallbackLabel,
   ordinalOffset = 0,
-): void {
+}: NamedTopicResourcesInput): void {
   for (const [index, entry] of entries.entries()) {
     if (kind === "markdown" && !entry.markdown?.trim()) {
       continue;
@@ -189,60 +207,60 @@ function addTopicDocuments(
     addResource(resources, topicOrder, topicTitle, "markdown", 0, topicTitle);
   }
 
-  addNamedResources(
+  addNamedResources({
     resources,
     topicOrder,
     topicTitle,
-    "markdown",
-    documents.extraNotes || [],
-    "note",
-    1,
-  );
+    kind: "markdown",
+    entries: documents.extraNotes || [],
+    fallbackLabel: "note",
+    ordinalOffset: 1,
+  });
 
-  addNamedResources(
+  addNamedResources({
     resources,
     topicOrder,
     topicTitle,
-    "pdf",
-    documents.pdfs || [],
-    "PDF",
-  );
+    kind: "pdf",
+    entries: documents.pdfs || [],
+    fallbackLabel: "PDF",
+  });
 
-  addNamedResources(
+  addNamedResources({
     resources,
     topicOrder,
     topicTitle,
-    "image",
-    documents.images || [],
-    "image",
-  );
+    kind: "image",
+    entries: documents.images || [],
+    fallbackLabel: "image",
+  });
 
-  addNamedResources(
+  addNamedResources({
     resources,
     topicOrder,
     topicTitle,
-    "document",
-    documents.files || [],
-    "document",
-  );
+    kind: "document",
+    entries: documents.files || [],
+    fallbackLabel: "document",
+  });
 
-  addNamedResources(
+  addNamedResources({
     resources,
     topicOrder,
     topicTitle,
-    "diagram",
-    documents.diagrams || [],
-    "diagram",
-  );
+    kind: "diagram",
+    entries: documents.diagrams || [],
+    fallbackLabel: "diagram",
+  });
 
-  addNamedResources(
+  addNamedResources({
     resources,
     topicOrder,
     topicTitle,
-    "slides",
-    documents.slides || [],
-    "slides",
-  );
+    kind: "slides",
+    entries: documents.slides || [],
+    fallbackLabel: "slides",
+  });
 }
 
 function addResourcesForTopic(
@@ -254,13 +272,13 @@ function addResourcesForTopic(
   const topicTitle = topic.title || `Topic ${topicOrder + 1}`;
 
   if (options.mode !== "documents") {
-    addTopicVideos(
+    addTopicVideos({
       resources,
       topic,
       topicOrder,
       topicTitle,
-      options.includeSubtitles,
-    );
+      includeSubtitles: options.includeSubtitles,
+    });
 
     if (!topic.url && !topic.qualityOptions?.length) {
       const subtitle = topic.subtitles?.find((track) => track.url);

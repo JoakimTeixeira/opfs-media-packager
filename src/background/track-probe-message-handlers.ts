@@ -107,15 +107,15 @@ export function createTrackProbeMessageHandlers({
         return false;
       }
 
-      void respondWithAcceptedTrackStream(
+      void respondWithAcceptedTrackStream({
         tabId,
         pageUrl,
         frameId,
-        isRegisteredProbeFrameForTab,
+        isRegisteredProbeFrame: isRegisteredProbeFrameForTab,
         stream,
         recordTrackStream,
         sendResponse,
-      );
+      });
 
       return true;
     },
@@ -168,15 +168,25 @@ export function createTrackProbeMessageHandlers({
   });
 }
 
-async function respondWithAcceptedTrackStream(
-  tabId: number,
-  pageUrl: string,
-  frameId: number,
-  isRegisteredProbeFrame: boolean,
-  stream: TrackStreamSignal,
-  recordTrackStream: TrackProbeMessageDependencies["recordTrackStream"],
-  sendResponse: (response: { ok: boolean }) => void,
-): Promise<void> {
+interface AcceptedTrackStreamInput {
+  readonly tabId: number;
+  readonly pageUrl: string;
+  readonly frameId: number;
+  readonly isRegisteredProbeFrame: boolean;
+  readonly stream: TrackStreamSignal;
+  readonly recordTrackStream: TrackProbeMessageDependencies["recordTrackStream"];
+  readonly sendResponse: (response: { ok: boolean }) => void;
+}
+
+async function respondWithAcceptedTrackStream({
+  tabId,
+  pageUrl,
+  frameId,
+  isRegisteredProbeFrame,
+  stream,
+  recordTrackStream,
+  sendResponse,
+}: AcceptedTrackStreamInput): Promise<void> {
   try {
     const tab = await chrome.tabs.get(tabId);
 
