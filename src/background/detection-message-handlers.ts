@@ -225,6 +225,98 @@ export function createDetectionMessageHandlers({
 }: DetectionMessageDependencies): Readonly<
   Record<string, RuntimeMessageHandler>
 > {
+  async function buildTabDetectionResponse(tabId: number) {
+    const tab = await chrome.tabs.get(tabId);
+    const pageUrl = tab.url || "";
+
+    await enqueueDetection(() => synchronizePageState(tabId, pageUrl));
+
+    const [state, stored, domDocumentsResponse, pageHeading] =
+      await Promise.all([
+        refreshStoredQualityOptions(tabId),
+        chrome.storage.session.get(outlineKey(tabId)),
+        chrome.tabs
+          .sendMessage(
+            tabId,
+            { type: "extract-topic-documents" },
+            { frameId: 0 },
+          )
+          .catch(() => null),
+        fetchActiveTabHeading(tabId),
+      ]);
+
+    if (state.pageUrl !== pageUrl) {
+      return null;
+    }
+
+    const {
+      trackOutline,
+      authoritativeTitle,
+      streams: upgradedStreams,
+    } = upgradeDetectedStreams(
+      {
+        state,
+        stored,
+        tabId,
+        pageUrl,
+        pageHeading,
+        tabTitle: tab.title || "",
+      },
+      {
+        outlineKey,
+        externalRecord,
+        matchedOutlineTopic,
+        topicNumberPrefix,
+        isGenericStreamTitle,
+      },
+    );
+
+    const streamsChanged = upgradedStreams.some(
+      (stream, index) => stream !== state.streams[index],
+    );
+
+    if (streamsChanged) {
+      await persistRefreshedStreams(tabId, state, upgradedStreams);
+    }
+
+    const pageTracks = await collectActiveTabSubtitles(
+      tabId,
+      pageUrl,
+      tab.title || "",
+      state.subtitles,
+    );
+
+    const activePageTitle =
+      upgradedStreams[0]?.title || authoritativeTitle || pageHeading;
+
+    const verifiedDocuments = verifiedDocumentsForDetection(
+      state,
+      domDocumentsResponse,
+      activePageTitle,
+      {
+        externalRecord,
+        validatedDocumentsRecord,
+        mergeTopicCompanionDocuments,
+        isMismatchedTopicMarkdownTitle,
+      },
+    );
+
+    const currentTab = await chrome.tabs.get(tabId);
+
+    if (currentTab.url !== tab.url) {
+      return null;
+    }
+
+    return {
+      pageUrl,
+      streams: upgradedStreams,
+      subtitles: uniqueSubtitles([...state.subtitles, ...pageTracks]),
+      ...(verifiedDocuments ? { documents: verifiedDocuments } : {}),
+      ...(activePageTitle ? { pageTitle: activePageTitle } : {}),
+      trackOutline,
+    };
+  }
+
   return Object.freeze({
     "list-detections"(message, _sender, sendResponse) {
       const tabId = message.tabId;
@@ -235,105 +327,11 @@ export function createDetectionMessageHandlers({
         return false;
       }
 
-      void (async () => {
-        try {
-          const tab = await chrome.tabs.get(tabId);
-          const pageUrl = tab.url || "";
-
-          await enqueueDetection(() => synchronizePageState(tabId, pageUrl));
-
-          const [state, stored, domDocumentsResponse, pageHeading] =
-            await Promise.all([
-              refreshStoredQualityOptions(tabId),
-              chrome.storage.session.get(outlineKey(tabId)),
-              chrome.tabs
-                .sendMessage(
-                  tabId,
-                  { type: "extract-topic-documents" },
-                  { frameId: 0 },
-                )
-                .catch(() => null),
-              fetchActiveTabHeading(tabId),
-            ]);
-
-          if (state.pageUrl !== pageUrl) {
-            sendResponse(null);
-
-            return;
-          }
-
-          const {
-            trackOutline,
-            authoritativeTitle,
-            streams: upgradedStreams,
-          } = upgradeDetectedStreams(
-            {
-              state,
-              stored,
-              tabId,
-              pageUrl,
-              pageHeading,
-              tabTitle: tab.title || "",
-            },
-            {
-              outlineKey,
-              externalRecord,
-              matchedOutlineTopic,
-              topicNumberPrefix,
-              isGenericStreamTitle,
-            },
-          );
-
-          const streamsChanged = upgradedStreams.some(
-            (stream, index) => stream !== state.streams[index],
-          );
-
-          if (streamsChanged) {
-            await persistRefreshedStreams(tabId, state, upgradedStreams);
-          }
-
-          const pageTracks = await collectActiveTabSubtitles(
-            tabId,
-            pageUrl,
-            tab.title || "",
-            state.subtitles,
-          );
-
-          const activePageTitle =
-            upgradedStreams[0]?.title || authoritativeTitle || pageHeading;
-
-          const verifiedDocuments = verifiedDocumentsForDetection(
-            state,
-            domDocumentsResponse,
-            activePageTitle,
-            {
-              externalRecord,
-              validatedDocumentsRecord,
-              mergeTopicCompanionDocuments,
-              isMismatchedTopicMarkdownTitle,
-            },
-          );
-
-          const currentTab = await chrome.tabs.get(tabId);
-
-          if (currentTab.url !== tab.url) {
-            sendResponse(null);
-
-            return;
-          }
-
-          sendResponse({
-            pageUrl,
-            streams: upgradedStreams,
-            subtitles: uniqueSubtitles([...state.subtitles, ...pageTracks]),
-            ...(verifiedDocuments ? { documents: verifiedDocuments } : {}),
-            ...(activePageTitle ? { pageTitle: activePageTitle } : {}),
-            trackOutline,
-          });
-        } catch {
-          sendResponse({ streams: [], subtitles: [], trackOutline: null });
-        }
-      })();
+      buildTabDetectionResponse(tabId)
+        .then((response) => sendResponse(response))
+        .catch(() =>
+          sendResponse({ streams: [], subtitles: [], trackOutline: null }),
+        );
 
       return true;
     },

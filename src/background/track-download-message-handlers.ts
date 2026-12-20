@@ -50,6 +50,54 @@ interface TrackDownloadMessageDependencies {
   readonly mediaAuthorizationRuleId?: number;
 }
 
+async function recordCompletedTrackTopic(
+  key: string,
+  topicIndex: number,
+): Promise<void> {
+  const stored = await chrome.storage.session.get(key);
+  const current = externalRecord(stored[key]);
+
+  if (!current) {
+    return;
+  }
+
+  const existing = Array.isArray(current.completedTopicIndices)
+    ? current.completedTopicIndices.filter(
+        (completedIndex): completedIndex is number =>
+          typeof completedIndex === "number" &&
+          Number.isInteger(completedIndex),
+      )
+    : [];
+
+  if (existing.includes(topicIndex)) {
+    return;
+  }
+
+  await chrome.storage.session.set({
+    [key]: {
+      ...current,
+      completedTopicIndices: [...existing, topicIndex],
+    },
+  });
+}
+
+async function updateTrackDownloadPreferences(
+  key: string,
+  message: ExternalRecord,
+  mergeTrackDownloadPreferences: TrackDownloadMessageDependencies["mergeTrackDownloadPreferences"],
+): Promise<void> {
+  const stored = await chrome.storage.session.get(key);
+  const current = externalRecord(stored[key]);
+
+  if (!current) {
+    return;
+  }
+
+  await chrome.storage.session.set({
+    [key]: mergeTrackDownloadPreferences(current, message),
+  });
+}
+
 export function createTrackDownloadMessageHandlers({
   handleOpenTrackDownload,
   handleAsyncExport,
@@ -157,34 +205,7 @@ export function createTrackDownloadMessageHandlers({
         return false;
       }
 
-      chrome.storage.session
-        .get(key)
-        .then(async (stored) => {
-          const current = externalRecord(stored[key]);
-
-          if (!current) {
-            return;
-          }
-
-          const existing = Array.isArray(current.completedTopicIndices)
-            ? current.completedTopicIndices.filter(
-                (completedIndex): completedIndex is number =>
-                  typeof completedIndex === "number" &&
-                  Number.isInteger(completedIndex),
-              )
-            : [];
-
-          if (existing.includes(topicIndex)) {
-            return;
-          }
-
-          await chrome.storage.session.set({
-            [key]: {
-              ...current,
-              completedTopicIndices: [...existing, topicIndex],
-            },
-          });
-        })
+      recordCompletedTrackTopic(key, topicIndex)
         .then(() => sendResponse({ ok: true }))
         .catch(() => sendResponse({ ok: false }));
 
@@ -204,19 +225,11 @@ export function createTrackDownloadMessageHandlers({
 
       const key = `track-download:${trackDownloadId}`;
 
-      chrome.storage.session
-        .get(key)
-        .then(async (stored) => {
-          const current = externalRecord(stored[key]);
-
-          if (!current) {
-            return;
-          }
-
-          await chrome.storage.session.set({
-            [key]: mergeTrackDownloadPreferences(current, message),
-          });
-        })
+      updateTrackDownloadPreferences(
+        key,
+        message,
+        mergeTrackDownloadPreferences,
+      )
         .then(() => sendResponse({ ok: true }))
         .catch(() => sendResponse({ ok: false }));
 

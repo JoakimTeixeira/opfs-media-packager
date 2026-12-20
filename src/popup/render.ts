@@ -64,25 +64,15 @@ function createCopyStreamUrlButton(
   return copyUrl;
 }
 
-function renderStreamRow(
+function createStreamHeader(
   stream: DetectedStream,
-  state: PopupState,
-  context: PopupRenderContext,
-  documentsCount: number,
   documentSummary: readonly string[],
+  announce: PopupRenderContext["announce"],
 ): HTMLElement {
-  const { initialPageUrl, userSelection, announce } = context;
+  const header = node("div", "", "stream-header");
+  const copy = node("div", "", "copy");
 
-  const row = document.createElement("article");
-
-  row.className = "item";
-  const header = document.createElement("div");
-
-  header.className = "stream-header";
   header.append(node("span", "HLS", "badge"));
-  const copy = document.createElement("div");
-
-  copy.className = "copy";
 
   copy.append(
     node("div", stream.title, "title"),
@@ -95,32 +85,40 @@ function renderStreamRow(
     ),
   );
 
-  header.append(copy);
-  header.append(createCopyStreamUrlButton(stream.url, announce));
-  row.append(header);
+  header.append(copy, createCopyStreamUrlButton(stream.url, announce));
 
-  const qualityOptions = (stream.qualityOptions || []).filter((qualityOption) =>
-    /^\d{3,4}p(?:\s|\(|$)/i.test(qualityOption.label),
-  );
+  return header;
+}
 
+function createQualitySelect(
+  qualityOptions: readonly NonNullable<
+    DetectedStream["qualityOptions"]
+  >[number][],
+  preferredQualityLabel: PopupState["preferredQualityLabel"],
+): HTMLSelectElement {
   const quality = document.createElement("select");
 
   quality.className = "quality";
   quality.setAttribute(ARIA_LABEL_ATTRIBUTE, "Video quality");
 
-  for (const [index, qualityOption] of qualityOptions.entries()) {
-    quality.append(new Option(qualityOption.label, String(index)));
+  for (const [index, option] of qualityOptions.entries()) {
+    quality.append(new Option(option.label, String(index)));
   }
 
   quality.value = String(
-    preferredQualityIndex(qualityOptions, state.preferredQualityLabel),
+    preferredQualityIndex(qualityOptions, preferredQualityLabel),
   );
 
   if (!qualityOptions.length) {
     quality.append(new Option("Quality options still loading…", ""));
   }
 
-  const subtitles = subtitleChoices(stream, state.subtitles);
+  return quality;
+}
+
+function createSubtitleSelect(
+  subtitles: ReturnType<typeof subtitleChoices>,
+): HTMLSelectElement {
   const subtitle = document.createElement("select");
 
   subtitle.className = "subtitle";
@@ -132,13 +130,26 @@ function renderStreamRow(
 
   subtitle.append(new Option("No subtitle", ""));
   subtitle.value = subtitles[0]?.url || "";
+
+  return subtitle;
+}
+
+function createOutputFormatSelect(
+  preferredOutput: PopupState["preferredOutput"],
+): HTMLSelectElement {
   const output = document.createElement("select");
 
   output.className = "output";
   output.setAttribute(ARIA_LABEL_ATTRIBUTE, "Output format");
   renderPreferenceOptions(output, OUTPUT_FORMAT_OPTIONS);
-  output.value = outputFormatOrDefault(state.preferredOutput);
+  output.value = outputFormatOrDefault(preferredOutput);
 
+  return output;
+}
+
+function createConcurrencySelect(
+  preferredSegmentConcurrency: PopupState["preferredSegmentConcurrency"],
+): HTMLSelectElement {
   const concurrency = document.createElement("select");
 
   concurrency.className = "concurrency";
@@ -149,21 +160,65 @@ function renderStreamRow(
   }
 
   concurrency.value = String(
-    segmentConcurrencyOrDefault(state.preferredSegmentConcurrency),
+    segmentConcurrencyOrDefault(preferredSegmentConcurrency),
   );
 
-  const downloadMode =
-    documentsCount > 0 ? document.createElement("select") : null;
+  return concurrency;
+}
 
-  if (downloadMode) {
-    downloadMode.className = "download-mode";
-    downloadMode.setAttribute(ARIA_LABEL_ATTRIBUTE, "What to download");
-    renderPreferenceOptions(downloadMode, TRACK_DOWNLOAD_MODE_OPTIONS);
-
-    downloadMode.value = trackDownloadModeOrDefault(
-      state.preferredDownloadMode,
-    );
+function createDownloadModeSelect(
+  documentsCount: number,
+  preferredDownloadMode: PopupState["preferredDownloadMode"],
+): HTMLSelectElement | null {
+  if (documentsCount <= 0) {
+    return null;
   }
+
+  const downloadMode = document.createElement("select");
+
+  downloadMode.className = "download-mode";
+  downloadMode.setAttribute(ARIA_LABEL_ATTRIBUTE, "What to download");
+  renderPreferenceOptions(downloadMode, TRACK_DOWNLOAD_MODE_OPTIONS);
+  downloadMode.value = trackDownloadModeOrDefault(preferredDownloadMode);
+
+  return downloadMode;
+}
+
+function renderStreamRow(
+  stream: DetectedStream,
+  state: PopupState,
+  context: PopupRenderContext,
+  documentsCount: number,
+  documentSummary: readonly string[],
+): HTMLElement {
+  const { initialPageUrl, userSelection, announce } = context;
+  const row = document.createElement("article");
+
+  row.className = "item";
+  row.append(createStreamHeader(stream, documentSummary, announce));
+
+  const qualityOptions = (stream.qualityOptions || []).filter((qualityOption) =>
+    /^\d{3,4}p(?:\s|\(|$)/i.test(qualityOption.label),
+  );
+
+  const subtitles = subtitleChoices(stream, state.subtitles);
+
+  const quality = createQualitySelect(
+    qualityOptions,
+    state.preferredQualityLabel,
+  );
+
+  const subtitle = createSubtitleSelect(subtitles);
+  const output = createOutputFormatSelect(state.preferredOutput);
+
+  const concurrency = createConcurrencySelect(
+    state.preferredSegmentConcurrency,
+  );
+
+  const downloadMode = createDownloadModeSelect(
+    documentsCount,
+    state.preferredDownloadMode,
+  );
 
   const button = node("button", "Download", "download");
 
