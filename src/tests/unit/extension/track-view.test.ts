@@ -190,6 +190,16 @@ test("should count companion resources by downloadable file type", () => {
           url: "https://assets.example/brief.docx",
           filename: "brief.docx",
         },
+        {
+          kind: "xlsx",
+          url: "https://assets.example/metrics.xlsx",
+          filename: "metrics.xlsx",
+        },
+        {
+          kind: "pptx",
+          url: "https://assets.example/lesson-slides.pptx",
+          filename: "lesson-slides.pptx",
+        },
       ],
       diagrams: [
         { kind: "diagram", url: "https://assets.example/flow", title: "Flow" },
@@ -207,9 +217,9 @@ test("should count companion resources by downloadable file type", () => {
     { kind: "markdown", count: 3 },
     { kind: "pdf", count: 2 },
     { kind: "image", count: 2 },
-    { kind: "file", count: 1 },
+    { kind: "file", count: 2 },
     { kind: "diagram", count: 1 },
-    { kind: "slides", count: 1 },
+    { kind: "slides", count: 2 },
   ]);
 });
 

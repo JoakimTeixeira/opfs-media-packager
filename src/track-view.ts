@@ -72,7 +72,10 @@ export function topicResourceCounts(
   const markdownFiles = files.filter((file) => file.kind === "md").length;
   const pdfFiles = files.filter((file) => file.kind === "pdf").length;
   const imageFiles = files.filter((file) => file.kind === "image").length;
-  const otherFiles = files.length - markdownFiles - pdfFiles - imageFiles;
+  const slidesFiles = files.filter((file) => file.kind === "pptx").length;
+
+  const otherFiles =
+    files.length - markdownFiles - pdfFiles - imageFiles - slidesFiles;
 
   const resourceCounts: Readonly<Record<TopicResourceKind, number>> = {
     video: hasTopicVideo(topic) ? 1 + (topic.extraVideos?.length ?? 0) : 0,
@@ -86,7 +89,7 @@ export function topicResourceCounts(
     image: (topic.documents?.images.length ?? 0) + imageFiles,
     file: otherFiles,
     diagram: topic.documents?.diagrams.length ?? 0,
-    slides: topic.documents?.slides.length ?? 0,
+    slides: (topic.documents?.slides.length ?? 0) + slidesFiles,
   };
 
   return TOPIC_RESOURCE_COLUMNS.map((resourceColumn) => ({
