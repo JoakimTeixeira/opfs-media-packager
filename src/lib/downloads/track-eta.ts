@@ -2,18 +2,20 @@ import type {
   TrackResourceKind,
   TrackResourceProgress,
 } from "./track-resources.ts";
+import {
+  estimateActiveResourceRemainingMs,
+  estimateKindDurationMs,
+  MAX_IDLE_GAP_MS,
+  MILLISECONDS_PER_SECOND,
+  MIN_ELAPSED_FOR_ETA_MS,
+  smoothRemainingEstimateMs,
+  updateKindStats,
+  type KindDurationStats,
+} from "./track-eta-model.ts";
 
-const MIN_ELAPSED_FOR_ETA_MS = 1000;
-const MIN_RATE_SAMPLE_MS = 250;
-const MAX_IDLE_GAP_MS = 30_000;
-const RATE_EWMA_ALPHA = 0.35;
-const EWMA_RATE_WEIGHT = 0.65;
-const AVERAGE_RATE_WEIGHT = 0.35;
-const KIND_DURATION_EWMA_ALPHA = 0.4;
-const SECONDS_PER_MINUTE = 60;
-const SECONDS_PER_HOUR = 3600;
-const MILLISECONDS_PER_SECOND = 1000;
-const COMPLETE_PERCENTAGE = 100;
+export { formatTrackCountdown } from "./track-eta-format.ts";
+
+const MAX_LIVE_TICK_DECAY_MS = 15_000;
 
 interface TrackEtaState {
   readonly startedAtMs: number | null;
@@ -21,10 +23,10 @@ interface TrackEtaState {
   readonly lastActiveUnits: number;
   readonly totalActiveUnits: number;
   readonly totalActiveElapsedMs: number;
-  readonly ewmaRatePerMs: number | null;
+  readonly activeClockMs: number;
   readonly resourceStartedAt: Readonly<Record<string, number>>;
-  readonly completedDurationsByKind: Readonly<
-    Partial<Record<TrackResourceKind, number>>
+  readonly kindStats: Readonly<
+    Partial<Record<TrackResourceKind, KindDurationStats>>
   >;
   readonly lastEstimateMs: number | null;
   readonly lastEstimatedAtMs: number | null;
@@ -36,9 +38,9 @@ const INITIAL_TRACK_ETA_STATE: TrackEtaState = Object.freeze({
   lastActiveUnits: 0,
   totalActiveUnits: 0,
   totalActiveElapsedMs: 0,
-  ewmaRatePerMs: null,
+  activeClockMs: 0,
   resourceStartedAt: Object.freeze({}),
-  completedDurationsByKind: Object.freeze({}),
+  kindStats: Object.freeze({}),
   lastEstimateMs: null,
   lastEstimatedAtMs: null,
 });
@@ -67,18 +69,13 @@ function hasDownloadingResource(
 
 function nextResourceTiming(
   state: TrackEtaState,
-  nowMs: number,
+  activeClockMs: number,
   updatedResource?: TrackResourceProgress,
-): {
-  readonly resourceStartedAt: Readonly<Record<string, number>>;
-  readonly completedDurationsByKind: Readonly<
-    Partial<Record<TrackResourceKind, number>>
-  >;
-} {
+): Pick<TrackEtaState, "resourceStartedAt" | "kindStats"> {
   if (!updatedResource) {
     return {
       resourceStartedAt: state.resourceStartedAt,
-      completedDurationsByKind: state.completedDurationsByKind,
+      kindStats: state.kindStats,
     };
   }
 
@@ -89,9 +86,9 @@ function nextResourceTiming(
     return {
       resourceStartedAt: Object.freeze({
         ...state.resourceStartedAt,
-        [updatedResource.id]: nowMs,
+        [updatedResource.id]: activeClockMs,
       }),
-      completedDurationsByKind: state.completedDurationsByKind,
+      kindStats: state.kindStats,
     };
   }
 
@@ -100,38 +97,35 @@ function nextResourceTiming(
   if (updatedResource.status !== "completed" || startedAt === undefined) {
     return {
       resourceStartedAt: state.resourceStartedAt,
-      completedDurationsByKind: state.completedDurationsByKind,
+      kindStats: state.kindStats,
     };
   }
 
-  const elapsedMs = nowMs - startedAt;
+  const elapsedMs = activeClockMs - startedAt;
 
   if (elapsedMs <= 0) {
     return {
       resourceStartedAt: state.resourceStartedAt,
-      completedDurationsByKind: state.completedDurationsByKind,
+      kindStats: state.kindStats,
     };
   }
 
-  const previousKindDuration =
-    state.completedDurationsByKind[updatedResource.kind];
-
-  const smoothedDuration =
-    previousKindDuration === undefined
-      ? elapsedMs
-      : KIND_DURATION_EWMA_ALPHA * elapsedMs +
-        (1 - KIND_DURATION_EWMA_ALPHA) * previousKindDuration;
-
   return {
     resourceStartedAt: state.resourceStartedAt,
-    completedDurationsByKind: Object.freeze({
-      ...state.completedDurationsByKind,
-      [updatedResource.kind]: smoothedDuration,
+    kindStats: Object.freeze({
+      ...state.kindStats,
+      [updatedResource.kind]: updateKindStats(
+        state.kindStats[updatedResource.kind],
+        elapsedMs,
+      ),
     }),
   };
 }
 
-function effectiveRatePerMs(state: TrackEtaState): number | null {
+function computeBaselineRemainingMs(
+  state: TrackEtaState,
+  resources: readonly TrackResourceProgress[],
+): number | null {
   if (
     state.totalActiveUnits <= 0 ||
     state.totalActiveElapsedMs < MIN_ELAPSED_FOR_ETA_MS
@@ -139,67 +133,38 @@ function effectiveRatePerMs(state: TrackEtaState): number | null {
     return null;
   }
 
-  const averageRate = state.totalActiveUnits / state.totalActiveElapsedMs;
-
-  if (state.ewmaRatePerMs === null) {
-    return averageRate;
-  }
-
-  return (
-    EWMA_RATE_WEIGHT * state.ewmaRatePerMs + AVERAGE_RATE_WEIGHT * averageRate
-  );
-}
-
-function computeBaselineRemainingMs(
-  state: TrackEtaState,
-  resources: readonly TrackResourceProgress[],
-): number | null {
   const remainingResources = resources.filter(isRemainingResource);
 
   if (!remainingResources.length) {
     return null;
   }
 
-  const rate = effectiveRatePerMs(state);
+  const kindDurationCache = new Map<TrackResourceKind, number>();
 
-  if (rate === null) {
-    return null;
-  }
+  const getKindDuration = (kind: TrackResourceKind): number => {
+    const cached = kindDurationCache.get(kind);
 
-  const totalRemainingMs = remainingResources.reduce((total, resource) => {
-    const remainingUnits = Math.max(
-      0,
-      COMPLETE_PERCENTAGE - resource.percentage,
-    );
-
-    const kindDuration = state.completedDurationsByKind[resource.kind];
-
-    if (kindDuration !== undefined) {
-      return total + kindDuration * (remainingUnits / COMPLETE_PERCENTAGE);
+    if (cached !== undefined) {
+      return cached;
     }
 
-    return total + remainingUnits / rate;
+    const estimated = estimateKindDurationMs(state, resources, kind);
+
+    kindDurationCache.set(kind, estimated);
+
+    return estimated;
+  };
+
+  const totalRemainingMs = remainingResources.reduce((total, resource) => {
+    const kindDurationMs = getKindDuration(resource.kind);
+
+    return resource.status === "downloading"
+      ? total +
+          estimateActiveResourceRemainingMs(state, resource, kindDurationMs)
+      : total + kindDurationMs;
   }, 0);
 
   return Math.max(MILLISECONDS_PER_SECOND, Math.round(totalRemainingMs));
-}
-
-function nextEwmaRate(
-  previousRate: number | null,
-  deltaUnits: number,
-  effectiveDeltaMs: number,
-): number | null {
-  if (deltaUnits <= 0 || effectiveDeltaMs < MIN_RATE_SAMPLE_MS) {
-    return previousRate;
-  }
-
-  const sampleRate = deltaUnits / effectiveDeltaMs;
-
-  if (previousRate === null) {
-    return sampleRate;
-  }
-
-  return RATE_EWMA_ALPHA * sampleRate + (1 - RATE_EWMA_ALPHA) * previousRate;
 }
 
 /**
@@ -217,7 +182,6 @@ export function recordTrackEtaSample(
     return INITIAL_TRACK_ETA_STATE;
   }
 
-  const timing = nextResourceTiming(state, nowMs, updatedResource);
   const deltaUnits = Math.max(0, activeUnits - state.lastActiveUnits);
 
   const rawDeltaMs =
@@ -226,29 +190,30 @@ export function recordTrackEtaSample(
       : Math.max(0, nowMs - state.lastSampleAtMs);
 
   const effectiveDeltaMs = rawDeltaMs > MAX_IDLE_GAP_MS ? 0 : rawDeltaMs;
-  const totalActiveUnits = state.totalActiveUnits + deltaUnits;
-  const totalActiveElapsedMs = state.totalActiveElapsedMs + effectiveDeltaMs;
-
-  const ewmaRatePerMs = nextEwmaRate(
-    state.ewmaRatePerMs,
-    deltaUnits,
-    effectiveDeltaMs,
-  );
+  const activeClockMs = state.activeClockMs + effectiveDeltaMs;
+  const timing = nextResourceTiming(state, activeClockMs, updatedResource);
 
   const candidateState: TrackEtaState = {
     startedAtMs: state.startedAtMs ?? nowMs,
     lastSampleAtMs: nowMs,
     lastActiveUnits: activeUnits,
-    totalActiveUnits,
-    totalActiveElapsedMs,
-    ewmaRatePerMs,
+    totalActiveUnits: state.totalActiveUnits + deltaUnits,
+    totalActiveElapsedMs: activeClockMs,
+    activeClockMs,
     resourceStartedAt: timing.resourceStartedAt,
-    completedDurationsByKind: timing.completedDurationsByKind,
+    kindStats: timing.kindStats,
     lastEstimateMs: null,
     lastEstimatedAtMs: null,
   };
 
-  const lastEstimateMs = computeBaselineRemainingMs(candidateState, resources);
+  const rawEstimateMs = computeBaselineRemainingMs(candidateState, resources);
+
+  const lastEstimateMs = smoothRemainingEstimateMs(
+    state.lastEstimateMs,
+    state.lastEstimatedAtMs,
+    rawEstimateMs,
+    nowMs,
+  );
 
   return Object.freeze({
     ...candidateState,
@@ -258,7 +223,7 @@ export function recordTrackEtaSample(
 }
 
 /**
- * Returns the decayed remaining download time in milliseconds for live ticking.
+ * Returns the stall-capped remaining download time in milliseconds for live ticking.
  */
 export function estimateTrackRemainingMs(
   state: TrackEtaState,
@@ -273,49 +238,13 @@ export function estimateTrackRemainingMs(
     return null;
   }
 
-  const elapsedSinceEstimate = Math.max(0, nowMs - state.lastEstimatedAtMs);
+  const elapsedSinceEstimate = Math.min(
+    MAX_LIVE_TICK_DECAY_MS,
+    Math.max(0, nowMs - state.lastEstimatedAtMs),
+  );
 
   return Math.max(
     MILLISECONDS_PER_SECOND,
     Math.round(state.lastEstimateMs - elapsedSinceEstimate),
   );
-}
-
-/**
- * Formats remaining milliseconds into a compact countdown label.
- */
-export function formatTrackCountdown(remainingMs: number | null): string {
-  if (
-    remainingMs === null ||
-    !Number.isFinite(remainingMs) ||
-    remainingMs <= 0
-  ) {
-    return "";
-  }
-
-  const totalSeconds = Math.max(
-    1,
-    Math.ceil(remainingMs / MILLISECONDS_PER_SECOND),
-  );
-
-  if (totalSeconds < SECONDS_PER_MINUTE) {
-    return `~${totalSeconds}s left`;
-  }
-
-  const hours = Math.floor(totalSeconds / SECONDS_PER_HOUR);
-
-  const minutes = Math.floor(
-    (totalSeconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE,
-  );
-
-  const seconds = totalSeconds % SECONDS_PER_MINUTE;
-  const paddedSeconds = String(seconds).padStart(2, "0");
-
-  if (hours > 0) {
-    const paddedMinutes = String(minutes).padStart(2, "0");
-
-    return `~${hours}h ${paddedMinutes}m ${paddedSeconds}s left`;
-  }
-
-  return `~${minutes}m ${paddedSeconds}s left`;
 }
