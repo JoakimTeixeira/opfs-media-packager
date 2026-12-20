@@ -131,6 +131,50 @@ test("excludes cross-track entity pills from linkedUrls and strips membership pr
     },
   };
 
+  const continuationOnlyPayload = {
+    id: 504,
+    name: "Continue here",
+    featured_media_enabled: false,
+    rich_text_body: {
+      body: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "Continue in " },
+              { type: "entity", attrs: { sgid: "sgid-next-track" } },
+            ],
+          },
+          {
+            type: "heading",
+            attrs: { level: 2 },
+            content: [
+              {
+                type: "text",
+                text: "Watch live sessions",
+                marks: [
+                  {
+                    type: "link",
+                    attrs: {
+                      href: "https://training.example/c/community-sessions/",
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      sgids_to_object_map: {
+        "sgid-next-track": {
+          name: "Next Track",
+          url: "https://training.example/c/next-track",
+        },
+      },
+    },
+  };
+
   const sandbox = createProbeSandbox({
     pageUrl: "https://training.example/c/sample-track/sections/21/lessons/501",
     fetchImpl: async (url) => {
@@ -162,6 +206,13 @@ test("excludes cross-track entity pills from linkedUrls and strips membership pr
         });
       }
 
+      if (target.endsWith("/api/sections/22/lessons/504")) {
+        return new Response(JSON.stringify(continuationOnlyPayload), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
       return new Response("Not Found", { status: 404 });
     },
   });
@@ -185,6 +236,12 @@ test("excludes cross-track entity pills from linkedUrls and strips membership pr
       id: "503",
       title: "1.3 Introduction",
       url: "https://training.example/c/sample-track/sections/21/lessons/503",
+    },
+    {
+      topicIndex: 2,
+      id: "504",
+      title: "2.1 Continue here",
+      url: "https://training.example/c/sample-track/sections/22/lessons/504",
     },
   ]);
 
@@ -214,8 +271,38 @@ test("excludes cross-track entity pills from linkedUrls and strips membership pr
   assert.strictEqual(mixedMarkdown.includes("Para membros"), false);
   assert.strictEqual(mixedMarkdown.includes("Linked Topic"), false);
 
+  const continuationTopic = result.discovered.get(2);
+
+  assert.strictEqual(continuationTopic?.mediaUrl, "");
+
+  const continuationMarkdown = continuationTopic?.documents?.markdown || "";
+
+  assert.strictEqual(
+    continuationMarkdown.startsWith("# 2.1 Continue here\n\n"),
+    true,
+  );
+
+  assert.strictEqual(
+    continuationMarkdown.includes(
+      "[Next Track](https://training.example/c/next-track)",
+    ),
+    true,
+  );
+
+  assert.strictEqual(
+    continuationMarkdown.includes(
+      "## [Watch live sessions](https://training.example/c/community-sessions/)",
+    ),
+    true,
+  );
+
   assert.strictEqual(
     fetchedUrls.some((url) => url.includes("/other-track/")),
+    false,
+  );
+
+  assert.strictEqual(
+    fetchedUrls.some((url) => url.includes("/next-track")),
     false,
   );
 });

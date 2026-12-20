@@ -13,6 +13,7 @@ import type {
   HeadlessProbeResult,
   LinkedVideoResolution,
   ProbedStream,
+  SupplementaryLinksResolution,
 } from "./types.ts";
 
 interface GenericTopicApiProbeDependencies {
@@ -40,6 +41,9 @@ interface GenericTopicApiProbeDependencies {
   readonly resolveLinkedVideoHeadless: (
     urls: readonly string[],
   ) => Promise<LinkedVideoResolution>;
+  readonly resolveSupplementaryLinksHeadless?: (
+    urls: readonly string[],
+  ) => Promise<SupplementaryLinksResolution>;
   readonly mergeLinkedStreamDocuments: (
     documents: TopicCompanionDocuments | null,
     stream: ProbedStream,
@@ -68,12 +72,78 @@ interface GenericTopicApiProbeDependencies {
   ) => ProbedStream;
 }
 
+const RATE_LIMITED_PROBE_RESULT: HeadlessProbeResult = Object.freeze({
+  checked: false,
+  stream: null,
+  linkedUrl: "",
+  rateLimited: true,
+});
+
+async function resolveVideoTopicWithSupplementaryLinks(
+  topicId: string,
+  stream: ProbedStream,
+  supplementaryLinks: readonly string[],
+  fallbackPageUrl: string,
+  cachedStreamsById: Map<string, ProbedStream>,
+  resolveSupplementaryLinksHeadless?: GenericTopicApiProbeDependencies["resolveSupplementaryLinksHeadless"],
+): Promise<HeadlessProbeResult> {
+  if (!supplementaryLinks.length) {
+    return Object.freeze({ checked: true, stream, linkedUrl: "" });
+  }
+
+  if (!resolveSupplementaryLinksHeadless) {
+    return Object.freeze({
+      checked: false,
+      stream: Object.freeze({ ...stream, sourceUrl: fallbackPageUrl }),
+      linkedUrl: supplementaryLinks[0],
+      linkedUrls: Object.freeze(supplementaryLinks),
+    });
+  }
+
+  const resolved = await resolveSupplementaryLinksHeadless(supplementaryLinks);
+
+  if (resolved.rateLimited) {
+    return RATE_LIMITED_PROBE_RESULT;
+  }
+
+  const { linkedUrls: _previousLinkedUrls, ...streamBase } = stream;
+
+  const enrichedStream: ProbedStream = Object.freeze({
+    ...streamBase,
+    sourceUrl: fallbackPageUrl,
+    ...(resolved.streams.length
+      ? { supplementaryStreams: resolved.streams }
+      : {}),
+    ...(resolved.unresolvedUrls.length
+      ? { linkedUrls: resolved.unresolvedUrls }
+      : {}),
+  });
+
+  cachedStreamsById.set(topicId, enrichedStream);
+
+  if (resolved.unresolvedUrls.length > 0) {
+    return Object.freeze({
+      checked: false,
+      stream: enrichedStream,
+      linkedUrl: resolved.unresolvedUrls[0],
+      linkedUrls: resolved.unresolvedUrls,
+    });
+  }
+
+  return Object.freeze({
+    checked: true,
+    stream: enrichedStream,
+    linkedUrl: "",
+  });
+}
+
 export function createGenericTopicApiProbe({
   cachedStreamsById,
   effectiveGenericTopicTemplate,
   fetchGenericTopicPayload,
   fetchTopicFileAttachments,
   resolveLinkedVideoHeadless,
+  resolveSupplementaryLinksHeadless,
   mergeLinkedStreamDocuments,
   collectSupplementaryLinkedPostUrls,
   cacheExtractedStream,
@@ -81,13 +151,6 @@ export function createGenericTopicApiProbe({
   optionalDocumentsStream,
   documentsOnlyStream,
 }: GenericTopicApiProbeDependencies) {
-  const RATE_LIMITED_PROBE_RESULT: HeadlessProbeResult = Object.freeze({
-    checked: false,
-    stream: null,
-    linkedUrl: "",
-    rateLimited: true,
-  });
-
   function resolveEmbedTopicProbeResult(
     topicId: string,
     payload: unknown,
@@ -225,16 +288,14 @@ export function createGenericTopicApiProbe({
         supplementaryLinks,
       );
 
-      if (supplementaryLinks.length > 0) {
-        return Object.freeze({
-          checked: false,
-          stream: Object.freeze({ ...stream, sourceUrl: fallbackPageUrl }),
-          linkedUrl: supplementaryLinks[0],
-          linkedUrls: Object.freeze(supplementaryLinks),
-        });
-      }
-
-      return Object.freeze({ checked: true, stream, linkedUrl: "" });
+      return resolveVideoTopicWithSupplementaryLinks(
+        topicId,
+        stream,
+        supplementaryLinks,
+        fallbackPageUrl,
+        cachedStreamsById,
+        resolveSupplementaryLinksHeadless,
+      );
     }
 
     const embedResult = resolveEmbedTopicProbeResult(

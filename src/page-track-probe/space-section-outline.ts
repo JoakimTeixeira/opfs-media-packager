@@ -27,6 +27,13 @@ interface BuildSpaceSectionTopicEntriesOptions {
   readonly dependencies: SpaceSectionOutlineDependencies;
 }
 
+function isDraftRecord(
+  record: Readonly<Record<string, unknown>>,
+  firstStringField: SpaceSectionOutlineDependencies["firstStringField"],
+): boolean {
+  return firstStringField(record, ["status"]).toLowerCase() === "draft";
+}
+
 function buildSpaceSectionTopicEntries({
   slug,
   rootFolder,
@@ -45,7 +52,12 @@ function buildSpaceSectionTopicEntries({
     const topic = dependencies.isObjectRecord(rawTopic) ? rawTopic : null;
     const topicId = dependencies.validIdentifierString(topic?.id);
 
-    if (!topic || !topicId || seenIds.has(topicId)) {
+    if (
+      !topic ||
+      !topicId ||
+      seenIds.has(topicId) ||
+      isDraftRecord(topic, dependencies.firstStringField)
+    ) {
       continue;
     }
 
@@ -93,7 +105,12 @@ export function buildSpaceSectionOutlineTopics(
     const sectionId = dependencies.validIdentifierString(section?.id);
     const rawTopics = section?.lessons;
 
-    if (!section || !sectionId || !Array.isArray(rawTopics)) {
+    if (
+      !section ||
+      !sectionId ||
+      !Array.isArray(rawTopics) ||
+      isDraftRecord(section, dependencies.firstStringField)
+    ) {
       continue;
     }
 

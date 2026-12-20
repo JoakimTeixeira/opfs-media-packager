@@ -2,7 +2,10 @@ import { externalRecord } from "../lib/security/external-values.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { normalizeEmbedPlayerUrl } from "../lib/media/embed-player.ts";
 import { validatedDocumentsRecord } from "./document-validation.ts";
-import { inspectProbeJob } from "./track-probe-job.ts";
+import {
+  inspectProbeJob,
+  normalizeSupplementaryProbeJobs,
+} from "./track-probe-job.ts";
 import type { TrackTabProbeDependencies } from "./track-tab-probe-types.ts";
 import type {
   ProbeJob,
@@ -276,6 +279,10 @@ function enqueueProbeInspection(
   documents: ReturnType<typeof validatedDocumentsRecord>,
   partial: boolean,
 ): void {
+  const supplementaryStreams = normalizeSupplementaryProbeJobs(
+    stream?.supplementaryStreams,
+  );
+
   runtime.inspectionQueue.push({
     topicIndex,
     rawUrl,
@@ -286,6 +293,7 @@ function enqueueProbeInspection(
     sourceUrl: safeMediaUrl(stream?.sourceUrl) || "",
     ...(documents ? { documents } : {}),
     ...(partial ? { partial: true } : {}),
+    ...(supplementaryStreams.length ? { supplementaryStreams } : {}),
   });
 
   pumpProbeInspections(runtime);

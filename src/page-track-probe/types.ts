@@ -24,6 +24,7 @@ export interface ProbedStream {
   readonly sourceUrl?: string;
   readonly documents?: TopicCompanionDocuments;
   readonly linkedUrls?: readonly string[];
+  readonly supplementaryStreams?: readonly ProbedStream[];
 }
 
 export interface KnownTopicEntry {
@@ -140,6 +141,12 @@ export interface LinkedHtmlResult {
 export interface LinkedVideoResolution {
   readonly stream: ProbedStream | null;
   readonly fallbackUrl: string;
+  readonly rateLimited: boolean;
+}
+
+export interface SupplementaryLinksResolution {
+  readonly streams: readonly ProbedStream[];
+  readonly unresolvedUrls: readonly string[];
   readonly rateLimited: boolean;
 }
 

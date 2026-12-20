@@ -1,14 +1,71 @@
-import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
+import { normalizeEmbedPlayerUrl } from "../lib/media/embed-player.ts";
+import { externalRecord } from "../lib/security/external-values.ts";
+import { safeMediaUrl } from "../lib/security/security.ts";
+import { validatedDocumentsRecord } from "./document-validation.ts";
 import type {
   ProbeJob,
   ProbeStreamFactory,
   ProbedStream,
+  SubtitleCandidate,
+  SupplementaryProbeJob,
   TrackProbeTopicStorage,
   TrackScan,
 } from "./types.ts";
 
+function buildSupplementaryProbeJob(
+  entry: Readonly<Record<string, unknown>>,
+  rawUrl: string,
+  embedUrl: string,
+  documents: ReturnType<typeof validatedDocumentsRecord>,
+): SupplementaryProbeJob {
+  const subtitles = Array.isArray(entry.subtitles)
+    ? (entry.subtitles as SubtitleCandidate[])
+    : [];
+
+  return Object.freeze({
+    rawUrl,
+    ...(embedUrl ? { embedUrl } : {}),
+    subtitles,
+    linkedTitle: typeof entry.linkedTitle === "string" ? entry.linkedTitle : "",
+    sourceUrl: safeMediaUrl(entry.sourceUrl) || "",
+    ...(documents ? { documents } : {}),
+  });
+}
+
+function normalizeSupplementaryProbeJob(
+  rawItem: unknown,
+): SupplementaryProbeJob | null {
+  const entry = externalRecord(rawItem);
+
+  if (!entry) {
+    return null;
+  }
+
+  const rawUrl = safeMediaUrl(entry.mediaUrl) || safeMediaUrl(entry.url) || "";
+  const embedUrl = normalizeEmbedPlayerUrl(entry.embedUrl) || "";
+  const documents = validatedDocumentsRecord(entry.documents);
+
+  if (!rawUrl && !embedUrl && !documents) {
+    return null;
+  }
+
+  return buildSupplementaryProbeJob(entry, rawUrl, embedUrl, documents);
+}
+
+export function normalizeSupplementaryProbeJobs(
+  rawStreams: unknown,
+): readonly SupplementaryProbeJob[] {
+  if (!Array.isArray(rawStreams)) {
+    return [];
+  }
+
+  return rawStreams
+    .map(normalizeSupplementaryProbeJob)
+    .filter((entry): entry is SupplementaryProbeJob => entry !== null);
+}
+
 interface ProbeJobStreamDependencies {
-  readonly job: ProbeJob;
+  readonly job: SupplementaryProbeJob;
   readonly sourceUrl: string;
   readonly tabId: number;
   readonly ruleId: number;
@@ -52,9 +109,86 @@ function resolveProbeJobStream({
 }
 
 interface InspectProbeJobDependencies
-  extends Omit<ProbeJobStreamDependencies, "title">, TrackProbeTopicStorage {
+  extends
+    Omit<ProbeJobStreamDependencies, "job" | "title">,
+    TrackProbeTopicStorage {
+  readonly job: ProbeJob;
   readonly scan: TrackScan;
   readonly scanId: string;
+}
+
+function buildProbeEntryStream(
+  item: SupplementaryProbeJob,
+  built: ProbedStream | null,
+  topicIndex: number,
+  sourceUrl: string,
+  documentsOnlyStream: TrackProbeTopicStorage["documentsOnlyStream"],
+): ProbedStream | null {
+  if (built) {
+    return {
+      ...built,
+      ...(item.linkedTitle ? { linkedTitle: item.linkedTitle } : {}),
+      ...(item.documents ? { documents: item.documents } : {}),
+    };
+  }
+
+  if (!item.documents) {
+    return null;
+  }
+
+  return documentsOnlyStream(
+    topicIndex,
+    item.sourceUrl || sourceUrl,
+    item.documents,
+    item.linkedTitle,
+  );
+}
+
+async function storeSupplementaryProbeJobs(
+  supplementaryStreams: readonly SupplementaryProbeJob[],
+  context: {
+    readonly scanId: string;
+    readonly topicIndex: number;
+    readonly sourceUrl: string;
+    readonly tabId: number;
+    readonly ruleId: number;
+    readonly streamTitle: string;
+    readonly buildProbedStream: ProbeStreamFactory;
+    readonly resolveEmbedPlayerStream: ProbeStreamFactory;
+    readonly documentsOnlyStream: TrackProbeTopicStorage["documentsOnlyStream"];
+    readonly storeDiscoveredTopic: TrackProbeTopicStorage["storeDiscoveredTopic"];
+  },
+): Promise<void> {
+  for (const supplementaryJob of supplementaryStreams) {
+    const supplementaryBuilt = await resolveProbeJobStream({
+      job: supplementaryJob,
+      sourceUrl: context.sourceUrl,
+      tabId: context.tabId,
+      ruleId: context.ruleId,
+      title: supplementaryJob.linkedTitle || context.streamTitle,
+      buildProbedStream: context.buildProbedStream,
+      resolveEmbedPlayerStream: context.resolveEmbedPlayerStream,
+    });
+
+    const supplementaryEntry = buildProbeEntryStream(
+      supplementaryJob,
+      supplementaryBuilt,
+      context.topicIndex,
+      context.sourceUrl,
+      context.documentsOnlyStream,
+    );
+
+    if (!supplementaryEntry) {
+      continue;
+    }
+
+    await context.storeDiscoveredTopic(
+      context.scanId,
+      context.topicIndex,
+      supplementaryEntry,
+      { appendDistinctVideo: true, linkedPostMode: true },
+    );
+  }
 }
 
 export async function inspectProbeJob({
@@ -72,18 +206,27 @@ export async function inspectProbeJob({
   resolveEmbedPlayerStream,
 }: InspectProbeJobDependencies): Promise<void> {
   const topicTitle = scan.topics[job.topicIndex]?.fileTitle || "";
+  const streamTitle = `${topicTitle} ${scan.title || ""}`;
 
   const built = await resolveProbeJobStream({
     job,
     sourceUrl,
     tabId,
     ruleId,
-    title: `${topicTitle} ${scan.title || ""}`,
+    title: streamTitle,
     buildProbedStream,
     resolveEmbedPlayerStream,
   });
 
-  if (!built && !job.documents) {
+  const entryStream = buildProbeEntryStream(
+    job,
+    built,
+    job.topicIndex,
+    sourceUrl,
+    documentsOnlyStream,
+  );
+
+  if (!entryStream) {
     if (!job.partial) {
       await incrementCheckedTopicCount(scanId);
     }
@@ -91,22 +234,32 @@ export async function inspectProbeJob({
     return;
   }
 
-  const entryStream = built
-    ? {
-        ...built,
-        ...(job.linkedTitle ? { linkedTitle: job.linkedTitle } : {}),
-        ...(job.documents ? { documents: job.documents } : {}),
-      }
-    : documentsOnlyStream(
-        job.topicIndex,
-        job.sourceUrl || sourceUrl,
-        job.documents as TopicCompanionDocuments,
-        job.linkedTitle,
-      );
+  if (!job.supplementaryStreams?.length) {
+    const storeTopic = job.partial
+      ? storeDiscoveredTopic
+      : storeDiscoveredTopicAndAdvance;
 
-  const storeTopic = job.partial
-    ? storeDiscoveredTopic
-    : storeDiscoveredTopicAndAdvance;
+    await storeTopic(scanId, job.topicIndex, entryStream);
 
-  await storeTopic(scanId, job.topicIndex, entryStream);
+    return;
+  }
+
+  await storeDiscoveredTopic(scanId, job.topicIndex, entryStream);
+
+  await storeSupplementaryProbeJobs(job.supplementaryStreams, {
+    scanId,
+    topicIndex: job.topicIndex,
+    sourceUrl,
+    tabId,
+    ruleId,
+    streamTitle,
+    buildProbedStream,
+    resolveEmbedPlayerStream,
+    documentsOnlyStream,
+    storeDiscoveredTopic,
+  });
+
+  if (!job.partial) {
+    await incrementCheckedTopicCount(scanId);
+  }
 }

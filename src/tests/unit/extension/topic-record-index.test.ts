@@ -157,4 +157,47 @@ describe("topic record indexing", () => {
     expect(topics[0].folderPath).toEqual(["Course", "1. Foundations"]);
     expect(topics[0].url).toContain("/c/course/sections/one/lessons/first");
   });
+
+  it("skips draft sections and draft topics while preserving sequential numbering", () => {
+    const topics = buildSpaceSectionOutlineTopics(
+      "track-slug",
+      "Sample Track",
+      [
+        {
+          id: "published-one",
+          name: "Getting Started",
+          status: "published",
+          lessons: [
+            { id: "topic-a", name: "Intro", status: "published" },
+            { id: "topic-draft", name: "Unpublished", status: "draft" },
+            { id: "topic-b", name: "Setup", status: "published" },
+          ],
+        },
+        {
+          id: "draft-section",
+          name: "Hidden Module",
+          status: "draft",
+          lessons: [{ id: "topic-hidden", name: "Secret", status: "draft" }],
+        },
+        {
+          id: "published-two",
+          name: "Execution",
+          lessons: [{ id: "topic-c", name: "Delivery" }],
+        },
+      ],
+      { validIdentifierString, firstStringField, isObjectRecord },
+    );
+
+    expect(topics.map((topic) => topic.fileTitle)).toEqual([
+      "1.1 Intro",
+      "1.2 Setup",
+      "2.1 Delivery",
+    ]);
+
+    expect(topics.map((topic) => topic.folderPath[1])).toEqual([
+      "1. Getting Started",
+      "1. Getting Started",
+      "2. Execution",
+    ]);
+  });
 });

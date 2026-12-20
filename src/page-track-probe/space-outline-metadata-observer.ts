@@ -110,7 +110,15 @@ export function createSpaceOutlineMetadataObserver({
           const section = isObjectRecord(rawSection) ? rawSection : null;
           const sectionId = validIdentifierString(section?.id);
 
-          return sectionId ? [sectionId] : [];
+          if (
+            !section ||
+            !sectionId ||
+            firstStringField(section, ["status"]).toLowerCase() === "draft"
+          ) {
+            return [];
+          }
+
+          return [sectionId];
         }),
       ),
       topics,

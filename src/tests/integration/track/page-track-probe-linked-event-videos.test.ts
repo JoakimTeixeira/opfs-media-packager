@@ -210,3 +210,146 @@ test("keeps probing 1-hop supplementary event links on lessons that already have
     "https://assets.example.net/live-event-1.mp4",
   );
 });
+
+test("resolves supplementary HTML video links in Tier 1 without falling back to Tier 1.5 and caches duplicate links", async () => {
+  const sharedUrl = "https://training.example/c/weekly-sessions/shared-talk";
+  const secondUrl = "https://training.example/c/weekly-sessions/second-talk";
+  const fetchCounts = new Map<string, number>();
+
+  const buildTopicPayload = (id: number, title: string, links: string[]) => ({
+    id,
+    name: title,
+    featured_media: {
+      url: `https://media.example.net/main-${id}/hls/playlist.m3u8`,
+    },
+    rich_text_body: {
+      body: {
+        type: "doc",
+        content: links.map((href) => ({
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Session link",
+              marks: [{ type: "link", attrs: { href } }],
+            },
+          ],
+        })),
+      },
+    },
+  });
+
+  const sandbox = createProbeSandbox({
+    pageUrl:
+      "https://training.example/c/sample-course/sections/301/lessons/5001",
+    fetchImpl: async (url) => {
+      const target = String(url);
+
+      fetchCounts.set(target, (fetchCounts.get(target) || 0) + 1);
+
+      if (target.endsWith("/api/sections/301/lessons/5001")) {
+        return new Response(
+          JSON.stringify({
+            id: 5001,
+            media: { hls_url: "https://media.example.net/5001/master.m3u8" },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (target.endsWith("/api/sections/301/lessons/5002")) {
+        return new Response(
+          JSON.stringify(
+            buildTopicPayload(5002, "1.2 Topic One", [sharedUrl, secondUrl]),
+          ),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (target.endsWith("/api/sections/301/lessons/5003")) {
+        return new Response(
+          JSON.stringify(buildTopicPayload(5003, "1.3 Topic Two", [sharedUrl])),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+
+      if (target === sharedUrl) {
+        return new Response(
+          '<title>Shared Talk</title><video src="https://media.example.net/shared/playlist.m3u8"></video>',
+          { status: 200, headers: { "content-type": "text/html" } },
+        );
+      }
+
+      if (target === secondUrl) {
+        return new Response(
+          '<title>Second Talk</title><video src="https://media.example.net/second/playlist.m3u8"></video>',
+          { status: 200, headers: { "content-type": "text/html" } },
+        );
+      }
+
+      return new Response("Not Found", { status: 404 });
+    },
+  });
+
+  await sandbox.windowObj.fetch(
+    "https://training.example/api/sections/301/lessons/5001",
+  );
+
+  await new Promise<void>((resolve) => setTimeout(resolve, 30));
+
+  const result = await sandbox.runBatchProbe([
+    {
+      topicIndex: 0,
+      id: "5002",
+      title: "1.2 Topic One",
+      url: "https://training.example/c/sample-course/sections/301/lessons/5002",
+    },
+    {
+      topicIndex: 1,
+      id: "5003",
+      title: "1.3 Topic Two",
+      url: "https://training.example/c/sample-course/sections/301/lessons/5003",
+    },
+  ]);
+
+  assert.deepStrictEqual(fromVmRealm(result.unresolvedIndices), []);
+  assert.strictEqual(fetchCounts.get(sharedUrl), 1);
+  assert.strictEqual(fetchCounts.get(secondUrl), 1);
+
+  const firstDiscovered = result.discovered.get(0) as
+    | {
+        readonly supplementaryStreams?: readonly {
+          readonly mediaUrl?: string;
+        }[];
+      }
+    | undefined;
+
+  const secondDiscovered = result.discovered.get(1) as
+    | {
+        readonly supplementaryStreams?: readonly {
+          readonly mediaUrl?: string;
+        }[];
+      }
+    | undefined;
+
+  assert.deepStrictEqual(
+    fromVmRealm(
+      (firstDiscovered?.supplementaryStreams || []).map(
+        (stream) => stream.mediaUrl,
+      ),
+    ),
+    [
+      "https://media.example.net/shared/playlist.m3u8",
+      "https://media.example.net/second/playlist.m3u8",
+    ],
+  );
+
+  assert.deepStrictEqual(
+    fromVmRealm(
+      (secondDiscovered?.supplementaryStreams || []).map(
+        (stream) => stream.mediaUrl,
+      ),
+    ),
+    ["https://media.example.net/shared/playlist.m3u8"],
+  );
+});
