@@ -53,6 +53,7 @@ interface ManifestRecordingDependencies {
     tabId: number,
     pageUrl: string,
   ) => Promise<TabDetectionState>;
+  readonly currentTabGeneration: (tabId: number) => number;
   readonly clearExtensionPageState: (
     tabId: number,
     pageUrl: string,
@@ -73,6 +74,7 @@ interface SaveManifestStreamInput {
   readonly qualityOptions: readonly VideoQualityOption[];
   readonly tabTitle: string;
   readonly pageHeading: string;
+  readonly loadGeneration: number;
 }
 
 async function fetchActiveTabHeading(tabId: number): Promise<string> {
@@ -207,6 +209,7 @@ export function createManifestRecordingService({
   findAvailableQualityOptions,
   enqueueDetection,
   synchronizePageState,
+  currentTabGeneration,
   clearExtensionPageState,
   setState,
   storeProbedStream,
@@ -220,11 +223,15 @@ export function createManifestRecordingService({
     qualityOptions,
     tabTitle,
     pageHeading,
+    loadGeneration,
   }: SaveManifestStreamInput): Promise<ProbedStream | null> {
     return enqueueDetection(async () => {
       const currentTab = await chrome.tabs.get(tabId);
 
-      if (currentTab.url !== pageUrl) {
+      if (
+        currentTab.url !== pageUrl ||
+        currentTabGeneration(tabId) !== loadGeneration
+      ) {
         return null;
       }
 
@@ -286,6 +293,7 @@ export function createManifestRecordingService({
     }
 
     const { tabId, pageUrl, tabTitle } = pageContext;
+    const loadGeneration = currentTabGeneration(tabId);
 
     const { manifestUrl, metadata } = await inspectAuthorizedManifest(
       details.url,
@@ -325,6 +333,7 @@ export function createManifestRecordingService({
       qualityOptions,
       tabTitle,
       pageHeading,
+      loadGeneration,
     });
 
     if (saved) {

@@ -124,8 +124,10 @@ const {
   setAdvanceWorkerProbe,
 } = createWorkerRuntime();
 
+const tabState = createTabDetectionState();
+
 const { getState, synchronizePageState, clearExtensionPageState, setState } =
-  createTabDetectionState();
+  tabState;
 
 const { storeProbedStream, storeProbeSubtitles } = createTrackProbeStreamStore({
   getTabProbe: trackScanStore.getTabProbe,
@@ -236,6 +238,7 @@ const {
   findAvailableQualityOptions,
   enqueueDetection,
   synchronizePageState,
+  currentTabGeneration: tabState.currentTabGeneration,
   clearExtensionPageState,
   setState,
   storeProbedStream,
@@ -278,6 +281,7 @@ registerBackgroundEvents({
     enqueueDetection,
     clearExtensionPageState,
     synchronizePageState,
+    resetPageState: tabState.resetPageState,
     ensureMainWorldProbeInjected,
     triggerProbeNavigation,
     advanceWorkerProbe,

@@ -18,6 +18,10 @@ interface BrowserLifecycleDependencies {
     tabId: number,
     pageUrl: string,
   ) => Promise<TabDetectionState>;
+  readonly resetPageState: (
+    tabId: number,
+    pageUrl: string,
+  ) => Promise<TabDetectionState>;
   readonly ensureMainWorldProbeInjected: (tabId: number) => Promise<boolean>;
   readonly triggerProbeNavigation: (tabId: number) => Promise<void>;
   readonly advanceWorkerProbe: (tabId: number) => Promise<void>;
@@ -29,6 +33,7 @@ export function registerBrowserLifecycle({
   enqueueDetection,
   clearExtensionPageState,
   synchronizePageState,
+  resetPageState,
   ensureMainWorldProbeInjected,
   triggerProbeNavigation,
   advanceWorkerProbe,
@@ -77,7 +82,18 @@ export function registerBrowserLifecycle({
       return true;
     });
 
-    if (!isCurrentPage || isExtensionPage || !isTrackPage(nextUrl)) {
+    if (!isCurrentPage || isExtensionPage) {
+      return;
+    }
+
+    await refreshTrackPageDetections(tabId, nextUrl);
+  }
+
+  async function refreshTrackPageDetections(
+    tabId: number,
+    pageUrl: string,
+  ): Promise<void> {
+    if (!isTrackPage(pageUrl)) {
       return;
     }
 
@@ -88,13 +104,55 @@ export function registerBrowserLifecycle({
       .catch(() => {});
   }
 
-  chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  async function handleTabReload(tabId: number, tabUrl: string): Promise<void> {
+    if (await getTabProbe(tabId)) {
+      return;
+    }
+
+    await enqueueDetection(async () => {
+      const currentTab = await chrome.tabs.get(tabId).catch(() => null);
+      const currentUrl = currentTab?.url || tabUrl;
+
+      if (!currentUrl) {
+        return;
+      }
+
+      if (isExtensionOwnedPageUrl(currentUrl, chrome.runtime.getURL(""))) {
+        await clearExtensionPageState(tabId, currentUrl);
+
+        return;
+      }
+
+      if (safeMediaUrl(currentUrl)) {
+        await resetPageState(tabId, currentUrl);
+      }
+    });
+  }
+
+  async function handleTabLoadComplete(
+    tabId: number,
+    tabUrl: string,
+  ): Promise<void> {
+    await triggerProbeNavigation(tabId);
+
+    if (!tabUrl || !isTrackPage(tabUrl) || Boolean(await getTabProbe(tabId))) {
+      return;
+    }
+
+    await refreshTrackPageDetections(tabId, tabUrl);
+  }
+
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (typeof changeInfo.url === "string" && changeInfo.url) {
       handleTabUrlChange(tabId, changeInfo.url).catch(() => {});
     }
 
+    if (changeInfo.status === "loading" && !changeInfo.url) {
+      handleTabReload(tabId, tab?.url || "").catch(() => {});
+    }
+
     if (changeInfo.status === "complete") {
-      triggerProbeNavigation(tabId).catch(() => {});
+      handleTabLoadComplete(tabId, tab?.url || "").catch(() => {});
     }
   });
 

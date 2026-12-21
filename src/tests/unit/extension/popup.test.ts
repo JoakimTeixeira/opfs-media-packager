@@ -138,3 +138,90 @@ test("should keep the latest Track and video and use their page when a previous 
     "Second Topic",
   );
 });
+
+test("should refresh on tab updates and retry when list-detections returns null during navigation", async () => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  loadPage("popup.html");
+  const initialUrl = "https://training.example/c/first-track";
+  const nextUrl = "https://training.example/c/second-track";
+
+  const tabListeners: Array<
+    (
+      tabId: number,
+      changeInfo: { readonly url?: string; readonly status?: string },
+    ) => void
+  > = [];
+
+  const detections = (pageUrl: string, title: string) => ({
+    pageUrl,
+    trackOutline: { title: `${title} Track`, topics: [{ url: pageUrl }] },
+    streams: [
+      {
+        url: `https://media.example/${title.toLowerCase()}/master.m3u8`,
+        sourceUrl: pageUrl,
+        title: `${title} Topic`,
+        host: "media.example",
+        qualityOptions: [
+          {
+            url: `https://media.example/${title.toLowerCase()}/720p.m3u8`,
+            label: "720p",
+          },
+        ],
+        subtitles: [],
+      },
+    ],
+  });
+
+  const listDetections = vi
+    .fn()
+    .mockResolvedValueOnce(detections(initialUrl, "First"))
+    .mockResolvedValueOnce(null)
+    .mockResolvedValue(detections(nextUrl, "Next"));
+
+  const sendMessage = vi.fn(async (message: { type: string }) =>
+    message.type === "list-detections" ? listDetections() : { ok: false },
+  );
+
+  vi.stubGlobal("chrome", {
+    tabs: {
+      query: async () => [{ id: 42, url: initialUrl }],
+      sendMessage: async () => ({}),
+      onUpdated: {
+        addListener(
+          listener: (
+            tabId: number,
+            changeInfo: { readonly url?: string; readonly status?: string },
+          ) => void,
+        ) {
+          tabListeners.push(listener);
+        },
+      },
+    },
+    runtime: { sendMessage },
+    storage: {
+      local: {
+        get: async (defaults: unknown) => defaults,
+        set: async () => {},
+      },
+    },
+  });
+
+  await import("../../../popup.ts");
+
+  expect(document.querySelector(".track-title")?.textContent).toBe(
+    "First Track",
+  );
+
+  tabListeners[0]?.(99, { url: "https://other.example/ignored" });
+  tabListeners[0]?.(42, { url: nextUrl });
+  await vi.advanceTimersByTimeAsync(150);
+
+  expect(document.querySelector(".track-title")?.textContent).toBe(
+    "Next Track",
+  );
+
+  expect(document.querySelector(".item .title")?.textContent).toBe(
+    "Next Topic",
+  );
+});

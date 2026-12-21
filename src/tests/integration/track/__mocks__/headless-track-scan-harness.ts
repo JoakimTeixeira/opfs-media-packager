@@ -313,8 +313,10 @@ export function createHarness() {
       tabs.set(tabId, { ...existing, url: changeInfo.url });
     }
 
+    const tab = tabs.get(tabId);
+
     for (const listener of tabUpdatedListeners) {
-      await listener(tabId, changeInfo);
+      await listener(tabId, changeInfo, tab ? { ...tab } : undefined);
     }
   }
 

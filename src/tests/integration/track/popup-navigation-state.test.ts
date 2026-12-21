@@ -215,3 +215,124 @@ test("should keep both videos when the first detection waits for the Topic headi
   await vi.waitFor(() => assert.include(detectedUrls(), firstManifest));
   assert.deepEqual(detectedUrls(), [firstManifest, secondManifest]);
 });
+
+test("should clear streams on reload, ignore pre-reload manifest saves, and deduplicate Vimeo-style playlists", async () => {
+  harness.reset();
+  const tabId = 95;
+  const pageUrl = `${TRACK_ORIGIN}/c/vimeo-track/sections/1/lessons/1`;
+  const asset = "c27b825d-0139-4d11-8a24-7de8da6f9cb9";
+  const inFlightAsset = "d38c936e-1240-4e22-9b35-8ef9eb70acd0";
+
+  const staleManifest = `https://vod-adaptive.example.net/exp=1~hmac=old/${inFlightAsset}/psid=old/v2/playlist/av/primary/playlist.m3u8`;
+
+  const freshMaster = `https://vod-adaptive.example.net/exp=2~hmac=new/${asset}/psid=new/v2/playlist/av/primary/playlist.m3u8`;
+
+  const freshSub = `https://vod-adaptive.example.net/exp=2~hmac=new/${asset}/psid=new/v2/playlist/av/329835020/playlist.m3u8`;
+
+  const delayedHeading = {
+    requested: false,
+    finish: (_heading: { title: string }) => {},
+  };
+
+  const pendingHeading = new Promise<{ title: string }>((resolve) => {
+    delayedHeading.finish = resolve;
+  });
+
+  harness.tabs.set(tabId, { id: tabId, url: pageUrl, title: "Vimeo Topic" });
+
+  harness.setFetchHandler(async (url) =>
+    url.includes("/av/primary/")
+      ? new Response(
+          "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080\n1080p.m3u8\n",
+        )
+      : new Response("#EXTM3U\n#EXT-X-TARGETDURATION:4\nseg.ts\n"),
+  );
+
+  harness.setTabMessageHandler(async (_tabId, message) => {
+    if (message.type !== "get-page-heading") {
+      return {};
+    }
+
+    if (!delayedHeading.requested) {
+      delayedHeading.requested = true;
+
+      return pendingHeading;
+    }
+
+    return { title: "1.1 Vimeo Topic" };
+  });
+
+  await harness.chromeMock.storage.session.set({
+    [`detections:${tabId}`]: {
+      pageUrl,
+      streams: [
+        {
+          key: "old-key",
+          url: freshMaster,
+          host: "vod-adaptive.example.net",
+          title: "Stale Topic",
+          sourceUrl: pageUrl,
+          kind: "master",
+          qualityOptions: [{ label: "1080p", url: freshMaster }],
+          subtitles: [],
+        },
+      ],
+      subtitles: [],
+    },
+    [`track-outline:${tabId}`]: {
+      title: "Vimeo Track",
+      topics: [{ id: "1", url: pageUrl, fileTitle: "1.1 Vimeo Topic" }],
+    },
+  });
+
+  const emitManifest = (url: string): void => {
+    harness.emitWebRequest({
+      tabId,
+      frameId: 0,
+      parentFrameId: -1,
+      statusCode: 200,
+      url,
+    });
+  };
+
+  emitManifest(staleManifest);
+  await vi.waitFor(() => assert.isTrue(delayedHeading.requested));
+
+  await harness.emitTabUpdated(tabId, { status: "loading" });
+
+  await vi.waitFor(() => {
+    assert.equal(harness.sessionStore.get(`track-outline:${tabId}`), undefined);
+
+    assert.deepEqual(
+      (
+        harness.sessionStore.get(`detections:${tabId}`) as {
+          streams: readonly unknown[];
+        }
+      ).streams,
+      [],
+    );
+  });
+
+  delayedHeading.finish({ title: "Stale Heading" });
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+  assert.deepEqual(
+    (
+      harness.sessionStore.get(`detections:${tabId}`) as {
+        streams: readonly unknown[];
+      }
+    ).streams,
+    [],
+  );
+
+  emitManifest(freshMaster);
+  emitManifest(freshSub);
+
+  await vi.waitFor(() => {
+    const stored = harness.sessionStore.get(`detections:${tabId}`) as
+      { streams: readonly { kind: string }[] } | undefined;
+
+    assert.equal(stored?.streams.length, 1);
+    assert.equal(stored?.streams[0]?.kind, "master");
+  });
+});

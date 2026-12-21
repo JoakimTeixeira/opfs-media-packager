@@ -68,33 +68,26 @@ const hiddenOutlinePrefix = "opfs-media-packager-outline:";
 const hiddenDiagramPrefix = "opfs-media-packager-diagram-frame:";
 const hiddenSlidesPrefix = "opfs-media-packager-slides-frame:";
 
-const currentHiddenProbeId =
-  globalThis.top !== globalThis.self &&
-  typeof window.name === "string" &&
-  window.name.startsWith(hiddenProbePrefix)
-    ? window.name.slice(hiddenProbePrefix.length)
-    : "";
-
-const currentHiddenOutlineId =
-  globalThis.top !== globalThis.self &&
-  typeof window.name === "string" &&
-  window.name.startsWith(hiddenOutlinePrefix)
-    ? window.name.slice(hiddenOutlinePrefix.length)
-    : "";
-
-const currentHiddenDiagramToken =
-  globalThis.top !== globalThis.self &&
-  typeof window.name === "string" &&
-  window.name.startsWith(hiddenDiagramPrefix)
+const frameName =
+  globalThis.top !== globalThis.self && typeof window.name === "string"
     ? window.name
     : "";
 
-const currentHiddenSlidesToken =
-  globalThis.top !== globalThis.self &&
-  typeof window.name === "string" &&
-  window.name.startsWith(hiddenSlidesPrefix)
-    ? window.name
-    : "";
+const currentHiddenProbeId = frameName.startsWith(hiddenProbePrefix)
+  ? frameName.slice(hiddenProbePrefix.length)
+  : "";
+
+const currentHiddenOutlineId = frameName.startsWith(hiddenOutlinePrefix)
+  ? frameName.slice(hiddenOutlinePrefix.length)
+  : "";
+
+const currentHiddenDiagramToken = frameName.startsWith(hiddenDiagramPrefix)
+  ? frameName
+  : "";
+
+const currentHiddenSlidesToken = frameName.startsWith(hiddenSlidesPrefix)
+  ? frameName
+  : "";
 
 const isHiddenHelperFrame = Boolean(
   currentHiddenProbeId ||
@@ -216,6 +209,7 @@ const pageLocationReporter = createPageLocationReporter({
   sentEmbedUrls,
   offscreenOutlineState,
   reportTrackOutline: (force) => reportTrackOutline(force),
+  onNavigationSettled: () => runDetections(true),
   sendPageLocation: (pageUrl) => {
     chrome.runtime
       .sendMessage({ type: "page-location", url: pageUrl })
@@ -363,21 +357,32 @@ const embeddedPlayerReporter = createEmbeddedPlayerReporter({
   },
 });
 
+function runDetections(force = false): void {
+  reportTracks(force);
+  embeddedPlayerReporter.report(force);
+  reportTrackOutline(force)?.catch(() => {});
+}
+
 if (
   !currentHiddenOutlineId &&
   !currentHiddenDiagramToken &&
   !currentHiddenSlidesToken
 ) {
   const syncPageDetections = (): void => {
-    reportPageLocation();
-    reportTracks();
-    embeddedPlayerReporter.report();
-    reportTrackOutline()?.catch(() => {});
+    if (!reportPageLocation()) {
+      runDetections();
+    }
   };
 
   syncPageDetections();
   globalThis.addEventListener("popstate", syncPageDetections);
   globalThis.addEventListener("hashchange", syncPageDetections);
+
+  globalThis.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      reportPageLocation(true);
+    }
+  });
 
   new MutationObserver(syncPageDetections).observe(
     document.documentElement || document,

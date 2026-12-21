@@ -4,6 +4,7 @@ import { streamIdentity } from "./stream-identity.ts";
 export interface StreamQualityLike {
   readonly url?: string;
   readonly label?: string;
+  readonly audioUri?: string;
 }
 
 export interface StreamSubtitleLike {
@@ -98,6 +99,41 @@ function combineStreamPair<T extends MergeableStream>(
   };
 }
 
+function addMasterChildUrls(
+  childUrls: Set<string>,
+  stream: MergeableStream,
+): void {
+  for (const option of streamOptionList(stream)) {
+    if (typeof option?.url === "string") {
+      childUrls.add(option.url);
+    }
+
+    if (typeof option?.audioUri === "string") {
+      childUrls.add(option.audioUri);
+    }
+  }
+
+  for (const subtitle of streamSubtitleList(stream)) {
+    if (typeof subtitle?.url === "string") {
+      childUrls.add(subtitle.url);
+    }
+  }
+}
+
+function collectMasterChildUrls(
+  streams: readonly MergeableStream[],
+): Set<string> {
+  const childUrls = new Set<string>();
+
+  for (const stream of streams) {
+    if (stream.kind === "master") {
+      addMasterChildUrls(childUrls, stream);
+    }
+  }
+
+  return childUrls;
+}
+
 /**
  * Consolidates observations of the same video player. CDN access tokens and
  * individual quality manifest requests are transport details, not separate
@@ -127,5 +163,13 @@ export function mergeDetectedStreams<T extends MergeableStream>(
     );
   }
 
-  return [...merged.values()];
+  const results = [...merged.values()];
+  const masterChildUrls = collectMasterChildUrls(results);
+
+  return results.filter(
+    (stream) =>
+      stream.kind === "master" ||
+      typeof stream.url !== "string" ||
+      !masterChildUrls.has(stream.url),
+  );
 }

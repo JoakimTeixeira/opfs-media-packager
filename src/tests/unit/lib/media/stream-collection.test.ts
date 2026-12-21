@@ -159,3 +159,50 @@ test("should keep a complete key fallback and a larger existing non-master obser
   assert.equal(streams.length, 2);
   assert.equal(streams[1]?.qualityOptions?.length, 3);
 });
+
+test("should merge Vimeo-style signed adaptive playlists and absorb master child playlists", () => {
+  const asset = "c27b825d-0139-4d11-8a24-7de8da6f9cb9";
+  const videoChildUrl = "https://cdn.example/renditions/1080p-stream.m3u8";
+  const audioChildUrl = "https://cdn.example/renditions/audio-pt.m3u8";
+  const subtitleChildUrl = "https://cdn.example/renditions/subs-pt.m3u8";
+  const unrelatedUrl = "https://cdn.example/other-video/master.m3u8";
+
+  const streams = mergeDetectedStreams([
+    {
+      url: `https://vod-adaptive.example.net/exp=1~hmac=a/${asset}/psid=one/v2/playlist/av/primary/playlist.m3u8`,
+      kind: "master",
+      qualityOptions: [
+        {
+          url: "https://cdn.example/renditions/1080p.m3u8",
+          label: "1080p (1920×1080)",
+        },
+      ],
+    },
+    {
+      url: `https://vod-adaptive.example.net/exp=2~hmac=b/${asset}/psid=two/v2/playlist/av/secondary/playlist.m3u8`,
+      kind: "media",
+      qualityOptions: [],
+    },
+    {
+      url: "https://cdn.example/main/master.m3u8",
+      kind: "master",
+      qualityOptions: [
+        {
+          url: videoChildUrl,
+          label: "1080p (1920×1080)",
+          audioUri: audioChildUrl,
+        },
+      ],
+      subtitles: [{ url: subtitleChildUrl }],
+    },
+    { url: videoChildUrl, kind: "media", qualityOptions: [] },
+    { url: audioChildUrl, kind: "media", qualityOptions: [] },
+    { url: subtitleChildUrl, kind: "media", qualityOptions: [] },
+    { url: unrelatedUrl, kind: "master", qualityOptions: [] },
+  ]);
+
+  assert.equal(streams.length, 3);
+  assert.equal(streams[0]?.kind, "master");
+  assert.equal(streams[1]?.url, "https://cdn.example/main/master.m3u8");
+  assert.equal(streams[2]?.url, unrelatedUrl);
+});
