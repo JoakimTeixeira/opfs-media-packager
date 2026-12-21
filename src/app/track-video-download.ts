@@ -7,8 +7,18 @@ import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
 import { isAbortError } from "../download-display.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { downloadRelativePath } from "../lib/downloads/download-subfolder.ts";
-import { mediaFilename, subtitleFilename } from "../lib/shared/filename.ts";
+import { mediaFilename } from "../lib/shared/filename.ts";
 import { outputFormatOrDefault } from "../lib/downloads/download-preferences.ts";
+import {
+  waitForActiveVideoDownload,
+  waitForActiveVideoWithController,
+  type FindInProgressDownloadFn,
+  type MonitorBrowserDownloadFn,
+} from "./in-progress-video-monitor.ts";
+import {
+  downloadDirectSubtitleSidecar,
+  downloadMissingTrackVideoSubtitle,
+} from "./track-video-subtitles.ts";
 
 interface TrackVideoAppState {
   trackDownloadCancelled: boolean;
@@ -30,6 +40,8 @@ interface TrackVideoDownloadDependencies {
     readonly container: HTMLSelectElement;
   };
   readonly isAlreadyDownloadedFile: (filename: string) => boolean;
+  readonly findInProgressDownload?: FindInProgressDownloadFn;
+  readonly monitorBrowserDownload?: MonitorBrowserDownloadFn;
   readonly subtitleText: (
     track: KnownSubtitleTrack,
     signal: AbortSignal,
@@ -58,112 +70,162 @@ interface TrackVideoDownloadDependencies {
   readonly startDownload: () => Promise<"completed" | "cancelled">;
 }
 
-async function downloadDirectSubtitleSidecar(
-  dependencies: TrackVideoDownloadDependencies,
-  track: KnownSubtitleTrack | null,
-  savedFilename: string,
-  signal: AbortSignal,
-): Promise<boolean> {
-  const {
-    appState,
-    isAlreadyDownloadedFile,
-    subtitleText,
-    saveBrowserDownload,
-  } = dependencies;
-
-  if (!track?.url) {
-    return false;
-  }
-
-  const subtitleName = subtitleFilename(savedFilename, track.url);
-
-  if (isAlreadyDownloadedFile(subtitleName)) {
-    return false;
-  }
-
-  try {
-    const text = await subtitleText(track, signal);
-
-    await saveBrowserDownload(text, subtitleName, "text/vtt;charset=utf-8");
-
-    return true;
-  } catch (subtitleError) {
-    if (appState.trackDownloadCancelled || isAbortError(subtitleError)) {
-      throw subtitleError;
-    }
-
-    console.info("OPFS Media Packager subtitle download", subtitleError);
-
-    return false;
-  }
-}
-
-async function downloadMissingTrackVideoSubtitle(
+async function settleExistingHlsVideo(
   dependencies: TrackVideoDownloadDependencies,
   videoEntry: TrackTopicDownload,
   trackDownload: TrackDownloadPlan,
-  savedFilename: string,
+  plannedFilename: string,
+  plannedOutputFormat: ReturnType<typeof outputFormatOrDefault>,
+) {
+  const { appState, currentDownloadSubfolder, setStatus } = dependencies;
+
+  setStatus(
+    "Skipping existing video…",
+    `${plannedFilename} already exists in Downloads / ${currentDownloadSubfolder()}.`,
+  );
+
+  const subResult =
+    plannedOutputFormat === "mp4"
+      ? await downloadMissingTrackVideoSubtitle(
+          dependencies,
+          videoEntry,
+          trackDownload,
+          plannedFilename,
+        )
+      : { outcome: "completed" as const, saved: false };
+
+  if (subResult.outcome === "cancelled" || appState.trackDownloadCancelled) {
+    return Object.freeze({
+      outcome: "cancelled" as const,
+      savedFilename: plannedFilename,
+      skipped: false,
+    });
+  }
+
+  return Object.freeze({
+    outcome: "completed" as const,
+    savedFilename: plannedFilename,
+    skipped: !subResult.saved,
+  });
+}
+
+async function runHlsTrackVideoEntry(
+  dependencies: TrackVideoDownloadDependencies,
+  videoEntry: TrackTopicDownload,
+  trackDownload: TrackDownloadPlan,
 ): Promise<{
   readonly outcome: "completed" | "cancelled";
-  readonly saved: boolean;
+  readonly savedFilename: string;
+  readonly skipped: boolean;
 }> {
   const {
     appState,
+    elements: { filename, container },
     isAlreadyDownloadedFile,
-    subtitleText,
-    saveBrowserDownload,
-    withDownloadTabKeepAlive,
+    findInProgressDownload,
+    monitorBrowserDownload,
+    currentDownloadSubfolder,
+    recordDownloadedRelativePath,
     setBusy,
+    withDownloadTabKeepAlive,
+    setStatus,
+    prepareTrackTopic,
+    startDownload,
   } = dependencies;
 
-  if (trackDownload.subtitleDownloadPreference === "none") {
-    return { outcome: "completed", saved: false };
+  appState.trackFolderSegments = videoEntry.folderPath || [];
+  appState.sourceTabId = trackDownload.sourceTabId ?? null;
+  appState.sourcePageUrl = videoEntry.sourceUrl || "";
+
+  const plannedOutputFormat = outputFormatOrDefault(
+    trackDownload.outputFormat || container.value,
+  );
+
+  const plannedFilename = mediaFilename(
+    videoEntry.title || "video",
+    plannedOutputFormat,
+  );
+
+  const activeState = await waitForActiveVideoWithController({
+    appState,
+    outputFilename: plannedFilename,
+    targetFilename: downloadRelativePath(
+      currentDownloadSubfolder(),
+      plannedFilename,
+    ),
+    findInProgressDownload,
+    monitorBrowserDownload,
+    setStatus,
+    recordDownloadedRelativePath,
+    setBusy,
+    withDownloadTabKeepAlive,
+  });
+
+  if (activeState !== "none") {
+    return settleActiveHlsVideo(
+      dependencies,
+      videoEntry,
+      trackDownload,
+      plannedFilename,
+      plannedOutputFormat,
+      activeState,
+    );
   }
 
-  const track = videoEntry.subtitles?.[0];
-
-  if (!track?.url) {
-    return { outcome: "completed", saved: false };
+  if (isAlreadyDownloadedFile(plannedFilename)) {
+    return settleExistingHlsVideo(
+      dependencies,
+      videoEntry,
+      trackDownload,
+      plannedFilename,
+      plannedOutputFormat,
+    );
   }
 
-  const subtitleName = subtitleFilename(savedFilename, track.url);
+  await prepareTrackTopic(videoEntry, trackDownload);
 
-  if (isAlreadyDownloadedFile(subtitleName)) {
-    return { outcome: "completed", saved: false };
+  const savedFilename = mediaFilename(
+    filename.value,
+    outputFormatOrDefault(container.value),
+  );
+
+  const outcome = await startDownload();
+
+  return Object.freeze({ outcome, savedFilename, skipped: false });
+}
+
+async function settleActiveHlsVideo(
+  dependencies: TrackVideoDownloadDependencies,
+  videoEntry: TrackTopicDownload,
+  trackDownload: TrackDownloadPlan,
+  plannedFilename: string,
+  plannedOutputFormat: ReturnType<typeof outputFormatOrDefault>,
+  activeState: "completed" | "cancelled",
+) {
+  if (
+    activeState === "cancelled" ||
+    dependencies.appState.trackDownloadCancelled
+  ) {
+    return Object.freeze({
+      outcome: "cancelled" as const,
+      savedFilename: plannedFilename,
+      skipped: false,
+    });
   }
 
-  const controller = new AbortController();
+  if (plannedOutputFormat === "mp4") {
+    await downloadMissingTrackVideoSubtitle(
+      dependencies,
+      videoEntry,
+      trackDownload,
+      plannedFilename,
+    );
+  }
 
-  appState.controller = controller;
-  setBusy(true, true);
-
-  return withDownloadTabKeepAlive(async () => {
-    try {
-      const contents = await subtitleText(track, controller.signal);
-
-      if (appState.trackDownloadCancelled || controller.signal.aborted) {
-        return { outcome: "cancelled", saved: false };
-      }
-
-      await saveBrowserDownload(
-        contents,
-        subtitleName,
-        "text/vtt;charset=utf-8",
-      );
-
-      return { outcome: "completed", saved: true };
-    } catch (error) {
-      if (appState.trackDownloadCancelled || isAbortError(error)) {
-        return { outcome: "cancelled", saved: false };
-      }
-
-      console.info("OPFS Media Packager subtitle download", error);
-
-      return { outcome: "completed", saved: false };
-    } finally {
-      appState.controller = null;
-      setBusy(false);
-    }
+  return Object.freeze({
+    outcome: "completed" as const,
+    savedFilename: plannedFilename,
+    skipped: false,
   });
 }
 
@@ -179,17 +241,16 @@ export function createTrackVideoDownloader(
       manifestUrl,
       subtitleNote,
       progress,
-      container,
     },
     isAlreadyDownloadedFile,
+    findInProgressDownload,
+    monitorBrowserDownload,
     currentDownloadSubfolder,
     runRegisteredBrowserDownload,
     recordDownloadedRelativePath,
     setBusy,
     withDownloadTabKeepAlive,
     setStatus,
-    prepareTrackTopic,
-    startDownload,
   } = dependencies;
 
   async function downloadDirectTrackVideo(
@@ -236,7 +297,6 @@ export function createTrackVideoDownloader(
       ? `${track.language || "Subtitle"} is saved as a matching VTT file.`
       : "";
 
-    const videoExistsOnDisk = isAlreadyDownloadedFile(savedFilename);
     const controller = new AbortController();
 
     appState.controller = controller;
@@ -247,7 +307,29 @@ export function createTrackVideoDownloader(
         progress.max = 1;
         progress.value = 0;
 
-        if (!videoExistsOnDisk) {
+        const activeState = await waitForActiveVideoDownload({
+          outputFilename: savedFilename,
+          targetFilename,
+          signal: controller.signal,
+          isCancelled: () => appState.trackDownloadCancelled,
+          findInProgressDownload,
+          monitorBrowserDownload,
+          setStatus,
+          recordDownloadedRelativePath,
+        });
+
+        if (activeState === "cancelled") {
+          return Object.freeze({
+            outcome: "cancelled" as const,
+            savedFilename,
+            skipped: false,
+          });
+        }
+
+        const videoExistsOnDisk =
+          activeState === "none" && isAlreadyDownloadedFile(savedFilename);
+
+        if (activeState === "none" && !videoExistsOnDisk) {
           setStatus("Downloading video…", savedFilename);
 
           await runRegisteredBrowserDownload(
@@ -309,72 +391,10 @@ export function createTrackVideoDownloader(
     });
   }
 
-  async function runHlsTrackVideo(
+  const runHlsTrackVideo = (
     videoEntry: TrackTopicDownload,
     trackDownload: TrackDownloadPlan,
-  ): Promise<{
-    readonly outcome: "completed" | "cancelled";
-    readonly savedFilename: string;
-    readonly skipped: boolean;
-  }> {
-    appState.trackFolderSegments = videoEntry.folderPath || [];
-    appState.sourceTabId = trackDownload.sourceTabId ?? null;
-    appState.sourcePageUrl = videoEntry.sourceUrl || "";
-
-    const plannedOutputFormat = outputFormatOrDefault(
-      trackDownload.outputFormat || container.value,
-    );
-
-    const plannedFilename = mediaFilename(
-      videoEntry.title || "video",
-      plannedOutputFormat,
-    );
-
-    if (isAlreadyDownloadedFile(plannedFilename)) {
-      setStatus(
-        "Skipping existing video…",
-        `${plannedFilename} already exists in Downloads / ${currentDownloadSubfolder()}.`,
-      );
-
-      const subResult =
-        plannedOutputFormat === "mp4"
-          ? await downloadMissingTrackVideoSubtitle(
-              dependencies,
-              videoEntry,
-              trackDownload,
-              plannedFilename,
-            )
-          : { outcome: "completed" as const, saved: false };
-
-      if (
-        subResult.outcome === "cancelled" ||
-        appState.trackDownloadCancelled
-      ) {
-        return Object.freeze({
-          outcome: "cancelled" as const,
-          savedFilename: plannedFilename,
-          skipped: false,
-        });
-      }
-
-      return Object.freeze({
-        outcome: "completed" as const,
-        savedFilename: plannedFilename,
-        skipped: !subResult.saved,
-      });
-    }
-
-    await prepareTrackTopic(videoEntry, trackDownload);
-
-    const savedFilename = mediaFilename(
-      filename.value,
-      outputFormatOrDefault(container.value),
-    );
-
-    const outcome = await startDownload();
-
-    return Object.freeze({ outcome, savedFilename, skipped: false });
-  }
+  ) => runHlsTrackVideoEntry(dependencies, videoEntry, trackDownload);
 
   return Object.freeze({ downloadDirectTrackVideo, runHlsTrackVideo });
 }

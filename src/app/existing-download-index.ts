@@ -1,6 +1,7 @@
 import {
   buildExistingDownloadIndex,
   existingDownloadQueryTerms,
+  findInProgressDownload as matchInProgressDownload,
   hasExistingDownload,
   normalizeDownloadPath,
   settleExistingDownloadMap,
@@ -216,8 +217,96 @@ export function createExistingDownloadIndexService({
     appState.trackExistingDownloads?.add(normalized);
   }
 
+  function refreshExistingDownloadsInBackground(
+    folderPath?: readonly string[],
+  ): { readonly promise: Promise<number>; readonly cancel: () => void } {
+    const refreshState = { cancelled: false };
+
+    const initialPaths = new Set(
+      appState.trackExistingDownloadPathsById.values(),
+    );
+
+    const queryTerms = existingDownloadQueryTerms(
+      appState.downloadSubfolder,
+      folderPath,
+    );
+
+    const relevantFolder = downloadSubfolderOrDefault(
+      [appState.downloadSubfolder, ...(folderPath ?? []).slice(0, 1)]
+        .filter(Boolean)
+        .join("/"),
+    );
+
+    const promise = settleExistingDownloadMap({
+      search: () => searchScopedCompletedDownloads(queryTerms),
+      waitForExistenceUpdate: waitForDownloadExistenceUpdate,
+      relevantFolder,
+      wait: (milliseconds) =>
+        new Promise<void>((resolve) => setTimeout(resolve, milliseconds)),
+      quick: false,
+    })
+      .then((settled) => {
+        if (
+          refreshState.cancelled ||
+          appState.trackExistingDownloads === null
+        ) {
+          return 0;
+        }
+
+        const evicted = { count: 0 };
+
+        for (const previousPath of initialPaths) {
+          if (!settled.paths.has(previousPath)) {
+            appState.trackExistingDownloads.delete(previousPath);
+            evicted.count += 1;
+          }
+        }
+
+        for (const currentPath of settled.paths) {
+          appState.trackExistingDownloads.add(currentPath);
+        }
+
+        appState.trackExistingDownloadPathsById = settled.pathsById;
+
+        return evicted.count;
+      })
+      .catch(() => 0);
+
+    return {
+      promise,
+      cancel: () => {
+        refreshState.cancelled = true;
+      },
+    };
+  }
+
+  async function findInProgressDownload(
+    outputName: string,
+    folder = currentDownloadSubfolder(),
+  ): Promise<{ readonly id: number; readonly filename: string } | null> {
+    try {
+      const items = await chrome.downloads.search({
+        state: "in_progress",
+        limit: 0,
+      });
+
+      const relativeTarget = downloadRelativePath(folder, outputName);
+      const matched = matchInProgressDownload(items, relativeTarget);
+
+      if (typeof matched?.id !== "number" || !matched.filename) {
+        return null;
+      }
+
+      return { id: matched.id, filename: matched.filename };
+    } catch {
+      return null;
+    }
+  }
+
   return Object.freeze({
     loadExistingDownloadsIndex,
+    refreshExistingDownloadsInBackground,
+    findInProgressDownload,
     subscribeExistingDownloadEvictions,
     isAlreadyDownloadedFile,
     recordDownloadedRelativePath,

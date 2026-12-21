@@ -55,6 +55,7 @@ export function createDownloadPageServices({
     ...trackResourceView,
     saveBrowserDownload: browserDownloads.save,
     runRegisteredBrowserDownload: browserDownloads.runRegisteredDownload,
+    monitorBrowserDownload: browserDownloads.monitorDownload,
     withDownloadTabKeepAlive: browserDownloads.withTabKeepAlive,
   });
 }

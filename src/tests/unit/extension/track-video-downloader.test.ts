@@ -228,4 +228,79 @@ describe("track video download recovery", () => {
     expect(dependencies.appState.controller).toBeNull();
     expect(dependencies.saveBrowserDownload).not.toHaveBeenCalled();
   });
+
+  it("monitors an active in-progress direct Chrome download instead of skipping it", async () => {
+    const dependencies = createDependencies();
+    const monitorBrowserDownload = vi.fn(async () => {});
+
+    const result = await createTrackVideoDownloader({
+      ...dependencies,
+      isAlreadyDownloadedFile: () => true,
+      findInProgressDownload: vi.fn(async () => ({
+        id: 15,
+        filename: "C:\\Downloads\\Course\\Introduction.mp4",
+      })),
+      monitorBrowserDownload,
+    }).downloadDirectTrackVideo(topic, { subtitleDownloadPreference: "none" });
+
+    expect(monitorBrowserDownload).toHaveBeenCalledWith(
+      15,
+      expect.any(AbortSignal),
+    );
+
+    expect(result).toMatchObject({ outcome: "completed", skipped: false });
+    expect(dependencies.runRegisteredBrowserDownload).not.toHaveBeenCalled();
+    expect(dependencies.recordDownloadedRelativePath).toHaveBeenCalled();
+  });
+
+  it("monitors an active in-progress HLS Chrome download and falls back if interrupted", async () => {
+    const dependencies = createDependencies();
+    const monitorBrowserDownload = vi.fn(async () => {});
+
+    const activeResult = await createTrackVideoDownloader({
+      ...dependencies,
+      isAlreadyDownloadedFile: () => true,
+      findInProgressDownload: vi.fn(async () => ({
+        id: 16,
+        filename: "C:\\Downloads\\Course\\Introduction.mp4",
+      })),
+      monitorBrowserDownload,
+    }).runHlsTrackVideo(
+      { ...topic, kind: "master" },
+      { outputFormat: "mp4", subtitleDownloadPreference: "none" },
+    );
+
+    expect(monitorBrowserDownload).toHaveBeenCalledWith(
+      16,
+      expect.any(AbortSignal),
+    );
+
+    expect(activeResult).toMatchObject({
+      outcome: "completed",
+      skipped: false,
+    });
+
+    expect(dependencies.prepareTrackTopic).not.toHaveBeenCalled();
+
+    const fallbackDependencies = createDependencies();
+
+    const fallbackResult = await createTrackVideoDownloader({
+      ...fallbackDependencies,
+      findInProgressDownload: vi.fn(async () => ({
+        id: 17,
+        filename: "C:\\Downloads\\Course\\Introduction.mp4",
+      })),
+      monitorBrowserDownload: vi.fn(async () => {
+        throw new Error("Chrome interrupted the file download.");
+      }),
+    }).runHlsTrackVideo({ ...topic, kind: "master" }, { outputFormat: "mp4" });
+
+    expect(fallbackResult).toMatchObject({
+      outcome: "completed",
+      skipped: false,
+    });
+
+    expect(fallbackDependencies.prepareTrackTopic).toHaveBeenCalledOnce();
+    expect(fallbackDependencies.startDownload).toHaveBeenCalledOnce();
+  });
 });
