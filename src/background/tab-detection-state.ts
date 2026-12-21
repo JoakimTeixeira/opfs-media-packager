@@ -83,6 +83,30 @@ async function setState(
 }
 
 export function createTabDetectionState() {
+  const tabGenerations = new Map<number, number>();
+
+  function currentTabGeneration(tabId: number): number {
+    return tabGenerations.get(tabId) ?? 0;
+  }
+
+  async function resetPageState(
+    tabId: number,
+    pageUrl: string,
+  ): Promise<TabDetectionState> {
+    tabGenerations.set(tabId, currentTabGeneration(tabId) + 1);
+
+    const freshState: TabDetectionState = {
+      pageUrl,
+      streams: [],
+      subtitles: [],
+    };
+
+    await chrome.storage.session.remove(outlineKey(tabId));
+    await setState(tabId, freshState);
+
+    return freshState;
+  }
+
   async function synchronizePageState(
     tabId: number,
     pageUrl: string,
@@ -101,16 +125,7 @@ export function createTabDetectionState() {
       return boundState;
     }
 
-    const freshState: TabDetectionState = {
-      pageUrl,
-      streams: [],
-      subtitles: [],
-    };
-
-    await chrome.storage.session.remove(outlineKey(tabId));
-    await setState(tabId, freshState);
-
-    return freshState;
+    return resetPageState(tabId, pageUrl);
   }
 
   /** Clears page observations when a tab navigates into an extension-owned page. */
@@ -118,14 +133,15 @@ export function createTabDetectionState() {
     tabId: number,
     pageUrl: string,
   ): Promise<void> {
-    await chrome.storage.session.remove(outlineKey(tabId));
-    await setState(tabId, { pageUrl, streams: [], subtitles: [] });
+    await resetPageState(tabId, pageUrl);
   }
 
   return Object.freeze({
     getState,
     synchronizePageState,
+    resetPageState,
     clearExtensionPageState,
+    currentTabGeneration,
     setState,
   });
 }

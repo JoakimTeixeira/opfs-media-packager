@@ -11,6 +11,7 @@ import {
 import { DEFAULT_SEGMENT_CONCURRENCY } from "./lib/downloads/segments.ts";
 import { externalString } from "./lib/security/external-values.ts";
 
+const POPUP_RETRY_AFTER_NAVIGATION_MS = 150;
 const FIRST_POPUP_REFRESH_DELAY_MS = 400;
 const SECOND_POPUP_REFRESH_DELAY_MS = 1500;
 const SUCCESS_NOTICE_DURATION_MS = 2500;
@@ -97,7 +98,17 @@ async function refreshPopup(): Promise<void> {
     }),
   ]);
 
-  if (!state || sequence !== popupRefresh.sequence) {
+  if (sequence !== popupRefresh.sequence) {
+    return;
+  }
+
+  if (!state) {
+    setTimeout(() => {
+      if (sequence === popupRefresh.sequence) {
+        refreshPopup().catch(() => {});
+      }
+    }, POPUP_RETRY_AFTER_NAVIGATION_MS);
+
     return;
   }
 
@@ -160,6 +171,17 @@ if (tabId) {
   setTimeout(() => {
     refreshPopup().catch(() => {});
   }, SECOND_POPUP_REFRESH_DELAY_MS);
+}
+
+if (tabId && chrome.tabs?.onUpdated?.addListener) {
+  chrome.tabs.onUpdated.addListener((updatedTabId, changeInfo) => {
+    if (
+      updatedTabId === tabId &&
+      (typeof changeInfo.url === "string" || changeInfo.status === "complete")
+    ) {
+      refreshPopup().catch(() => {});
+    }
+  });
 }
 
 if (tabId && chrome.storage.onChanged?.addListener) {

@@ -159,6 +159,84 @@ test("should refresh the popup's Track and video lists when navigating away and 
       await expect(videoTitles).toHaveText(["First Track"], {
         timeout: navigationTimeout,
       });
+
+      await source.goForward();
+
+      await expect(trackTitle).toHaveText("Second Track", {
+        timeout: navigationTimeout,
+      });
+
+      await expect(videoTitles).toHaveText(["Second Track"], {
+        timeout: navigationTimeout,
+      });
+    } finally {
+      await popup.close();
+    }
+  } finally {
+    await source.close();
+    await context.unroute(`${origin}/**`);
+  }
+});
+
+test("should deduplicate Vimeo-style signed playlists and keep count stable across reloads", async ({
+  extensionFixture,
+}) => {
+  const { context, extensionId, serviceWorker } = extensionFixture;
+  const origin = "https://vimeo-training.example.test";
+  const asset = "c27b825d-0139-4d11-8a24-7de8da6f9cb9";
+  const loadState = { reloadCount: 0 };
+
+  await context.route(`${origin}/**`, async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+
+    if (pathname.endsWith(".m3u8")) {
+      const body = pathname.includes("/av/primary/")
+        ? "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080\n1080p.m3u8\n"
+        : "#EXTM3U\n#EXT-X-TARGETDURATION:4\nseg.ts\n";
+
+      await route.fulfill({
+        contentType: "application/vnd.apple.mpegurl",
+        body,
+      });
+
+      return;
+    }
+
+    loadState.reloadCount += 1;
+    const token = `session${loadState.reloadCount}`;
+
+    await route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><title>Adaptive Track</title><main><h1>1.1 Adaptive Topic</h1></main>
+      <script>
+        fetch("/exp=${loadState.reloadCount}~hmac=${token}/${asset}/psid=${token}/v2/playlist/av/primary/playlist.m3u8", { cache: "no-store" });
+        fetch("/exp=${loadState.reloadCount}~hmac=${token}/${asset}/psid=${token}/v2/playlist/av/329835020/playlist.m3u8", { cache: "no-store" });
+        fetch("/exp=${loadState.reloadCount}~hmac=${token}/${asset}/sep/video/audio/playlist.m3u8", { cache: "no-store" });
+      </script>`,
+    });
+  });
+
+  const source = await context.newPage();
+  const navigationTimeout = 10_000;
+
+  try {
+    await source.goto(`${origin}/c/adaptive/sections/1/lessons/1`);
+    await source.bringToFront();
+
+    const popup = await openExtensionPopup(context, serviceWorker, extensionId);
+
+    try {
+      const videoTitles = popup.locator(".item .title");
+
+      await expect(videoTitles).toHaveCount(1, {
+        timeout: navigationTimeout,
+      });
+
+      await source.reload();
+
+      await expect(videoTitles).toHaveCount(1, {
+        timeout: navigationTimeout,
+      });
     } finally {
       await popup.close();
     }
