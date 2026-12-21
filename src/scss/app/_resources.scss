@@ -1,19 +1,23 @@
 .download-location {
   background: var(--surface-muted);
-  border: 1px solid var(--line);
   border-radius: 10px;
-  margin-top: 18px;
-  padding: 14px;
+  margin-top: 24px;
+  padding: 16px 20px;
 
   p {
     color: var(--ink-location-help);
     font-size: 12px;
-    line-height: 1.45;
-    margin: 10px 0 0;
+    line-height: 1.5;
+    margin: 8px 0 0;
   }
 
   code {
+    background: var(--surface);
+    border-radius: 4px;
+    color: var(--ink-label);
     font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11px;
+    padding: 1px 5px;
   }
 }
 
@@ -25,7 +29,8 @@
 
   strong {
     color: var(--ink-location-heading);
-    font-size: 14px;
+    font-size: 13px;
+    font-weight: 600;
   }
 
   span {
@@ -44,7 +49,7 @@
 .download-location-actions {
   display: flex;
   gap: 8px;
-  margin-top: 11px;
+  margin-top: 12px;
 }
 
 .folder-field {
@@ -59,12 +64,13 @@
   background: var(--surface-muted);
   border: 1px solid var(--line);
   border-radius: 10px;
-  margin-top: 18px;
-  padding: 14px;
+  margin-top: 20px;
+  padding: 12px 16px;
 
   strong {
     color: var(--ink-heading);
     font-size: 14px;
+    font-weight: 600;
   }
 }
 
@@ -72,7 +78,7 @@
   align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  gap: 4px 12px;
   justify-content: space-between;
 }
 
@@ -83,117 +89,152 @@
     SFMono-Regular,
     Consolas,
     monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 progress {
   accent-color: var(--brand);
-  height: 7px;
-  margin-top: 12px;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  display: block;
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
   width: 100%;
 
   &::-webkit-progress-bar {
     background: var(--surface-progress);
-    border-radius: 99px;
+    border-radius: 999px;
   }
 
   &::-webkit-progress-value {
     background: var(--brand);
-    border-radius: 99px;
+    border-radius: 999px;
+    transition: width 160ms ease;
   }
 }
 
 .track-resources {
-  border-top: 1px solid var(--line-resource);
-  margin-top: 18px;
-  padding-top: 16px;
+  margin-top: 20px;
 }
 
-.track-progress-heading,
-.track-resource-heading {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  justify-content: space-between;
+.track-overall-progress {
+  background: var(--surface-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  padding: 14px 16px;
+
+  progress {
+    height: 8px;
+    margin-top: 10px;
+  }
 }
 
 .track-progress-heading {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+
   strong {
     color: var(--ink-heading);
-    font-size: 13px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
   }
 
   span {
     color: var(--muted);
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
   }
 }
 
-.track-resource-state {
-  color: var(--muted);
-  display: block;
-  font-size: 12px;
-  margin-top: 3px;
-}
-
-.track-overall-progress progress,
-.track-resource-progress {
-  accent-color: var(--success);
-}
-
 .track-resource-list {
-  display: grid;
-  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
   list-style: none;
-  margin: 14px 0 0;
-  max-height: 340px;
+  margin: 12px 0 0;
+  max-height: 360px;
   overflow: auto;
   padding: 0;
 }
 
 .track-resource-row {
-  background: var(--surface-soft);
-  border: 1px solid var(--line-resource);
-  border-radius: 8px;
-  padding: 9px 10px;
+  align-items: center;
+  border-bottom: 1px solid var(--line-soft);
+  display: grid;
+  gap: 4px 12px;
+  grid-template-columns: minmax(0, 1fr) 108px 116px;
+  padding: 10px 14px;
+  transition: background-color 120ms ease;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &:hover {
+    background: var(--surface-soft);
+  }
 }
 
 .track-resource-title {
   color: var(--ink-resource-title);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
+.track-resource-state {
+  align-items: center;
+  background: var(--surface-muted);
+  border-radius: 999px;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  justify-self: end;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
 .track-resource-progress {
-  height: 5px;
-  margin-top: 7px;
+  display: none;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: 4px;
+  margin-top: 6px;
 }
 
 .source {
-  border-top: 1px solid var(--line);
   color: var(--ink-source);
-  margin: 22px 0 0;
-  padding-top: 16px;
+  margin: 24px 4px 0;
 
   summary {
     color: var(--ink-source-summary);
     cursor: pointer;
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   label {
-    margin-top: 14px;
+    margin-top: 12px;
   }
 
   p {
+    color: var(--muted);
     font-size: 12px;
-    line-height: 1.45;
+    line-height: 1.5;
   }
 }
 
 .copy-manifest {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .track-overall-progress progress::-webkit-progress-value,

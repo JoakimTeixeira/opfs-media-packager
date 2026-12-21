@@ -35,6 +35,7 @@ interface DownloadRequestHandoffState {
 interface DownloadRequestHandoffDependencies {
   readonly appState: DownloadRequestHandoffState;
   readonly elements: {
+    readonly downloadCard?: HTMLElement;
     readonly videoTitle: HTMLElement;
     readonly sourceHost: HTMLElement;
     readonly container: HTMLSelectElement;
@@ -273,8 +274,14 @@ async function handleTrackDownloadHandoff(
     }
   }
 
+  if (elements.downloadCard) {
+    elements.downloadCard.dataset.mode = "track";
+  }
+
   elements.videoTitle.textContent = trackDownload.title || "Track";
+  elements.sourceHost.textContent = "Track download";
   elements.trackDownloadNote.hidden = false;
+  elements.trackDownloadNote.dataset.tone = "info";
 
   elements.trackDownloadNote.textContent =
     mode === "documents"

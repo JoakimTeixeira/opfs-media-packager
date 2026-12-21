@@ -96,6 +96,29 @@ describe("track topic setup", () => {
     expect(setup.analyze).not.toHaveBeenCalled();
   });
 
+  it("keeps the Track title in #video-title when trackDownload.title is set", async () => {
+    const setup = createSetup();
+
+    setup.controls.videoTitle.textContent = "Full Track Title";
+    setup.controls.sourceHost.textContent = "Track download";
+
+    await setup.service.prepareTrackTopic(
+      {
+        title: "1.1 First topic",
+        url: "https://media.example/master.m3u8",
+        sourceUrl: "https://example.test/lesson",
+        folderPath: ["Course"],
+        qualityOptions: [
+          { label: "720p", url: "https://media.example/medium.m3u8" },
+        ],
+      },
+      { title: "Full Track Title", sourceTabId: 7, outputFormat: "mkv" },
+    );
+
+    expect(setup.controls.videoTitle.textContent).toBe("Full Track Title");
+    expect(setup.controls.sourceHost.textContent).toBe("Track download");
+  });
+
   it("preserves a manually selected quality for the same topic", async () => {
     const setup = createSetup();
 

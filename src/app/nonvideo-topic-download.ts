@@ -329,8 +329,11 @@ export function createNonvideoTopicDownloadService(
     appState.trackFolderSegments = item.folderPath || [];
     appState.sourceTabId = trackDownload.sourceTabId ?? null;
     appState.sourcePageUrl = item.sourceUrl || "";
-    elements.videoTitle.textContent = item.title || "Companion documents";
-    elements.sourceHost.textContent = "Track topic";
+
+    if (!trackDownload.title) {
+      elements.videoTitle.textContent = item.title || "Companion documents";
+      elements.sourceHost.textContent = "Track topic";
+    }
 
     elements.formatNote.textContent =
       "Subtitles, Markdown, images, PDFs, diagrams, and slides";

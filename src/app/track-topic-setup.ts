@@ -130,8 +130,12 @@ export function createTrackTopicSetupService({
     appState.sourceTabId = trackDownload.sourceTabId ?? null;
     appState.sourcePageUrl = item.sourceUrl || "";
     appState.trackFolderSegments = item.folderPath || [];
-    controls.videoTitle.textContent = item.title || "Video topic";
-    controls.sourceHost.textContent = "Track topic";
+
+    if (!trackDownload.title) {
+      controls.videoTitle.textContent = item.title || "Video topic";
+      controls.sourceHost.textContent = "Track topic";
+    }
+
     controls.container.value = outputFormat;
 
     controls.concurrency.value = String(

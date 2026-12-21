@@ -5,7 +5,8 @@
   display: inline-flex;
   flex: none;
   font-size: 12px;
-  gap: 5px;
+  gap: 6px;
+  padding: 7px 12px;
 }
 
 .stream-header {
@@ -20,8 +21,8 @@
   color: var(--ink-icon-button);
   display: inline-flex;
   justify-content: center;
-  min-height: 30px;
-  min-width: 30px;
+  min-height: 28px;
+  min-width: 28px;
   padding: 6px;
 
   &:hover,
@@ -33,10 +34,12 @@
 
 .badge {
   background: var(--brand-badge);
-  border-radius: 6px;
-  font-size: 11px;
+  border-radius: 5px;
+  color: var(--ink-on-brand);
+  font-size: 10px;
   font-weight: 700;
-  padding: 4px 6px;
+  letter-spacing: 0.04em;
+  padding: 3px 6px;
 }
 
 .copy {
@@ -45,7 +48,9 @@
 }
 
 .title {
+  color: var(--ink);
   font-size: 13px;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -54,12 +59,12 @@
 .host {
   color: var(--ink-host);
   font-size: 11px;
-  margin-top: 3px;
+  margin-top: 2px;
 }
 
 .controls {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   grid-template-columns: 1fr 1fr;
   margin-top: 10px;
 }
@@ -69,14 +74,14 @@
 .output,
 .concurrency,
 .download-mode {
-  background: var(--surface-notice);
+  background: var(--surface-page);
   border: 1px solid var(--line-control);
   border-radius: 7px;
-  color: var(--ink-on-brand);
+  color: var(--ink);
   font: inherit;
   font-size: 12px;
   min-width: 0;
-  padding: 7px;
+  padding: 7px 8px;
 
   &:hover {
     border-color: var(--line-control-hover);
@@ -93,9 +98,10 @@
   color: var(--ink-on-brand);
   display: inline-flex;
   font-size: 12px;
-  gap: 5px;
+  gap: 6px;
   grid-column: 1 / -1;
   justify-content: center;
+  padding: 8px 12px;
 }
 
 .scan:hover,
@@ -105,11 +111,11 @@
 
 .empty {
   background: var(--surface-empty);
-  border: 1px dashed var(--line-empty);
   border-radius: 10px;
   color: var(--ink-empty);
-  font-size: 13px;
-  line-height: 1.4;
-  margin: 5px 0;
-  padding: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0;
+  padding: 20px 16px;
+  text-align: center;
 }

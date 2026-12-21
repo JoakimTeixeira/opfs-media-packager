@@ -26,7 +26,13 @@
     <main id="list">
       <p class="empty">No HLS manifest detected in this tab yet.</p>
     </main>
-    <p id="popup-status" class="visually-hidden" aria-live="polite"></p>
+    <p
+      id="popup-status"
+      class="popup-status"
+      role="status"
+      aria-live="polite"
+      hidden
+    ></p>
     <script type="module" src="../dist/popup.js"></script>
   </body>
 </html>

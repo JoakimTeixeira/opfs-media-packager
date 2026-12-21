@@ -47,12 +47,56 @@ test("should show each resource and update its progress in the Track panel", () 
 
   expect(list.querySelector("progress")?.value).toBe(40);
 
-  expect(list.querySelector("li > span:last-child")?.textContent).toBe(
-    "downloading · 40%",
+  expect(list.querySelector("li")?.getAttribute("data-status")).toBe(
+    "downloading",
   );
+
+  expect(list.querySelector("li > span:last-child")?.textContent).toBe(
+    "Downloading · 40%",
+  );
+
+  expect(list.querySelector(".track-resource-kind")?.textContent).toBe("Video");
 
   expect(overallProgress.value).toBe(40);
   expect(overallLabel.textContent).toBe("Track progress · 40%");
+  expect(panel.dataset.trackState).toBe("running");
+});
+
+test("should mark the Track panel as completed at 100% when inactive and error when any resource fails", () => {
+  const panel = document.createElement("section");
+  const list = document.createElement("ol");
+  const count = document.createElement("span");
+  const overallLabel = document.createElement("span");
+  const overallProgress = document.createElement("progress");
+  const resources: TrackResourceProgress[] = [];
+  const runState = { active: false };
+
+  const view = createTrackResourceView({
+    elements: { panel, list, count, overallLabel, overallProgress },
+    getResources: () => resources,
+    setResources: (nextResources) => {
+      resources.splice(0, resources.length, ...nextResources);
+    },
+    getCurrentResourceId: () => null,
+    isTrackRunActive: () => runState.active,
+  });
+
+  view.render([resource("completed")]);
+  expect(panel.dataset.trackState).toBe("completed");
+  expect(count.textContent).toBe("1 of 1 resources complete");
+
+  expect(list.querySelector("li > span:last-child")?.textContent).toBe(
+    "Completed",
+  );
+
+  view.setProgress("topic-1-video-1", "failed", 0);
+  expect(panel.dataset.trackState).toBe("error");
+  expect(count.textContent).toBe("0 of 1 resources complete · 1 failed");
+  expect(list.querySelector("li")?.getAttribute("data-status")).toBe("failed");
+
+  expect(list.querySelector("li > span:last-child")?.textContent).toBe(
+    "Failed",
+  );
 });
 
 test("should hide the Track resource panel when no resources are available", () => {

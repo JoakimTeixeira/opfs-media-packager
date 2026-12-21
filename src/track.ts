@@ -39,6 +39,7 @@ const scanId = new URLSearchParams(location.search).get("scan");
 const title = requireElement<HTMLElement>("#title");
 const summary = requireElement<HTMLElement>("#summary");
 const progressLabel = requireElement<HTMLElement>("#progress-label");
+const progressCard = requireElement<HTMLElement>(".progress");
 const progress = requireElement<HTMLProgressElement>("#progress");
 const topicList = requireElement<HTMLElement>("#topics");
 
@@ -124,6 +125,12 @@ function render(scan: TrackScan): void {
 
   progressLabel.textContent = copy.progressText;
   summary.textContent = copy.summaryText;
+
+  const readyState = scan.rateLimited ? "warning" : "ready";
+
+  progressCard.dataset.state =
+    scan.status === "ready" ? readyState : "scanning";
+
   applyDownloadModeUi();
   updateSelectionControls(scan, topicListContext);
 
@@ -152,12 +159,15 @@ function render(scan: TrackScan): void {
 }
 
 function setTrackFailure(): void {
+  progressCard.dataset.state = "error";
+
   summary.textContent =
     "Something interrupted the track scan view. Reload this tab or start a new scan from the source page.";
 }
 
 async function refresh(): Promise<void> {
   if (!scanId) {
+    progressCard.dataset.state = "error";
     summary.textContent = "The track scan was not found.";
 
     return;
@@ -173,6 +183,8 @@ async function refresh(): Promise<void> {
   const scan = response?.scan;
 
   if (!scan) {
+    progressCard.dataset.state = "error";
+
     summary.textContent =
       "The track scan expired. Start it again from the source page.";
 
@@ -336,6 +348,8 @@ downloadAll.addEventListener("click", async () => {
     { ok?: boolean; error?: string } | undefined;
 
   if (!result?.ok) {
+    progressCard.dataset.state = "error";
+
     summary.textContent =
       result?.error ||
       "Could not open the track download. Refresh the source page and try again.";

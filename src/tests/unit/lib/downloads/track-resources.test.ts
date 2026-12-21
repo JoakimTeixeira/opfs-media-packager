@@ -61,6 +61,79 @@ test("should list every selected topic resource in Track order", () => {
     resources.map((resource) => resource.status),
     Array.from({ length: 10 }, () => "pending"),
   );
+
+  assert.deepEqual(
+    resources.map((resource) => resource.title),
+    [
+      "1.1 Sample lesson",
+      "1.1 Sample lesson · English",
+      "1.1.1 Material Extra - Supplementary session",
+      "1.1 Sample lesson",
+      "1.1.2 Material Extra - Reading notes",
+      "1.1 guide.pdf",
+      "1.1 diagram.png",
+      "1.1 data.csv",
+      "1.1 System map.svg",
+      "1.1 Workshop deck.pdf",
+    ],
+  );
+});
+
+test("should align extra video, subtitle, note, and asset prefixes when sharing a linked post source", () => {
+  const sharedExtraSource = "https://training.example.test/posts/extra-review";
+
+  const resources = createTrackResourcePlan(
+    [
+      {
+        title: "1.2 Spec lesson",
+        url: "https://media.example.test/lesson/video.m3u8",
+        extraVideos: [
+          {
+            title: "Code Review",
+            sourceUrl: sharedExtraSource,
+            url: "https://media.example.test/extra/video.m3u8",
+            subtitles: [
+              {
+                url: "https://media.example.test/extra/sub.vtt",
+                language: "Portuguese",
+              },
+            ],
+          },
+        ],
+        documents: {
+          extraNotes: [
+            {
+              title: "Code Review",
+              sourceUrl: sharedExtraSource,
+              markdown: "# Extra note",
+            },
+          ],
+          pdfs: [{ filename: "checklist.pdf", sourceUrl: sharedExtraSource }],
+          images: [
+            { filename: "cover", sourceUrl: undefined },
+            { filename: "1.2 banner", sourceUrl: undefined },
+          ],
+          files: [],
+          diagrams: [],
+          slides: [],
+        },
+      },
+    ],
+    { mode: "all", includeSubtitles: true },
+  );
+
+  assert.deepEqual(
+    resources.map((resource) => resource.title),
+    [
+      "1.2 Spec lesson",
+      "1.2.1 Material Extra - Code Review",
+      "1.2.1 Material Extra - Code Review · Portuguese",
+      "1.2.1 Material Extra - Code Review",
+      "1.2.1 Material Extra - checklist.pdf",
+      "1.2 cover",
+      "1.2 banner",
+    ],
+  );
 });
 
 test("should omit videos, subtitles, or documents according to Track download mode", () => {

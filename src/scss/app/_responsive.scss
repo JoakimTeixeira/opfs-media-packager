@@ -3,15 +3,20 @@
     padding: 0 16px;
   }
 
+  .topbar-hint {
+    display: none;
+  }
+
   main {
     padding: 20px 16px 40px;
   }
 
   .download-card {
-    padding: 17px;
+    padding: 20px;
   }
 
-  .row {
+  .row,
+  .download-card[data-mode="track"] .row {
     grid-template-columns: 1fr;
   }
 
@@ -22,6 +27,19 @@
   .download-location-heading {
     align-items: flex-start;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
+  }
+
+  .track-resource-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .track-resource-kind {
+    grid-column: 1;
+  }
+
+  .track-resource-state {
+    grid-column: 2;
+    grid-row: 1;
   }
 }

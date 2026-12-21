@@ -1,4 +1,11 @@
 import type { TrackDownloadMode } from "./download-preferences.ts";
+import {
+  buildTopicResourceOrdinals,
+  formatDocumentResourceTitle,
+  formatExtraNoteResourceTitle,
+  formatExtraVideoResourceTitle,
+  type TopicResourceOrdinals,
+} from "./track-resource-naming.ts";
 
 export type TrackResourceKind =
   | "video"
@@ -13,34 +20,39 @@ export type TrackResourceKind =
 export type TrackResourceStatus =
   "pending" | "downloading" | "completed" | "skipped" | "failed";
 
+interface TrackNamedAsset {
+  readonly title?: string;
+  readonly filename?: string;
+  readonly sourceUrl?: string;
+}
+
+interface TrackSubtitleInput {
+  readonly url?: string;
+  readonly language?: string;
+}
+
 interface TrackTopicResourceInput {
   readonly title?: string;
   readonly primaryVideoTitle?: string;
   readonly url?: string;
   readonly qualityOptions?: readonly { readonly url?: string }[];
-  readonly subtitles?: readonly {
-    readonly url?: string;
-    readonly language?: string;
-  }[];
+  readonly subtitles?: readonly TrackSubtitleInput[];
   readonly extraVideos?: readonly {
     readonly url?: string;
     readonly title?: string;
-    readonly subtitles?: readonly {
-      readonly url?: string;
-      readonly language?: string;
-    }[];
+    readonly sourceUrl?: string;
+    readonly subtitles?: readonly TrackSubtitleInput[];
   }[];
   readonly documents?: {
     readonly markdown?: string;
-    readonly extraNotes?: readonly {
-      readonly title?: string;
+    readonly extraNotes?: readonly (TrackNamedAsset & {
       readonly markdown?: string;
-    }[];
-    readonly pdfs?: readonly { readonly filename?: string }[];
-    readonly images?: readonly { readonly filename?: string }[];
-    readonly files?: readonly { readonly filename?: string }[];
-    readonly diagrams?: readonly { readonly title?: string }[];
-    readonly slides?: readonly { readonly title?: string }[];
+    })[];
+    readonly pdfs?: readonly TrackNamedAsset[];
+    readonly images?: readonly TrackNamedAsset[];
+    readonly files?: readonly TrackNamedAsset[];
+    readonly diagrams?: readonly TrackNamedAsset[];
+    readonly slides?: readonly TrackNamedAsset[];
   };
 }
 
@@ -96,6 +108,7 @@ interface TopicVideoResourcesInput {
   readonly topicOrder: number;
   readonly topicTitle: string;
   readonly includeSubtitles: boolean;
+  readonly ordinals: TopicResourceOrdinals;
 }
 
 function addTopicVideos({
@@ -104,6 +117,7 @@ function addTopicVideos({
   topicOrder,
   topicTitle,
   includeSubtitles,
+  ordinals,
 }: TopicVideoResourcesInput): void {
   const topicVideoResources: TrackVideoResourceInput[] = [
     {
@@ -112,8 +126,12 @@ function addTopicVideos({
       qualityOptions: topic.qualityOptions,
       subtitles: topic.subtitles,
     },
-    ...(topic.extraVideos || []).map((videoResource) => ({
-      title: videoResource.title,
+    ...(topic.extraVideos || []).map((videoResource, extraIndex) => ({
+      title: formatExtraVideoResourceTitle(
+        topicTitle,
+        ordinals.videos[extraIndex] ?? extraIndex + 1,
+        videoResource.title || "",
+      ),
       url: videoResource.url,
       qualityOptions: null,
       subtitles: videoResource.subtitles,
@@ -157,8 +175,11 @@ interface NamedTopicResourcesInput {
     readonly title?: string;
     readonly filename?: string;
     readonly markdown?: string;
+    readonly sourceUrl?: string;
   }[];
   readonly fallbackLabel: string;
+  readonly defaultExtension?: string;
+  readonly ordinals: TopicResourceOrdinals;
   readonly ordinalOffset?: number;
 }
 
@@ -169,6 +190,8 @@ function addNamedResources({
   kind,
   entries,
   fallbackLabel,
+  defaultExtension,
+  ordinals,
   ordinalOffset = 0,
 }: NamedTopicResourcesInput): void {
   for (const [index, entry] of entries.entries()) {
@@ -177,17 +200,25 @@ function addNamedResources({
     }
 
     const ordinal = index + ordinalOffset;
+    const fallbackStem = `${fallbackLabel} ${index + 1}`;
 
-    addResource(
-      resources,
-      topicOrder,
-      topicTitle,
-      kind,
-      ordinal,
-      entry.title ||
-        entry.filename ||
-        `${topicTitle} ${fallbackLabel} ${index + 1}`,
-    );
+    const displayTitle =
+      kind === "markdown"
+        ? formatExtraNoteResourceTitle(
+            topicTitle,
+            ordinals.notes[index] ?? index + 1,
+            entry.title || "",
+          )
+        : formatDocumentResourceTitle({
+            topicTitle,
+            rawName: entry.title || entry.filename || "",
+            fallbackStem,
+            defaultExtension,
+            sourceUrl: entry.sourceUrl,
+            ordinalBySource: ordinals.bySource,
+          });
+
+    addResource(resources, topicOrder, topicTitle, kind, ordinal, displayTitle);
   }
 }
 
@@ -196,6 +227,7 @@ function addTopicDocuments(
   topic: TrackTopicResourceInput,
   topicOrder: number,
   topicTitle: string,
+  ordinals: TopicResourceOrdinals,
 ): void {
   const documents = topic.documents;
 
@@ -213,7 +245,8 @@ function addTopicDocuments(
     topicTitle,
     kind: "markdown",
     entries: documents.extraNotes || [],
-    fallbackLabel: "note",
+    fallbackLabel: "Note",
+    ordinals,
     ordinalOffset: 1,
   });
 
@@ -224,6 +257,8 @@ function addTopicDocuments(
     kind: "pdf",
     entries: documents.pdfs || [],
     fallbackLabel: "PDF",
+    defaultExtension: "pdf",
+    ordinals,
   });
 
   addNamedResources({
@@ -232,7 +267,8 @@ function addTopicDocuments(
     topicTitle,
     kind: "image",
     entries: documents.images || [],
-    fallbackLabel: "image",
+    fallbackLabel: "Image",
+    ordinals,
   });
 
   addNamedResources({
@@ -241,7 +277,8 @@ function addTopicDocuments(
     topicTitle,
     kind: "document",
     entries: documents.files || [],
-    fallbackLabel: "document",
+    fallbackLabel: "Document",
+    ordinals,
   });
 
   addNamedResources({
@@ -250,7 +287,9 @@ function addTopicDocuments(
     topicTitle,
     kind: "diagram",
     entries: documents.diagrams || [],
-    fallbackLabel: "diagram",
+    fallbackLabel: "Diagram",
+    defaultExtension: "svg",
+    ordinals,
   });
 
   addNamedResources({
@@ -259,7 +298,9 @@ function addTopicDocuments(
     topicTitle,
     kind: "slides",
     entries: documents.slides || [],
-    fallbackLabel: "slides",
+    fallbackLabel: "Slides",
+    defaultExtension: "pdf",
+    ordinals,
   });
 }
 
@@ -270,6 +311,7 @@ function addResourcesForTopic(
   options: TrackResourcePlanOptions,
 ): void {
   const topicTitle = topic.title || `Topic ${topicOrder + 1}`;
+  const ordinals = buildTopicResourceOrdinals(topic);
 
   if (options.mode !== "documents") {
     addTopicVideos({
@@ -278,6 +320,7 @@ function addResourcesForTopic(
       topicOrder,
       topicTitle,
       includeSubtitles: options.includeSubtitles,
+      ordinals,
     });
 
     if (!topic.url && !topic.qualityOptions?.length) {
@@ -297,7 +340,7 @@ function addResourcesForTopic(
   }
 
   if (options.mode !== "videos") {
-    addTopicDocuments(resources, topic, topicOrder, topicTitle);
+    addTopicDocuments(resources, topic, topicOrder, topicTitle, ordinals);
   }
 }
 

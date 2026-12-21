@@ -7,16 +7,15 @@ import type {
 } from "./track-download-types.ts";
 import {
   classifyTrackTopicFailure,
-  completedTrackDetails,
   isTopicAlreadyCompleted,
   type TrackRunStatistics,
 } from "./track-download-rules.ts";
 import {
+  finalizeTrackQueueStatus,
   recordCompletedTrackTopicAttempt,
-  setCompletedTrackDownloadNote,
 } from "./track-topic-queue-completion.ts";
+import { syncTrackExistingDownloadsForTopic } from "./track-existing-sync.ts";
 import {
-  DEFAULT_DOWNLOAD_PREFERENCES,
   trackDownloadModeOrDefault,
   type TrackDownloadMode,
 } from "../lib/downloads/download-preferences.ts";
@@ -84,108 +83,6 @@ interface TrackTopicQueueDependencies {
     options?: { readonly quick?: boolean },
   ) => Promise<Set<string>>;
   readonly setStatus: (title: string, details?: string) => void;
-}
-
-interface FinalizeTrackQueueStatusOptions {
-  readonly appState: TrackTopicQueueState;
-  readonly trackDownloadNote: HTMLElement;
-  readonly setStatus: (title: string, details?: string) => void;
-  readonly totalTopics: number;
-  readonly failures: readonly string[];
-  readonly haltedKind: TrackTopicFailureKind | null;
-  readonly mode?: TrackDownloadMode;
-  readonly runStats?: TrackRunStatistics;
-}
-
-function finalizeTrackQueueStatus({
-  appState,
-  trackDownloadNote,
-  setStatus,
-  totalTopics,
-  failures,
-  haltedKind,
-  mode = DEFAULT_DOWNLOAD_PREFERENCES.trackDownloadMode,
-  runStats,
-}: FinalizeTrackQueueStatusOptions): void {
-  const finalRunStats = runStats ?? {
-    downloaded: totalTopics,
-    skippedExisting: 0,
-    skippedVideoCount: 0,
-    completedTopics: totalTopics,
-  };
-
-  const documentsOnly = mode === "documents";
-  const scope = documentsOnly ? "Track documents" : "Track download";
-  const topicWord = totalTopics === 1 ? "topic" : "topics";
-
-  if (appState.trackDownloadCancelled) {
-    const target = documentsOnly ? "companion documents" : "topics";
-
-    setStatus(
-      `${scope} cancelled`,
-      `Completed ${target} remain in their track folders.`,
-    );
-
-    trackDownloadNote.textContent = `${scope} queue cancelled. Adjust settings and click Resume track to continue.`;
-
-    return;
-  }
-
-  if (haltedKind === "rate-limited") {
-    setStatus(
-      "Track download paused — rate limit reached",
-      "The media server temporarily rate-limited requests. Completed topics were kept; reload this tab or click Resume track after a few minutes.",
-    );
-
-    trackDownloadNote.textContent =
-      "Track queue paused on HTTP 429/503; completed topics were kept.";
-
-    return;
-  }
-
-  if (haltedKind === "unauthorized") {
-    setStatus(
-      "Track download paused: access denied",
-      "Sign in again and refresh the source page, then select Resume track. Completed topics are kept.",
-    );
-
-    trackDownloadNote.textContent =
-      "The server denied access to two topics. Refresh your session before resuming.";
-
-    return;
-  }
-
-  if (failures.length) {
-    const failedWord = failures.length === 1 ? "topic" : "topics";
-    const unit = documentsOnly ? "topics had documents" : "videos were";
-
-    setStatus(
-      `${scope} finished with errors`,
-      `${totalTopics - failures.length} of ${totalTopics} ${unit} saved. Refresh the affected page or click Resume track to retry.`,
-    );
-
-    const detailSuffix = failures[0] ? ` First error: ${failures[0]}.` : "";
-
-    trackDownloadNote.textContent = `${failures.length} ${failedWord} failed; completed topics were kept.${detailSuffix}`;
-
-    return;
-  }
-
-  const completedDetails = completedTrackDetails(
-    totalTopics,
-    topicWord,
-    mode,
-    finalRunStats,
-  );
-
-  setStatus(`${scope} finished`, completedDetails);
-
-  setCompletedTrackDownloadNote(
-    trackDownloadNote,
-    totalTopics,
-    topicWord,
-    finalRunStats,
-  );
 }
 
 function handleTrackTopicAttempt(
@@ -349,19 +246,18 @@ export function createTrackTopicQueue(
       return true;
     }
 
-    const rootKey = (item.folderPath?.[0] || "").trim().toLowerCase();
-    const quick = settledRoots.has(rootKey);
-
-    settledRoots.add(rootKey);
-
-    appState.trackExistingDownloads = await loadExistingDownloadsIndex(
-      item.folderPath,
-      { quick },
-    );
+    await syncTrackExistingDownloadsForTopic({
+      appState,
+      folderPath: item.folderPath,
+      settledRoots,
+      loadExistingDownloadsIndex,
+    });
 
     const activePlan = appState.activeTrackDownload ?? initialPlan;
 
     const activeMode = trackDownloadModeOrDefault(activePlan.trackDownloadMode);
+
+    trackDownloadNote.dataset.tone = "info";
 
     trackDownloadNote.textContent =
       activeMode === "documents"
@@ -386,7 +282,7 @@ export function createTrackTopicQueue(
       runStats?: TrackRunStatistics,
     ) =>
       finalizeTrackQueueStatus({
-        appState,
+        trackDownloadCancelled: appState.trackDownloadCancelled,
         trackDownloadNote,
         setStatus,
         totalTopics,
