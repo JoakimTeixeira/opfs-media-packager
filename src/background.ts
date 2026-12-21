@@ -105,18 +105,11 @@ const activeScanWorkerTabs = new Map<string, Set<number>>();
 const pendingHiddenFrameReady = new Map<string, PendingHiddenFrame>();
 const hiddenFrameProbes = new Map<string, HiddenFrameProbe>();
 
-const {
-  getTrackScan,
-  setTrackScan,
-  getTabProbe,
-  updateTrackScan,
-  incrementCheckedTopicCount,
-  markTrackScanReady,
-} = createTrackScanStore();
+const trackScanStore = createTrackScanStore();
 
 const { storeDiscoveredTopic, storeDiscoveredTopicAndAdvance } =
   createTrackTopicDiscoveryService({
-    updateTrackScan,
+    updateTrackScan: trackScanStore.updateTrackScan,
   });
 
 const INSPECT_CONCURRENCY = 10;
@@ -135,10 +128,10 @@ const { getState, synchronizePageState, clearExtensionPageState, setState } =
   createTabDetectionState();
 
 const { storeProbedStream, storeProbeSubtitles } = createTrackProbeStreamStore({
-  getTabProbe,
-  getTrackScan,
+  getTabProbe: trackScanStore.getTabProbe,
+  getTrackScan: trackScanStore.getTrackScan,
   getState,
-  updateTrackScan,
+  updateTrackScan: trackScanStore.updateTrackScan,
   storeDiscoveredTopic,
   scheduleWorkerEarlyAdvance,
 });
@@ -195,8 +188,8 @@ const { triggerProbeNavigation, advanceWorkerProbe, runHeadlessTrackScan } =
     originOfUrl,
     resolveExtraSubtitle,
     isPresent,
-    getTrackScan,
-    incrementCheckedTopicCount,
+    getTrackScan: trackScanStore.getTrackScan,
+    incrementCheckedTopicCount: trackScanStore.incrementCheckedTopicCount,
     mediaAuthorizationRuleId,
     workerRuntime,
     hiddenFrameProbes,
@@ -211,10 +204,10 @@ const { triggerProbeNavigation, advanceWorkerProbe, runHeadlessTrackScan } =
     ensureMainWorldProbeInjected,
     pauseMs,
     hiddenIframeConcurrency: HIDDEN_IFRAME_CONCURRENCY,
-    markTrackScanReady,
+    markTrackScanReady: trackScanStore.markTrackScanReady,
     activeScanWorkerTabs,
     clearWorkerEarlyAdvance,
-    getTabProbe,
+    getTabProbe: trackScanStore.getTabProbe,
     workerTabConcurrency: WORKER_TAB_CONCURRENCY,
     storeProbeSubtitles,
     extractFrameDocuments,
@@ -252,7 +245,7 @@ const { recordTrackStream } = createTrackStreamRecorder({
   mediaAuthorizationRuleId,
   hiddenFrameProbes,
   hiddenFrameKey,
-  getTabProbe,
+  getTabProbe: trackScanStore.getTabProbe,
   enqueueDetection,
   synchronizePageState,
   setState,
@@ -281,7 +274,7 @@ registerBackgroundEvents({
   recordSubtitle,
   lifecycle: {
     clearWorkerEarlyAdvance,
-    getTabProbe,
+    getTabProbe: trackScanStore.getTabProbe,
     enqueueDetection,
     clearExtensionPageState,
     synchronizePageState,
@@ -303,7 +296,7 @@ registerDownloadFilenameTargets(pendingDownloadTargets);
 const handleAsyncExport = createAsyncExportHandler(errorMessage);
 
 const { handleOpenTrackDownload } = createOpenTrackDownloadHandler({
-  getTrackScan,
+  getTrackScan: trackScanStore.getTrackScan,
   errorMessage,
 });
 
@@ -367,8 +360,8 @@ const trackScanMessageHandlers = createTrackScanMessageHandlers({
   outlineKey,
   enqueueDetection,
   synchronizePageState,
-  setTrackScan,
-  getTrackScan,
+  setTrackScan: trackScanStore.setTrackScan,
+  getTrackScan: trackScanStore.getTrackScan,
   runHeadlessTrackScan,
   errorMessage,
 });
@@ -377,6 +370,7 @@ const { refreshStreamFromSource } = createSourceStreamRefresher({
   resolveEmbedPlayerStream,
   buildProbedStream,
   mediaAuthorizationRuleId,
+  rescan: { ...trackScanStore, runHeadlessTrackScan },
 });
 
 const trackDownloadMessageHandlers = createTrackDownloadMessageHandlers({

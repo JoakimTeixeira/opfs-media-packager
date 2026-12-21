@@ -181,4 +181,104 @@ describe("source stream refresh", () => {
       }),
     ).toBeNull();
   });
+
+  it("escalates to topic rescan only after lightweight paths fail, or immediately on forceRescan", async () => {
+    const rescanned = makeStream("https://cdn.example/rescanned.m3u8");
+    const resolveEmbedPlayerStream = vi.fn(async () => null);
+    const buildProbedStream = vi.fn(async () => null);
+    const rescanTopicStream = vi.fn(async () => rescanned);
+    const fetchImpl = vi.fn(async () => new Response("nope", { status: 404 }));
+
+    const trackTopic = {
+      id: "topic-7",
+      url: "https://training.example/c/geo/sections/2/lessons/7",
+      fileTitle: "2.7 Topic",
+      folderPath: ["2. Section"],
+    };
+
+    const { refreshStreamFromSource } = createSourceStreamRefresher({
+      resolveEmbedPlayerStream,
+      buildProbedStream,
+      mediaAuthorizationRuleId: 10,
+      rescanTopicStream,
+      fetchImpl,
+    });
+
+    expect(
+      await refreshStreamFromSource({
+        embedUrl: "https://player.vimeo.com/video/12345678",
+        sourceUrl: trackTopic.url,
+        title: "2.7 Topic",
+        sourceTabId: 5,
+        trackUrl: "https://training.example/c/geo/sections/1/lessons/1",
+        trackTopic,
+      }),
+    ).toBe(rescanned);
+
+    expect(resolveEmbedPlayerStream).toHaveBeenCalledOnce();
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(rescanTopicStream).toHaveBeenCalledOnce();
+
+    resolveEmbedPlayerStream.mockClear();
+    fetchImpl.mockClear();
+    rescanTopicStream.mockClear();
+
+    expect(
+      await refreshStreamFromSource({
+        embedUrl: "https://player.vimeo.com/video/12345678",
+        sourceUrl: trackTopic.url,
+        title: "2.7 Topic",
+        sourceTabId: 5,
+        trackUrl: "https://training.example/c/geo/sections/1/lessons/1",
+        trackTopic,
+        forceRescan: true,
+      }),
+    ).toBe(rescanned);
+
+    expect(resolveEmbedPlayerStream).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(rescanTopicStream).toHaveBeenCalledOnce();
+  });
+
+  it("skips topic rescan when lightweight refresh succeeds or trackTopic is absent", async () => {
+    const fresh = makeStream("https://cdn.example/fresh.m3u8");
+    const rescanTopicStream = vi.fn(async () => null);
+
+    const { refreshStreamFromSource } = createSourceStreamRefresher({
+      resolveEmbedPlayerStream: vi.fn(async () => fresh),
+      buildProbedStream: vi.fn(async () => null),
+      mediaAuthorizationRuleId: 10,
+      rescanTopicStream,
+      fetchImpl: vi.fn(async () => new Response("nope", { status: 404 })),
+    });
+
+    expect(
+      await refreshStreamFromSource({
+        embedUrl: "https://player.vimeo.com/video/12345678",
+        sourceUrl: "https://training.example/c/geo/sections/1/lessons/1",
+        title: "Topic",
+        sourceTabId: null,
+        trackTopic: {
+          id: "topic-1",
+          url: "https://training.example/c/geo/sections/1/lessons/1",
+          fileTitle: "Topic",
+          folderPath: [],
+        },
+      }),
+    ).toBe(fresh);
+
+    expect(rescanTopicStream).not.toHaveBeenCalled();
+
+    expect(
+      await refreshStreamFromSource({
+        embedUrl: "",
+        sourceUrl: "https://training.example/c/geo/sections/1/lessons/1",
+        title: "Topic",
+        sourceTabId: null,
+        forceRescan: true,
+      }),
+    ).toBeNull();
+
+    expect(rescanTopicStream).not.toHaveBeenCalled();
+  });
 });

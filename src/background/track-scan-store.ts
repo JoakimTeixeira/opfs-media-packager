@@ -27,6 +27,10 @@ async function setTrackScan(scan: TrackScan): Promise<void> {
   await chrome.storage.session.set({ [trackScanKey(scan.id)]: scan });
 }
 
+async function removeTrackScan(scanId: string): Promise<void> {
+  await chrome.storage.session.remove(trackScanKey(scanId));
+}
+
 async function getTabProbe(tabId: number): Promise<WorkerTabProbe | null> {
   const stored = await chrome.storage.session.get(probeKey(tabId));
 
@@ -102,6 +106,7 @@ export function createTrackScanStore() {
   return Object.freeze({
     getTrackScan,
     setTrackScan,
+    removeTrackScan,
     getTabProbe,
     updateTrackScan,
     incrementCheckedTopicCount,

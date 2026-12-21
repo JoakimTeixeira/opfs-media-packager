@@ -2,6 +2,13 @@ import { extractFeaturedMediaEmbed } from "../lib/materials/topic-assets.ts";
 import { extractNestedEmbedPlayerUrl } from "../lib/media/embed-player.ts";
 import { externalRecord } from "../lib/security/external-values.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
+import type { UsableTrackTopic } from "../lib/track/track-plan.ts";
+import {
+  createTopicStreamRescanner,
+  resolveLiveSourceTab,
+  type TopicRescanDependencies,
+  type TopicRescanRequest,
+} from "./topic-stream-rescan.ts";
 import type { ProbedStream, SubtitleCandidate } from "./types.ts";
 
 const SIDEBAR_TOPIC_ROUTE =
@@ -15,11 +22,15 @@ const SPACE_ID_PATTERNS = [
   /"course_id"\s*:\s*(\d+)/i,
 ];
 
-interface SourceStreamRefreshRequest {
+export interface SourceStreamRefreshRequest {
   readonly embedUrl: string;
   readonly sourceUrl: string;
   readonly title: string;
   readonly sourceTabId: number | null;
+  readonly trackUrl?: string;
+  readonly trackTopic?: UsableTrackTopic;
+  readonly isPrimary?: boolean;
+  readonly forceRescan?: boolean;
 }
 
 interface SourceStreamRefreshDependencies {
@@ -40,6 +51,10 @@ interface SourceStreamRefreshDependencies {
     sourceTabId?: number | null,
   ) => Promise<ProbedStream | null>;
   readonly mediaAuthorizationRuleId: number;
+  readonly rescanTopicStream?: (
+    request: TopicRescanRequest,
+  ) => Promise<ProbedStream | null>;
+  readonly rescan?: Omit<TopicRescanDependencies, "resolveSourceTab">;
   readonly fetchImpl?: typeof fetch;
 }
 
@@ -106,8 +121,19 @@ export function createSourceStreamRefresher({
   resolveEmbedPlayerStream,
   buildProbedStream,
   mediaAuthorizationRuleId,
+  rescanTopicStream,
+  rescan,
   fetchImpl = fetch,
 }: SourceStreamRefreshDependencies) {
+  const activeRescanner =
+    rescanTopicStream ??
+    (rescan
+      ? createTopicStreamRescanner({
+          ...rescan,
+          resolveSourceTab: resolveLiveSourceTab,
+        }).rescanTopicStream
+      : undefined);
+
   async function resolveFromPayload(
     payload: unknown,
     request: SourceStreamRefreshRequest,
@@ -197,9 +223,30 @@ export function createSourceStreamRefresher({
     });
   }
 
+  async function rescanFromTrack(
+    request: SourceStreamRefreshRequest,
+  ): Promise<ProbedStream | null> {
+    if (!activeRescanner || !request.trackTopic) {
+      return null;
+    }
+
+    return activeRescanner({
+      trackTopic: request.trackTopic,
+      trackUrl: request.trackUrl ?? "",
+      sourceTabId: request.sourceTabId,
+      sourceUrl: request.sourceUrl,
+      embedUrl: request.embedUrl,
+      isPrimary: request.isPrimary !== false,
+    });
+  }
+
   async function refreshStreamFromSource(
     request: SourceStreamRefreshRequest,
   ): Promise<ProbedStream | null> {
+    if (request.forceRescan) {
+      return rescanFromTrack(request);
+    }
+
     if (request.embedUrl) {
       const direct = await resolveEmbedPlayerStream(
         request.embedUrl,
@@ -215,7 +262,13 @@ export function createSourceStreamRefresher({
       }
     }
 
-    return refreshFromSourcePage(request);
+    const fromPage = await refreshFromSourcePage(request);
+
+    if (fromPage) {
+      return fromPage;
+    }
+
+    return rescanFromTrack(request);
   }
 
   return Object.freeze({ refreshStreamFromSource });

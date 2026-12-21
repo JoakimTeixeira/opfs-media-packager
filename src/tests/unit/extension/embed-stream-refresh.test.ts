@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  applyRefreshedExtraVideoToPlan,
   applyRefreshedPrimaryVideoToPlan,
   isTrackVideoManifestExpiring,
   refreshTrackVideoEmbedStream,
@@ -175,5 +176,81 @@ describe("embed stream refresh", () => {
       title: "2.7 Clustering",
       sourceTabId: 4,
     });
+  });
+
+  it("includes trackTopic metadata when available and updates extra videos in place", async () => {
+    const trackTopic = {
+      id: "topic-2",
+      url: "https://training.example/c/geo/sections/2/lessons/7",
+      fileTitle: "2.7 Clustering",
+      folderPath: ["2. Section"],
+    };
+
+    const sendMessage = vi.fn(async () => ({
+      stream: {
+        url: "https://cdn.example/fresh-extra.m3u8",
+        embedUrl: "https://player.vimeo.com/video/33333333",
+        kind: "master",
+        qualityOptions: [],
+        subtitles: [],
+      },
+    }));
+
+    vi.stubGlobal("chrome", { runtime: { sendMessage } });
+
+    const plan = {
+      title: "GEO",
+      trackUrl: "https://training.example/c/geo/sections/1/lessons/1",
+      sourceTabId: 8,
+      topics: [
+        {
+          topicIndex: 2,
+          url: "https://cdn.example/primary.m3u8",
+          trackTopic,
+          extraVideos: [
+            {
+              url: "https://cdn.example/stale-extra.m3u8",
+              title: "Bonus",
+            },
+            {
+              url: "https://cdn.example/other-extra.m3u8",
+              title: "Keep",
+            },
+          ],
+        },
+      ],
+    };
+
+    const refreshed = await refreshTrackVideoEmbedStream(
+      { topicIndex: 2, url: "https://cdn.example/stale-extra.m3u8" },
+      plan,
+      { isPrimary: false, forceRescan: true },
+    );
+
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: "refresh-embed-stream",
+      embedUrl: "",
+      sourceUrl: "",
+      title: "",
+      sourceTabId: 8,
+      trackTopic,
+      trackUrl: "https://training.example/c/geo/sections/1/lessons/1",
+      isPrimary: false,
+      forceRescan: true,
+    });
+
+    const updatedPlan = applyRefreshedExtraVideoToPlan(
+      plan,
+      refreshed!,
+      "https://cdn.example/stale-extra.m3u8",
+    );
+
+    expect(updatedPlan?.topics?.[0]?.extraVideos?.[0]?.url).toBe(
+      "https://cdn.example/fresh-extra.m3u8",
+    );
+
+    expect(updatedPlan?.topics?.[0]?.extraVideos?.[1]?.url).toBe(
+      "https://cdn.example/other-extra.m3u8",
+    );
   });
 });

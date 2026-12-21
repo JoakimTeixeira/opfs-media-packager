@@ -10,6 +10,7 @@ import type {
   TrackResourceKind,
   TrackResourceStatus,
 } from "../lib/downloads/track-resources.ts";
+import type { UsableTrackTopic } from "../lib/track/track-plan.ts";
 import type { DownloadedDocumentRecord } from "./document-types.ts";
 
 export type TrackTopicFailureKind = RemuxErrorKind;
@@ -74,11 +75,13 @@ export interface TrackTopicDownload {
   readonly qualityOptions?: readonly VideoQualityOption[];
   readonly subtitles?: readonly KnownSubtitleTrack[];
   readonly documents?: TopicCompanionDocuments;
+  readonly trackTopic?: UsableTrackTopic;
 }
 
 export interface TrackDownloadPlan {
   readonly title?: string;
   readonly sourceTabId?: number | null;
+  readonly trackUrl?: string;
   readonly topics?: readonly TrackTopicDownload[];
   readonly completedTopicIndices?: readonly number[];
   readonly outputFormat?: OutputFormat;
