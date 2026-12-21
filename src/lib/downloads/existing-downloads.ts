@@ -156,6 +156,42 @@ export function hasExistingDownload(
 }
 
 /**
+ * Returns the active in-progress Chrome download matching the target relative
+ * folder + filename, if one exists.
+ */
+export function findInProgressDownload(
+  items: readonly ExistingDownloadCandidate[],
+  relativePath: string,
+): ExistingDownloadCandidate | null {
+  const normalizedTarget = normalizeDownloadPath(relativePath);
+
+  if (!normalizedTarget) {
+    return null;
+  }
+
+  for (const item of items) {
+    if (
+      item.state !== "in_progress" ||
+      typeof item.id !== "number" ||
+      !item.filename
+    ) {
+      continue;
+    }
+
+    const normalizedFilename = normalizeDownloadPath(item.filename);
+
+    if (
+      normalizedFilename === normalizedTarget ||
+      normalizedFilename.endsWith(`/${normalizedTarget}`)
+    ) {
+      return item;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Resolves an already-downloaded filename when the exact file extension is not
  * yet known until HTTP headers arrive (such as extensionless image assets).
  */

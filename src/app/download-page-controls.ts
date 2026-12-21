@@ -233,6 +233,10 @@ export function createDownloadPageControls({
   chrome.storage.session
     .get("lastDownloadRun")
     .then((stored) => {
+      if (appState.trackRunActive || appState.activeTrackDownload) {
+        return;
+      }
+
       const previous = stored.lastDownloadRun as ActiveDownloadJob | undefined;
 
       if (previous?.state === "running" || previous?.state === "interrupted") {

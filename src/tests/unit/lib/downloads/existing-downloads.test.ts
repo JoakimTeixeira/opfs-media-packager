@@ -6,6 +6,7 @@ import {
   buildExistingDownloadMap,
   existingDownloadQueryTerms,
   findExistingFilenameByExtensions,
+  findInProgressDownload,
   hasExistingDownload,
   normalizeDownloadPath,
   settleExistingDownloadIndex,
@@ -354,4 +355,32 @@ test("should wait for the browser to report deleted downloads before indexing", 
   assert.equal(settledMap.paths.size, 1);
   assert.equal(settledMap.pathsById.has(21), false);
   assert.equal(settledMap.pathsById.has(22), true);
+});
+
+test("should find an active in-progress Chrome download matching the target path", () => {
+  const candidates = [
+    { id: 1, filename: "C:\\Downloads\\HLS\\1.1 Done.mp4", state: "complete" },
+    {
+      id: 2,
+      filename: "C:\\Downloads\\HLS\\1.2 Fail.mp4",
+      state: "interrupted",
+    },
+    { filename: "C:\\Downloads\\HLS\\1.3 NoId.mp4", state: "in_progress" },
+    {
+      id: 3,
+      filename: "C:\\Downloads\\HLS\\1.4 Big.mp4",
+      state: "in_progress",
+    },
+  ];
+
+  assert.equal(findInProgressDownload(candidates, "HLS/1.4 Big.mp4")?.id, 3);
+
+  assert.equal(
+    findInProgressDownload(candidates, "c:/downloads/hls/1.4 big.mp4")?.id,
+    3,
+  );
+
+  assert.equal(findInProgressDownload(candidates, "HLS/1.1 Done.mp4"), null);
+  assert.equal(findInProgressDownload(candidates, "HLS/1.2 Fail.mp4"), null);
+  assert.equal(findInProgressDownload(candidates, ""), null);
 });

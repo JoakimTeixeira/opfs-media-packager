@@ -293,6 +293,12 @@ function createRunner() {
   };
 
   const unsubscribe = vi.fn();
+  const cancelBackgroundRefresh = vi.fn();
+
+  const refreshExistingDownloadsInBackground = vi.fn(() => ({
+    promise: Promise.resolve(0),
+    cancel: cancelBackgroundRefresh,
+  }));
 
   const dependencies = {
     appState,
@@ -301,6 +307,7 @@ function createRunner() {
     updateDownloadButtonLabel: vi.fn(),
     subscribeExistingDownloadEvictions: () => unsubscribe,
     loadExistingDownloadsIndex: vi.fn(async () => new Set<string>()),
+    refreshExistingDownloadsInBackground,
     seedCompletedTrackDocuments: vi.fn(),
     withDownloadTabKeepAlive: async <Result>(
       operation: () => Promise<Result>,
@@ -313,6 +320,7 @@ function createRunner() {
   return {
     ...dependencies,
     unsubscribe,
+    cancelBackgroundRefresh,
     runner: createTrackDownloadRunner(dependencies),
   };
 }
@@ -332,8 +340,14 @@ describe("track download runner", () => {
 
     expect(services.loadExistingDownloadsIndex).toHaveBeenCalledWith(
       ["Course"],
-      { quick: false },
+      { quick: true },
     );
+
+    expect(services.refreshExistingDownloadsInBackground).toHaveBeenCalledWith([
+      "Course",
+    ]);
+
+    expect(services.cancelBackgroundRefresh).toHaveBeenCalledOnce();
 
     expect(services.processTrackQueueTopic).toHaveBeenCalledTimes(3);
     expect(services.seedCompletedTrackDocuments).toHaveBeenCalledOnce();

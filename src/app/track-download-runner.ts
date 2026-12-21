@@ -27,6 +27,11 @@ interface TrackDownloadRunnerState {
   trackFolderSegments: readonly string[];
 }
 
+interface BackgroundRefreshHandle {
+  readonly promise: Promise<number>;
+  readonly cancel: () => void;
+}
+
 interface TrackDownloadRunnerDependencies {
   readonly appState: TrackDownloadRunnerState;
   readonly trackDownloadNote: HTMLElement;
@@ -37,6 +42,9 @@ interface TrackDownloadRunnerDependencies {
     folderPath?: readonly string[],
     options?: { readonly quick?: boolean },
   ) => Promise<Set<string>>;
+  readonly refreshExistingDownloadsInBackground?: (
+    folderPath?: readonly string[],
+  ) => BackgroundRefreshHandle;
   readonly seedCompletedTrackDocuments: (
     topics: readonly TrackTopicDownload[],
     completedIndices: ReadonlySet<number>,
@@ -69,6 +77,7 @@ export function createTrackDownloadRunner(
     updateDownloadButtonLabel,
     subscribeExistingDownloadEvictions,
     loadExistingDownloadsIndex,
+    refreshExistingDownloadsInBackground,
     seedCompletedTrackDocuments,
     withDownloadTabKeepAlive,
     processTrackQueueTopic,
@@ -124,15 +133,89 @@ export function createTrackDownloadRunner(
     const unsubscribeEvictions = subscribeExistingDownloadEvictions();
     const settledRoots = new Set<string>();
 
+    const backgroundRefreshHolder: { handle: BackgroundRefreshHandle | null } =
+      { handle: null };
+
+    const processedThisRun: TrackTopicDownload[] = [];
+
+    const runTopicPass = async (recordProcessed: boolean): Promise<void> => {
+      for (const [index, item] of topics.entries()) {
+        if (appState.trackDownloadCancelled) {
+          break;
+        }
+
+        if (
+          recordProcessed &&
+          !isTopicAlreadyCompleted(item, appState.trackCompletedIndices)
+        ) {
+          processedThisRun.push(item);
+        }
+
+        const shouldContinue = await processTrackQueueTopic({
+          index,
+          item,
+          totalTopics: topics.length,
+          initialPlan,
+          queueState,
+          runStats,
+          failures,
+          settledRoots,
+        });
+
+        if (!shouldContinue) {
+          break;
+        }
+      }
+    };
+
+    const reconcileEvictedDownloads = async (): Promise<void> => {
+      if (
+        appState.trackDownloadCancelled ||
+        queueState.haltedKind ||
+        !backgroundRefreshHolder.handle
+      ) {
+        return;
+      }
+
+      const evictedCount = await backgroundRefreshHolder.handle.promise;
+
+      if (evictedCount <= 0 || appState.trackDownloadCancelled) {
+        return;
+      }
+
+      for (const topic of processedThisRun) {
+        if (typeof topic.topicIndex === "number") {
+          appState.trackCompletedIndices.delete(topic.topicIndex);
+        }
+      }
+
+      appState.trackDownloadedDocumentsByKey.clear();
+
+      seedCompletedTrackDocuments(
+        topics,
+        appState.trackCompletedIndices,
+        appState.trackDownloadedDocumentsByKey,
+      );
+
+      runStats.downloaded = 0;
+      runStats.skippedExisting = 0;
+      runStats.skippedVideoCount = 0;
+      runStats.completedTopics = 0;
+      await runTopicPass(false);
+    };
+
     try {
       await withDownloadTabKeepAlive(async () => {
         if (firstPendingTopic) {
           appState.trackExistingDownloads = await loadExistingDownloadsIndex(
             initialFolderPath,
-            { quick: false },
+            { quick: true },
           );
 
           settledRoots.add((initialFolderPath?.[0] || "").trim().toLowerCase());
+
+          backgroundRefreshHolder.handle =
+            refreshExistingDownloadsInBackground?.(initialFolderPath) ?? null;
 
           seedCompletedTrackDocuments(
             topics,
@@ -141,28 +224,11 @@ export function createTrackDownloadRunner(
           );
         }
 
-        for (const [index, item] of topics.entries()) {
-          if (appState.trackDownloadCancelled) {
-            break;
-          }
-
-          const shouldContinue = await processTrackQueueTopic({
-            index,
-            item,
-            totalTopics: topics.length,
-            initialPlan,
-            queueState,
-            runStats,
-            failures,
-            settledRoots,
-          });
-
-          if (!shouldContinue) {
-            break;
-          }
-        }
+        await runTopicPass(true);
+        await reconcileEvictedDownloads();
       });
     } finally {
+      backgroundRefreshHolder.handle?.cancel();
       unsubscribeEvictions();
       appState.trackRunActive = false;
       appState.trackFolderSegments = [];

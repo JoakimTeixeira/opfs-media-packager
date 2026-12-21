@@ -28,6 +28,10 @@ export function createBrowserDownloadService({
     targetFilename: string,
     signal?: AbortSignal,
   ) => Promise<string>;
+  readonly monitorDownload: (
+    downloadId: number,
+    signal?: AbortSignal,
+  ) => Promise<void>;
   readonly withTabKeepAlive: <T>(task: () => Promise<T>) => Promise<T>;
 } {
   const runRegisteredDownload = async (
@@ -132,7 +136,14 @@ export function createBrowserDownloadService({
     }
   };
 
-  return { save, runRegisteredDownload, withTabKeepAlive };
+  const monitorDownload = async (
+    downloadId: number,
+    signal?: AbortSignal,
+  ): Promise<void> => {
+    await waitForBrowserDownload(downloadId, signal, updateProgress);
+  };
+
+  return { save, runRegisteredDownload, monitorDownload, withTabKeepAlive };
 }
 
 function setDownloadTabKeepAlive(keepAlive: boolean): Promise<void> {

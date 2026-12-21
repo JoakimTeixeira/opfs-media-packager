@@ -237,4 +237,94 @@ describe("existing download index recovery", () => {
     expect(() => service.subscribeExistingDownloadEvictions()()).not.toThrow();
     expect(() => service.recordDownloadedRelativePath("")).not.toThrow();
   });
+
+  it("refreshes existing downloads silently in the background and respects cancellation", async () => {
+    vi.useFakeTimers();
+
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          id: 1,
+          filename: "C:/Downloads/Course/Section/Old.mp4",
+          state: "complete",
+          exists: true,
+        },
+      ])
+      .mockResolvedValue([]);
+
+    vi.stubGlobal("chrome", { downloads: { search } });
+
+    const appState = {
+      downloadSubfolder: "Course",
+      trackExistingDownloads: new Set(["c:/downloads/course/section/old.mp4"]),
+      trackExistingDownloadPathsById: new Map([
+        [1, "c:/downloads/course/section/old.mp4"],
+      ]),
+    };
+
+    const setStatus = vi.fn();
+
+    const service = createExistingDownloadIndexService({
+      appState,
+      currentDownloadSubfolder: () => "Course",
+      setStatus,
+    });
+
+    const firstRefresh = service.refreshExistingDownloadsInBackground([
+      "Section",
+    ]);
+
+    await vi.runAllTimersAsync();
+    expect(await firstRefresh.promise).toBe(1);
+    expect(setStatus).not.toHaveBeenCalled();
+    expect(appState.trackExistingDownloads.size).toBe(0);
+
+    appState.trackExistingDownloads.add("c:/downloads/course/section/keep.mp4");
+
+    const secondRefresh = service.refreshExistingDownloadsInBackground([
+      "Section",
+    ]);
+
+    secondRefresh.cancel();
+    await vi.runAllTimersAsync();
+    expect(await secondRefresh.promise).toBe(0);
+    expect(appState.trackExistingDownloads.size).toBe(1);
+  });
+
+  it("finds active in-progress Chrome downloads matching the target path", async () => {
+    const search = vi.fn(async () => [
+      {
+        id: 44,
+        filename: "C:\\Downloads\\Course\\Section\\Large.mp4",
+        state: "in_progress",
+      },
+    ]);
+
+    vi.stubGlobal("chrome", { downloads: { search } });
+
+    const appState = {
+      downloadSubfolder: "Course",
+      trackExistingDownloads: null,
+      trackExistingDownloadPathsById: new Map<number, string>(),
+    };
+
+    const service = createExistingDownloadIndexService({
+      appState,
+      currentDownloadSubfolder: () => "Course",
+      setStatus: vi.fn(),
+    });
+
+    const match = await service.findInProgressDownload(
+      "Large.mp4",
+      "Course/Section",
+    );
+
+    expect(match).toEqual({
+      id: 44,
+      filename: "C:\\Downloads\\Course\\Section\\Large.mp4",
+    });
+
+    expect(search).toHaveBeenCalledWith({ state: "in_progress", limit: 0 });
+  });
 });

@@ -86,6 +86,8 @@ const {
 
 const {
   loadExistingDownloadsIndex,
+  refreshExistingDownloadsInBackground,
+  findInProgressDownload,
   subscribeExistingDownloadEvictions,
   isAlreadyDownloadedFile,
   recordDownloadedRelativePath,
@@ -113,6 +115,7 @@ const {
   refreshOverallProgress: refreshTrackResourceProgress,
   saveBrowserDownload,
   runRegisteredBrowserDownload,
+  monitorBrowserDownload,
   withDownloadTabKeepAlive,
   fetchText,
   fetchSegment,
@@ -242,6 +245,8 @@ const { downloadDirectTrackVideo, runHlsTrackVideo } =
       container,
     },
     isAlreadyDownloadedFile,
+    findInProgressDownload,
+    monitorBrowserDownload,
     subtitleText,
     saveBrowserDownload,
     currentDownloadSubfolder,
@@ -294,6 +299,7 @@ const { runTrackDownloads } = createTrackDownloadRunner({
   updateDownloadButtonLabel,
   subscribeExistingDownloadEvictions,
   loadExistingDownloadsIndex,
+  refreshExistingDownloadsInBackground,
   seedCompletedTrackDocuments,
   withDownloadTabKeepAlive,
   processTrackQueueTopic,

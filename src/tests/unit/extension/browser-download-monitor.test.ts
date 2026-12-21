@@ -114,3 +114,51 @@ test("should remove the listener when the initial state lookup fails", async () 
   await expect(waitForBrowserDownload(7)).rejects.toThrow("lookup failed");
   expect(api.removeListener).toHaveBeenCalledOnce();
 });
+
+test("should poll progress for large active downloads and preserve totalBytes across partial deltas", async () => {
+  vi.useFakeTimers();
+
+  const snapshots: Partial<chrome.downloads.DownloadItem>[] = [
+    { id: 9, state: "in_progress", bytesReceived: 100, totalBytes: 1000 },
+    { id: 9, state: "in_progress", bytesReceived: 600, totalBytes: 0 },
+    { id: 9, state: "complete", bytesReceived: 1000, totalBytes: 1000 },
+  ];
+
+  const pollState = { index: 0 };
+
+  const api = downloadsMock(async () => {
+    const item = snapshots[Math.min(pollState.index, snapshots.length - 1)];
+
+    pollState.index += 1;
+
+    return [item];
+  });
+
+  const reports: number[][] = [];
+
+  const download = waitForBrowserDownload(9, undefined, (received, total) => {
+    reports.push([received, total]);
+  });
+
+  await Promise.resolve();
+
+  api.emit({
+    id: 9,
+    bytesReceived: { current: 250, previous: 100 },
+  } as chrome.downloads.DownloadDelta);
+
+  await vi.advanceTimersByTimeAsync(1500);
+  await vi.advanceTimersByTimeAsync(1500);
+
+  await expect(download).resolves.toMatchObject({ id: 9, state: "complete" });
+  expect(api.removeListener).toHaveBeenCalledOnce();
+
+  expect(reports).toEqual([
+    [100, 1000],
+    [250, 1000],
+    [600, 1000],
+    [1000, 1000],
+  ]);
+
+  vi.useRealTimers();
+});
