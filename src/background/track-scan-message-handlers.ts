@@ -1,4 +1,8 @@
-import { boundedText, validTabId } from "../lib/security/security.ts";
+import {
+  boundedText,
+  safeMediaUrl,
+  validTabId,
+} from "../lib/security/security.ts";
 import { externalRecord } from "../lib/security/external-values.ts";
 import { isTrustedTrackSender } from "../lib/security/extension-messages.ts";
 import type {
@@ -134,6 +138,8 @@ export function createTrackScanMessageHandlers({
         ? message.sourceTabId
         : null;
 
+      const trackUrl = safeMediaUrl(outlineRecord?.pageUrl);
+
       const scan: TrackScan = {
         id: crypto.randomUUID(),
         title: typeof rawTitle === "string" && rawTitle ? rawTitle : "Track",
@@ -143,6 +149,7 @@ export function createTrackScanMessageHandlers({
         currentTopicIndex: null,
         status: "scanning",
         sourceTabId,
+        ...(trackUrl ? { trackUrl } : {}),
         startedAt: Date.now(),
       };
 

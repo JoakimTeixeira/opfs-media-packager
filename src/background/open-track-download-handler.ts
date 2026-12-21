@@ -11,7 +11,11 @@ import {
   trackQualityPreferenceOrDefault,
 } from "../lib/downloads/download-preferences.ts";
 import type { ExternalRecord } from "../lib/security/external-values.ts";
-import type { RuntimeMessageResponse, TrackScan } from "./types.ts";
+import type {
+  DiscoveredTopicStream,
+  RuntimeMessageResponse,
+  TrackScan,
+} from "./types.ts";
 
 interface OpenTrackDownloadDependencies {
   readonly getTrackScan: (scanId: string) => Promise<TrackScan | null>;
@@ -67,15 +71,26 @@ function selectDownloadableTopics(scan: TrackScan, message: ExternalRecord) {
   return { trackDownloadMode, queuedTopics };
 }
 
+function withRescanReference(scan: TrackScan, item: DiscoveredTopicStream) {
+  const trackTopic = scan.topics?.[item.topicIndex];
+
+  return trackTopic ? { ...item, trackTopic } : item;
+}
+
 function buildTrackDownloadRecord(
   scan: TrackScan,
   message: ExternalRecord,
   selection: ReturnType<typeof selectDownloadableTopics>,
 ) {
+  const trackUrl = scan.trackUrl || scan.topics?.[0]?.url;
+
   return {
     title: scan.title,
-    topics: selection.queuedTopics,
+    topics: selection.queuedTopics.map((item) =>
+      withRescanReference(scan, item),
+    ),
     sourceTabId: scan.sourceTabId ?? null,
+    ...(trackUrl ? { trackUrl } : {}),
     completedTopicIndices: [],
     trackDownloadMode: selection.trackDownloadMode,
     outputFormat: outputFormatOrDefault(

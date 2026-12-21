@@ -2,6 +2,12 @@ import {
   externalRecord,
   type ExternalRecord,
 } from "../lib/security/external-values.ts";
+import { safeMediaUrl } from "../lib/security/security.ts";
+import {
+  usableTrackTopics,
+  type UsableTrackTopic,
+} from "../lib/track/track-plan.ts";
+import type { SourceStreamRefreshRequest } from "./source-stream-refresh.ts";
 import type {
   ProbedStream,
   RuntimeMessageHandler,
@@ -41,12 +47,9 @@ interface TrackDownloadMessageDependencies {
     fallbackText?: string,
     sourceTabId?: number | null,
   ) => Promise<ProbedStream | null>;
-  readonly refreshStreamFromSource?: (request: {
-    readonly embedUrl: string;
-    readonly sourceUrl: string;
-    readonly title: string;
-    readonly sourceTabId: number | null;
-  }) => Promise<ProbedStream | null>;
+  readonly refreshStreamFromSource?: (
+    request: SourceStreamRefreshRequest,
+  ) => Promise<ProbedStream | null>;
   readonly mediaAuthorizationRuleId?: number;
 }
 
@@ -96,6 +99,44 @@ async function updateTrackDownloadPreferences(
   await chrome.storage.session.set({
     [key]: mergeTrackDownloadPreferences(current, message),
   });
+}
+
+function parseRefreshTrackTopic(rawTopic: unknown): UsableTrackTopic | null {
+  const record = externalRecord(rawTopic);
+
+  if (!record || !safeMediaUrl(record.url)) {
+    return null;
+  }
+
+  return usableTrackTopics([record])[0] ?? null;
+}
+
+function buildRefreshRequest(
+  message: ExternalRecord,
+): SourceStreamRefreshRequest {
+  const embedUrl = typeof message.embedUrl === "string" ? message.embedUrl : "";
+
+  const sourceUrl =
+    typeof message.sourceUrl === "string" ? message.sourceUrl : "";
+
+  const title = typeof message.title === "string" ? message.title : "";
+
+  const sourceTabId =
+    typeof message.sourceTabId === "number" ? message.sourceTabId : null;
+
+  const trackUrl = safeMediaUrl(message.trackUrl);
+  const trackTopic = parseRefreshTrackTopic(message.trackTopic);
+
+  return {
+    embedUrl,
+    sourceUrl,
+    title,
+    sourceTabId,
+    ...(trackUrl ? { trackUrl } : {}),
+    ...(trackTopic ? { trackTopic } : {}),
+    ...(message.isPrimary === false ? { isPrimary: false } : {}),
+    ...(message.forceRescan === true ? { forceRescan: true } : {}),
+  };
 }
 
 export function createTrackDownloadMessageHandlers({
@@ -151,44 +192,35 @@ export function createTrackDownloadMessageHandlers({
       return true;
     },
     "refresh-embed-stream"(message, _sender, sendResponse) {
-      const embedUrl =
-        typeof message.embedUrl === "string" ? message.embedUrl : "";
+      const request = buildRefreshRequest(message);
 
-      const sourceUrl =
-        typeof message.sourceUrl === "string" ? message.sourceUrl : "";
-
-      const title = typeof message.title === "string" ? message.title : "";
-
-      const sourceTabId =
-        typeof message.sourceTabId === "number" ? message.sourceTabId : null;
-
-      if (!embedUrl && !sourceUrl) {
+      if (!request.embedUrl && !request.sourceUrl && !request.trackTopic) {
         sendResponse({ stream: null });
 
         return false;
       }
 
       if (refreshStreamFromSource) {
-        refreshStreamFromSource({ embedUrl, sourceUrl, title, sourceTabId })
+        refreshStreamFromSource(request)
           .then((stream) => sendResponse({ stream }))
           .catch(() => sendResponse({ stream: null }));
 
         return true;
       }
 
-      if (!embedUrl || !resolveEmbedPlayerStream) {
+      if (!request.embedUrl || !resolveEmbedPlayerStream) {
         sendResponse({ stream: null });
 
         return false;
       }
 
       resolveEmbedPlayerStream(
-        embedUrl,
-        sourceUrl,
+        request.embedUrl,
+        request.sourceUrl,
         [],
         mediaAuthorizationRuleId,
-        title,
-        sourceTabId,
+        request.title,
+        request.sourceTabId,
       )
         .then((stream) => sendResponse({ stream }))
         .catch(() => sendResponse({ stream: null }));

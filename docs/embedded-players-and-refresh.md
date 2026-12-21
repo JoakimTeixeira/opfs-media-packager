@@ -102,7 +102,13 @@ Repeated supplementary links inside a Track are cached per address during Tier 1
 
 Suppose you scan a 30-video Track in the morning, pause halfway, and click resume that evening. The temporary ticket inside each remaining HLS manifest URL (such as `/exp=1700000000~acl=...`, where `1700000000` is a Unix timestamp counting seconds since 1970, or `?expires=...`) has expired, so the server replies HTTP `403` (Forbidden) or `410` (Gone).
 
-Before starting a queued video (proactive check) or right after a fetch failure (reactive check), the extension checks whether the signed URL has expired or sits within a 60-second safety buffer. When it needs a fresh ticket, it fetches a new stream address and updates only that queued Topic without resetting any completed Topics.
+Before starting a queued video (proactive check) or right after a fetch failure (reactive check), the extension checks whether the signed URL has expired or sits within a 60-second safety buffer. When it needs a fresh ticket, it escalates in order:
+
+1. Ask the saved embedded player address for a fresh stream.
+2. Read the original Topic page for an updated embed or HLS link.
+3. Run a single-Topic re-scan through the same scan tiers (hidden same-origin frame, then minimized window), falling back to the saved Track starting link if the Topic's own link no longer resolves.
+
+If a proactively refreshed link still fails during download, the queue gets one more reactive retry that jumps straight to the single-Topic re-scan. Every refreshed link (primary and extra videos) is written back to the active Track plan so resuming later starts from fresh URLs without resetting any completed Topics.
 
 ```mermaid
 sequenceDiagram
@@ -114,15 +120,18 @@ sequenceDiagram
   alt Saved embed URL still works
     Queue->>Host: Request fresh stream from embedded player
     Host-->>Queue: Fresh signed manifest URL
-  else Embed URL missing or failed
+  else Original Topic page provides a link
     Queue->>Host: Read original Topic page for updated stream link
     Host-->>Queue: Updated signed manifest URL
+  else Lightweight refresh fails
+    Queue->>Host: Re-scan Topic (frame then minimized window, Track link fallback)
+    Host-->>Queue: Refreshed signed manifest URL
   end
-  Queue->>Queue: Swap URL on queued Topic only
+  Queue->>Queue: Save fresh URL for this video on the active Track plan
   Queue-->>Person: Continue download with completed Topics preserved
 ```
 
-_Figure: Resuming a Track replaces expired signed manifest URLs in place using the embedded player first and the original Topic page as fallback._
+_Figure: Resuming a Track replaces expired signed manifest URLs in place by escalating from the embedded player to the Topic page to a single-Topic re-scan (with the Track link as fallback), saving refreshed links back to the plan._
 
 While a Track download run is active, download controls stay locked so a second run cannot race the queue. When the run ends, the countdown clears and the first failure reason appears in the summary.
 

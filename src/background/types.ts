@@ -119,6 +119,7 @@ export interface TrackScan {
   readonly status: "scanning" | "ready";
   readonly rateLimited?: boolean;
   readonly sourceTabId?: number | null;
+  readonly trackUrl?: string;
   readonly startedAt: number;
 }
 

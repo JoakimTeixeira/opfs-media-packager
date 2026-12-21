@@ -98,7 +98,7 @@ function workerScanStartDetails(
     probe: Object.freeze({
       scanId,
       workerWindowId,
-      trackUrl: scan.topics[0]?.url || firstTopic.url,
+      trackUrl: scan.trackUrl || scan.topics[0]?.url || firstTopic.url,
       unresolvedLinks,
       queue: unresolvedIndices,
       queuePos: 0,
