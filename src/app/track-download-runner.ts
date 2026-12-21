@@ -124,23 +124,23 @@ export function createTrackDownloadRunner(
     const unsubscribeEvictions = subscribeExistingDownloadEvictions();
     const settledRoots = new Set<string>();
 
-    if (firstPendingTopic) {
-      appState.trackExistingDownloads = await loadExistingDownloadsIndex(
-        initialFolderPath,
-        { quick: false },
-      );
-
-      settledRoots.add((initialFolderPath?.[0] || "").trim().toLowerCase());
-
-      seedCompletedTrackDocuments(
-        topics,
-        appState.trackCompletedIndices,
-        appState.trackDownloadedDocumentsByKey,
-      );
-    }
-
     try {
       await withDownloadTabKeepAlive(async () => {
+        if (firstPendingTopic) {
+          appState.trackExistingDownloads = await loadExistingDownloadsIndex(
+            initialFolderPath,
+            { quick: false },
+          );
+
+          settledRoots.add((initialFolderPath?.[0] || "").trim().toLowerCase());
+
+          seedCompletedTrackDocuments(
+            topics,
+            appState.trackCompletedIndices,
+            appState.trackDownloadedDocumentsByKey,
+          );
+        }
+
         for (const [index, item] of topics.entries()) {
           if (appState.trackDownloadCancelled) {
             break;

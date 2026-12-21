@@ -44,6 +44,7 @@ const {
   trackResourceCount,
   trackOverallProgressBar,
   trackResourceList,
+  downloadCard,
   sourceHost,
   videoTitle,
   formatNote,
@@ -95,7 +96,7 @@ const {
 });
 
 function setFailure(title: string, error: unknown): void {
-  setStatus(title, userError(error));
+  setStatus(title, userError(error), "error");
 }
 
 updateOutputNote();
@@ -356,6 +357,7 @@ const trackDownloadId = downloadRequestParameters.get("track");
 initializeDownloadRequestHandoffs({
   appState,
   elements: {
+    downloadCard,
     videoTitle,
     sourceHost,
     container,

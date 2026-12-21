@@ -9,10 +9,13 @@ import {
   trackQualityPreferenceFromLabel,
 } from "../lib/downloads/download-preferences.ts";
 import { clampConcurrency } from "../lib/downloads/segments.ts";
+import { inferStatusTone, type StatusTone } from "./status-tone.ts";
 
 interface DownloadPageStateDependencies {
   readonly appState: DownloadPageState;
   readonly elements: {
+    readonly downloadCard: HTMLElement;
+    readonly statusPanel: HTMLElement;
     readonly message: HTMLElement;
     readonly details: HTMLElement;
     readonly analyzeButton: HTMLButtonElement;
@@ -114,9 +117,14 @@ export function createDownloadPageStateService({
       .catch(() => {});
   }
 
-  function setStatus(nextMessage: string, nextDetails = ""): void {
+  function setStatus(
+    nextMessage: string,
+    nextDetails = "",
+    tone?: StatusTone,
+  ): void {
     elements.message.textContent = nextMessage;
     elements.details.textContent = nextDetails;
+    elements.statusPanel.dataset.tone = tone ?? inferStatusTone(nextMessage);
   }
 
   function persistRun(update: Partial<ActiveDownloadJob>): void {
@@ -160,6 +168,16 @@ export function createDownloadPageStateService({
       busy &&
       appState.trackRunActive &&
       appState.trackVideoActive
+    );
+
+    elements.downloadCard.dataset.trackRunning = String(
+      appState.trackRunActive,
+    );
+
+    elements.downloadCard.dataset.trackComplete = String(
+      !appState.trackRunActive &&
+        !hasResumableTrackPlan() &&
+        elements.downloadCard.dataset.mode === "track",
     );
 
     updateDownloadButtonLabel();

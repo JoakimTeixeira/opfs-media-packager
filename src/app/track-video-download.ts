@@ -223,8 +223,11 @@ export function createTrackVideoDownloader(
         ? null
         : item.subtitles?.[0] || null;
 
-    videoTitle.textContent = topicTitle;
-    sourceHost.textContent = "Direct video";
+    if (!trackDownload.title) {
+      videoTitle.textContent = topicTitle;
+      sourceHost.textContent = "Direct video";
+    }
+
     filename.value = savedFilename;
     manifestUrl.value = safeUrl;
     subtitleNote.hidden = !track;

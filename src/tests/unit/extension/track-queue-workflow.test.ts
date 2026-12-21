@@ -83,7 +83,7 @@ describe("track queue workflow", () => {
 
     expect(services.loadExistingDownloadsIndex).toHaveBeenCalledWith(
       ["Course"],
-      { quick: false },
+      { quick: true },
     );
   });
 

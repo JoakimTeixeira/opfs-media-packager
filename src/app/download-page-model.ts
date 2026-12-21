@@ -88,6 +88,8 @@ export function createDownloadPageElements() {
     downloadLabel: requireElement<HTMLElement>("#download-label"),
     cancelButton: requireElement<HTMLButtonElement>("#cancel"),
     skipVideoButton: requireElement<HTMLButtonElement>("#skip-video"),
+    downloadCard: requireElement<HTMLElement>(".download-card"),
+    statusPanel: requireElement<HTMLElement>(".status"),
     message: requireElement<HTMLElement>("#message"),
     details: requireElement<HTMLElement>("#details"),
     progress: requireElement<HTMLProgressElement>("#progress"),

@@ -177,13 +177,17 @@ test("should show each selected Track resource and update per-file and overall p
       await expect(downloadPage.locator("#track-resources")).toBeVisible();
       await expect(downloadPage.locator(".track-resource-row")).toHaveCount(6);
 
+      await expect(downloadPage.locator("#video-title")).toHaveText(
+        "Sample Track",
+      );
+
       await expect(downloadPage.locator(".track-resource-row")).toContainText([
-        "1.1 Sample lesson · Video",
-        "1.1 Sample lesson · English · Subtitle",
-        "1.1 Sample lesson · Markdown",
-        "guide.pdf · PDF",
-        "diagram.png · Image",
-        "notes.txt · Document",
+        "1.1 Sample lesson Video",
+        "1.1 Sample lesson · English Subtitle",
+        "1.1 Sample lesson Markdown",
+        "1.1 guide.pdf PDF",
+        "1.1 diagram.png Image",
+        "1.1 notes.txt Document",
       ]);
 
       await expect(downloadPage.locator("#track-resource-count")).toHaveText(
@@ -215,6 +219,20 @@ test("should show each selected Track resource and update per-file and overall p
 
       await expect(downloadPage.locator("#track-overall-label")).toHaveText(
         "Track progress · 100%",
+      );
+
+      await expect(downloadPage.locator("#video-title")).toHaveText(
+        "Sample Track",
+      );
+
+      await expect(downloadPage.locator("#track-resources")).toHaveAttribute(
+        "data-track-state",
+        "completed",
+      );
+
+      await expect(downloadPage.locator(".status")).toHaveAttribute(
+        "data-tone",
+        "success",
       );
     } finally {
       await downloadPage.close().catch(() => {});

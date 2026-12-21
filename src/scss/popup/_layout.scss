@@ -4,35 +4,41 @@
   @include shared.dark-popup-theme;
 
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
-  width: 420px;
-  min-width: 360px;
   margin: 0;
+  min-width: 360px;
+  width: 420px;
 }
 
 header {
   align-items: center;
-  background: linear-gradient(110deg, var(--header-start), var(--header-end));
+  background: var(--header-start);
+  border-bottom: 1px solid var(--line);
+  border-top: 3px solid var(--brand);
   display: flex;
   justify-content: space-between;
-  padding: 14px 16px;
+  padding: 12px 16px;
 
   strong {
+    color: var(--ink);
     display: block;
-    font-size: 15px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
   }
 
   span {
     color: var(--ink-header);
     display: block;
-    font-size: 12px;
-    margin-top: 3px;
+    font-size: 11px;
+    margin-top: 2px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    width: 290px;
+    width: 280px;
   }
 }
 
@@ -41,15 +47,16 @@ button {
   border-radius: 7px;
   cursor: pointer;
   font: inherit;
-  font-weight: 650;
-  padding: 8px 10px;
+  font-weight: 600;
+  padding: 8px 12px;
+  transition: background-color 120ms ease;
 }
 
 .icon {
-  height: 15px;
   flex: none;
-  vertical-align: -3px;
-  width: 15px;
+  height: 14px;
+  vertical-align: -2px;
+  width: 14px;
 }
 
 .visually-hidden {
@@ -59,7 +66,8 @@ button {
 #clear {
   background: var(--background-clear);
   color: var(--ink-on-brand);
-  font-size: 12px;
+  font-size: 11px;
+  padding: 6px 10px;
 
   &:hover {
     background: var(--background-clear-hover);
@@ -68,30 +76,52 @@ button {
 
 .notice {
   background: var(--surface-notice);
+  border-bottom: 1px solid var(--line);
   color: var(--ink-notice);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.4;
   margin: 0;
-  padding: 11px 16px;
+  padding: 8px 16px;
+}
+
+.popup-status {
+  border-bottom: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0;
+  padding: 10px 16px;
+
+  &[data-tone="error"] {
+    background: var(--surface-popup-error);
+    border-color: var(--border-popup-error);
+    color: var(--ink-popup-error);
+  }
+
+  &[data-tone="success"] {
+    background: var(--surface-popup-success);
+    border-color: var(--border-popup-success);
+    color: var(--ink-popup-success);
+  }
 }
 
 main {
-  max-height: min(480px, calc(100vh - 118px));
+  max-height: 460px;
   overflow-y: auto;
-  padding: 11px;
+  padding: 12px;
   scrollbar-color: var(--scroll-thumb) var(--scroll-track);
 }
 
 .item {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 28%);
   margin-bottom: 10px;
-  padding: 11px;
-  transition: border-color 120ms ease;
+  padding: 12px;
+  transition: background-color 120ms ease;
 
   &:hover {
-    border-color: var(--line-item-hover);
+    background: #243247;
   }
 }
 
@@ -99,12 +129,13 @@ main {
   align-items: center;
   background: var(--surface-track-card);
   border: 1px solid var(--line-track-card);
-  border-radius: 9px;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 28%);
   display: flex;
-  gap: 10px;
+  gap: 12px;
   justify-content: space-between;
-  margin-bottom: 10px;
-  padding: 11px;
+  margin-bottom: 12px;
+  padding: 12px;
 
   > div {
     min-width: 0;
@@ -112,8 +143,9 @@ main {
 }
 
 .track-title {
+  color: var(--ink);
   font-size: 13px;
-  font-weight: 750;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -122,29 +154,31 @@ main {
 .track-copy {
   color: var(--muted);
   font-size: 11px;
-  line-height: 1.35;
-  margin-top: 3px;
+  line-height: 1.4;
+  margin-top: 2px;
 }
 
 .current-streams {
-  border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   margin-top: 4px;
-  padding-top: 10px;
+  padding-top: 8px;
 
   summary {
     cursor: pointer;
-    font-weight: 650;
+    font-weight: 600;
+    letter-spacing: 0.03em;
     list-style: none;
-    padding: 4px 2px 10px;
+    padding: 4px 2px 8px;
+    text-transform: uppercase;
 
     &::after {
-      content: "Show";
       color: var(--ink-summary);
+      content: "Show";
       float: right;
       font-size: 11px;
       font-weight: 500;
+      text-transform: none;
     }
   }
 

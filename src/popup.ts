@@ -13,14 +13,46 @@ import { externalString } from "./lib/security/external-values.ts";
 
 const FIRST_POPUP_REFRESH_DELAY_MS = 400;
 const SECOND_POPUP_REFRESH_DELAY_MS = 1500;
+const SUCCESS_NOTICE_DURATION_MS = 2500;
 
 const list = requireElement<HTMLElement>("#list");
 const site = requireElement<HTMLElement>("#site");
 const clear = requireElement<HTMLButtonElement>("#clear");
 const popupStatus = requireElement<HTMLElement>("#popup-status");
 
+const popupStatusState = {
+  timer: null as ReturnType<typeof setTimeout> | null,
+};
+
 function announce(value: string): void {
-  popupStatus.textContent = value;
+  if (popupStatusState.timer !== null) {
+    clearTimeout(popupStatusState.timer);
+    popupStatusState.timer = null;
+  }
+
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    popupStatus.hidden = true;
+    popupStatus.textContent = "";
+    delete popupStatus.dataset.tone;
+
+    return;
+  }
+
+  const isError = /could not|failed|error|interrupted/i.test(trimmed);
+
+  popupStatus.textContent = trimmed;
+  popupStatus.dataset.tone = isError ? "error" : "success";
+  popupStatus.hidden = false;
+
+  if (!isError) {
+    popupStatusState.timer = setTimeout(() => {
+      popupStatus.hidden = true;
+      popupStatus.textContent = "";
+      popupStatusState.timer = null;
+    }, SUCCESS_NOTICE_DURATION_MS);
+  }
 }
 
 const userSelection: PopupUserSelection = {
