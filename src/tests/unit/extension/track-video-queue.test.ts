@@ -43,6 +43,7 @@ function createVideoQueue() {
     setTrackResourceProgress: vi.fn(),
     setStatus: vi.fn(),
     skipVideoButton: button,
+    retryDelayMs: 0,
   };
 
   return {
@@ -138,7 +139,7 @@ describe("track video queue", () => {
   it("propagates failures and resets the active state", async () => {
     const services = createVideoQueue();
 
-    services.download.mockRejectedValueOnce(new Error("Network failure"));
+    services.download.mockRejectedValue(new Error("Network failure"));
 
     await expect(
       services.queue.runTrackTopicVideos(

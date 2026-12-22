@@ -169,12 +169,18 @@ describe("track video download recovery", () => {
     try {
       const result = await createTrackVideoDownloader({
         ...dependencies,
+        retryDelayMs: 0,
         subtitleText: async () => {
           throw new Error("Subtitle unavailable");
         },
       }).downloadDirectTrackVideo(topic, {});
 
-      expect(result).toMatchObject({ outcome: "completed", skipped: false });
+      expect(result).toMatchObject({
+        outcome: "completed",
+        skipped: false,
+        subtitleStatus: "failed",
+      });
+
       expect(dependencies.saveBrowserDownload).not.toHaveBeenCalled();
       expect(dependencies.appState.controller).toBeNull();
       expect(log).toHaveBeenCalledOnce();

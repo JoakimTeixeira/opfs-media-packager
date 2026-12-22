@@ -11,6 +11,12 @@ import type { TrackResourceStatus } from "../lib/downloads/track-resources.ts";
 import type { createTrackVideoDownloader } from "./track-video-download.ts";
 import { isAbortError } from "../download-display.ts";
 import {
+  DEFAULT_TRANSIENT_RETRY_DELAY_MS,
+  isTransientDownloadError,
+  waitWithAbort,
+} from "../lib/downloads/transient-retry.ts";
+import type { SubtitleDownloadStatus } from "./track-video-subtitles.ts";
+import {
   applyRefreshedExtraVideoToPlan,
   applyRefreshedPrimaryVideoToPlan,
   isTrackVideoManifestExpiring,
@@ -46,15 +52,26 @@ interface TrackVideoQueueDependencies {
   ) => void;
   readonly setStatus: (title: string, details?: string) => void;
   readonly skipVideoButton: HTMLButtonElement;
+  readonly retryDelayMs?: number;
 }
+
+function subtitleProgressUpdate(
+  status: SubtitleDownloadStatus | undefined,
+): readonly [TrackResourceStatus, number] {
+  return status === "failed"
+    ? ["failed", 0]
+    : [status === "skipped" ? "skipped" : "completed", 100];
+}
+
+type TrackVideoAttemptResult = Awaited<
+  ReturnType<TrackVideoDownloadService["downloadDirectTrackVideo"]>
+>;
 
 function executeTrackVideoAttempt(
   videoDownloader: TrackVideoDownloadService,
   entry: TrackTopicDownload,
   plan: TrackDownloadPlan,
-): Promise<
-  Awaited<ReturnType<TrackVideoDownloadService["downloadDirectTrackVideo"]>>
-> {
+): Promise<TrackVideoAttemptResult> {
   if (isDirectTrackVideo(entry)) {
     return videoDownloader.downloadDirectTrackVideo(entry, plan);
   }
@@ -72,11 +89,9 @@ function applyRefreshedVideoToPlan(
     return applyRefreshedPrimaryVideoToPlan(currentPlan, refreshed);
   }
 
-  if (!videoEntry.url) {
-    return currentPlan;
-  }
-
-  return applyRefreshedExtraVideoToPlan(currentPlan, refreshed, videoEntry.url);
+  return videoEntry.url
+    ? applyRefreshedExtraVideoToPlan(currentPlan, refreshed, videoEntry.url)
+    : currentPlan;
 }
 
 function canRefreshVideoEntry(
@@ -90,30 +105,23 @@ function canRefreshVideoEntry(
   );
 }
 
-interface RefreshVideoLinkRequest {
-  readonly appState: TrackVideoQueueState;
-  readonly setStatus: TrackVideoQueueDependencies["setStatus"];
+interface EmbedRefreshAttemptRequest {
+  readonly dependencies: TrackVideoQueueDependencies;
   readonly videoEntry: TrackTopicDownload;
   readonly trackDownload: TrackDownloadPlan;
+  readonly videoResourceId: string | null;
   readonly isPrimaryVideo: boolean;
-  readonly statusTitle: string;
-  readonly options?: RefreshTrackVideoOptions;
 }
 
 async function refreshVideoLink(
-  request: RefreshVideoLinkRequest,
+  request: EmbedRefreshAttemptRequest,
+  videoEntry: TrackTopicDownload,
+  statusTitle: string,
+  options: RefreshTrackVideoOptions = {},
 ): Promise<TrackTopicDownload | null> {
-  const {
-    appState,
-    setStatus,
-    videoEntry,
-    trackDownload,
-    isPrimaryVideo,
-    statusTitle,
-    options = {},
-  } = request;
+  const { dependencies, trackDownload, isPrimaryVideo } = request;
 
-  setStatus(statusTitle, "Requesting a fresh player link.");
+  dependencies.setStatus(statusTitle, "Requesting a fresh player link.");
 
   const refreshed = await refreshTrackVideoEmbedStream(
     videoEntry,
@@ -122,8 +130,8 @@ async function refreshVideoLink(
   );
 
   if (refreshed) {
-    appState.activeTrackDownload = applyRefreshedVideoToPlan(
-      appState.activeTrackDownload,
+    dependencies.appState.activeTrackDownload = applyRefreshedVideoToPlan(
+      dependencies.appState.activeTrackDownload,
       videoEntry,
       refreshed,
       isPrimaryVideo,
@@ -133,44 +141,71 @@ async function refreshVideoLink(
   return refreshed;
 }
 
-interface EmbedRefreshAttemptRequest {
-  readonly dependencies: TrackVideoQueueDependencies;
-  readonly videoEntry: TrackTopicDownload;
-  readonly trackDownload: TrackDownloadPlan;
-  readonly videoResourceId: string | null;
-  readonly isPrimaryVideo: boolean;
+async function recoverFailedVideoAttempt(
+  request: EmbedRefreshAttemptRequest,
+  activeEntry: TrackTopicDownload,
+  proactivelyRefreshed: TrackTopicDownload | null,
+  canRefresh: boolean,
+  error: unknown,
+): Promise<TrackVideoAttemptResult> {
+  const { dependencies, trackDownload, videoResourceId } = request;
+
+  const { appState, videoDownloader, setTrackResourceProgress, setStatus } =
+    dependencies;
+
+  const refreshOptions = proactivelyRefreshed ? { forceRescan: true } : {};
+
+  const refreshed = canRefresh
+    ? await refreshVideoLink(
+        request,
+        activeEntry,
+        "Refreshing video link…",
+        refreshOptions,
+      )
+    : null;
+
+  if (refreshed) {
+    setTrackResourceProgress(videoResourceId, "downloading", 0);
+
+    return executeTrackVideoAttempt(videoDownloader, refreshed, trackDownload);
+  }
+
+  if (!isTransientDownloadError(error)) {
+    throw error;
+  }
+
+  setStatus(
+    "Retrying video download…",
+    "Trying once more after a temporary error.",
+  );
+
+  setTrackResourceProgress(videoResourceId, "downloading", 0);
+
+  await waitWithAbort(
+    dependencies.retryDelayMs ?? DEFAULT_TRANSIENT_RETRY_DELAY_MS,
+  );
+
+  if (appState.trackVideoSkipped || appState.trackDownloadCancelled) {
+    throw error;
+  }
+
+  return executeTrackVideoAttempt(videoDownloader, activeEntry, trackDownload);
 }
 
 async function executeWithEmbedRefreshRetry(
   request: EmbedRefreshAttemptRequest,
-): Promise<
-  Awaited<ReturnType<TrackVideoDownloadService["downloadDirectTrackVideo"]>>
-> {
-  const {
-    dependencies: {
-      appState,
-      videoDownloader,
-      setTrackResourceProgress,
-      setStatus,
-    },
-    videoEntry,
-    trackDownload,
-    videoResourceId,
-    isPrimaryVideo,
-  } = request;
-
+): Promise<TrackVideoAttemptResult> {
+  const { dependencies, videoEntry, trackDownload } = request;
+  const { appState, videoDownloader } = dependencies;
   const canRefresh = canRefreshVideoEntry(videoEntry, trackDownload);
 
   const proactivelyRefreshed =
     canRefresh && isTrackVideoManifestExpiring(videoEntry)
-      ? await refreshVideoLink({
-          appState,
-          setStatus,
+      ? await refreshVideoLink(
+          request,
           videoEntry,
-          trackDownload,
-          isPrimaryVideo,
-          statusTitle: "Refreshing expired video link…",
-        })
+          "Refreshing expired video link…",
+        )
       : null;
 
   const activeEntry = proactivelyRefreshed || videoEntry;
@@ -182,27 +217,17 @@ async function executeWithEmbedRefreshRetry(
       trackDownload,
     );
   } catch (error) {
-    if (appState.trackVideoSkipped || isAbortError(error) || !canRefresh) {
+    if (appState.trackVideoSkipped || isAbortError(error)) {
       throw error;
     }
 
-    const refreshed = await refreshVideoLink({
-      appState,
-      setStatus,
-      videoEntry: activeEntry,
-      trackDownload,
-      isPrimaryVideo,
-      statusTitle: "Refreshing video link…",
-      options: proactivelyRefreshed ? { forceRescan: true } : {},
-    });
-
-    if (!refreshed) {
-      throw error;
-    }
-
-    setTrackResourceProgress(videoResourceId, "downloading", 0);
-
-    return executeTrackVideoAttempt(videoDownloader, refreshed, trackDownload);
+    return recoverFailedVideoAttempt(
+      request,
+      activeEntry,
+      proactivelyRefreshed,
+      canRefresh,
+      error,
+    );
   }
 }
 
@@ -224,13 +249,7 @@ export function createTrackVideoQueue(
     videoResourceId: string | null,
     subtitleResourceId: string | null,
     isPrimaryVideo: boolean,
-  ): Promise<
-    Awaited<
-      ReturnType<TrackVideoDownloadService["downloadDirectTrackVideo"]>
-    > & {
-      readonly skippedByUser: boolean;
-    }
-  > {
+  ): Promise<TrackVideoAttemptResult & { readonly skippedByUser: boolean }> {
     appState.trackVideoActive = true;
     appState.trackVideoSkipped = false;
     appState.currentTrackResourceId = videoResourceId;
@@ -260,7 +279,10 @@ export function createTrackVideoQueue(
             100,
           );
 
-          setTrackResourceProgress(subtitleResourceId, "completed", 100);
+          setTrackResourceProgress(
+            subtitleResourceId,
+            ...subtitleProgressUpdate(result.subtitleStatus),
+          );
         }
 
         appState.trackVideoSkipped = false;
@@ -304,6 +326,7 @@ export function createTrackVideoQueue(
       hadContent: boolean;
       downloadedAny: boolean;
       skippedVideoCount: number;
+      failedResources?: string[];
     },
   ): Promise<boolean> {
     for (const [videoOrder, videoEntry] of topicVideoEntries(
@@ -336,10 +359,16 @@ export function createTrackVideoQueue(
         continue;
       }
 
-      const { outcome, savedFilename, skipped } = result;
+      const { outcome, savedFilename, skipped, subtitleStatus } = result;
 
       if (outcome === "cancelled" || appState.trackDownloadCancelled) {
         return false;
+      }
+
+      if (subtitleStatus === "failed") {
+        activity.failedResources?.push(
+          `${videoEntry.title || item.title} subtitle`,
+        );
       }
 
       if (!skipped) {

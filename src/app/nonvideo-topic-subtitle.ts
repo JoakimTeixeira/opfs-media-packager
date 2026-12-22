@@ -4,6 +4,7 @@ import type {
 } from "./track-download-types.ts";
 import { subtitleFilename, videoFilename } from "../lib/shared/filename.ts";
 import { isAbortError } from "../download-display.ts";
+import { retryTransientDownload } from "../lib/downloads/transient-retry.ts";
 import type { NonvideoTopicSubtitleDependencies } from "./nonvideo-topic-download-types.ts";
 
 export function createNonvideoTopicSubtitleService({
@@ -53,13 +54,22 @@ export function createNonvideoTopicSubtitleService({
           `${topicTitle} (${track.language || "Subtitle"})`,
         );
 
-        const text = await subtitleText(track, controller.signal);
+        await retryTransientDownload(
+          async () => {
+            const text = await subtitleText(track, controller.signal);
 
-        if (appState.trackDownloadCancelled || controller.signal.aborted) {
-          return { outcome: "cancelled", saved: false };
-        }
+            if (appState.trackDownloadCancelled || controller.signal.aborted) {
+              throw new DOMException("Download cancelled", "AbortError");
+            }
 
-        await saveBrowserDownload(text, targetName, "text/vtt;charset=utf-8");
+            await saveBrowserDownload(
+              text,
+              targetName,
+              "text/vtt;charset=utf-8",
+            );
+          },
+          { maxRetries: 1, signal: controller.signal },
+        );
 
         setStatus(
           "Subtitle finished",

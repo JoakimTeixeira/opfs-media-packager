@@ -60,6 +60,8 @@ export interface TopicResourceDownloadOptions {
   readonly savedVideos?: readonly SavedTopicVideoArtifact[];
   readonly extraVideoSources?: readonly (string | undefined)[];
   readonly onStepDone?: () => void;
+  readonly onDocumentFailed?: (label: string) => void;
+  readonly retryDelayMs?: number;
 }
 
 export interface TrackTopicDownload {

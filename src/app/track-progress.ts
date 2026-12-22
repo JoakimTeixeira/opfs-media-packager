@@ -90,8 +90,11 @@ export function createTrackResourceView({
     const countdown = formatTrackCountdown(remainingMs);
 
     const completedCount = resources.filter(
-      (resource) =>
-        resource.status === "completed" || resource.status === "skipped",
+      (resource) => resource.status === "completed",
+    ).length;
+
+    const skippedCount = resources.filter(
+      (resource) => resource.status === "skipped",
     ).length;
 
     const failedCount = resources.filter(
@@ -107,7 +110,10 @@ export function createTrackResourceView({
 
     const failureSuffix = failedCount > 0 ? ` · ${failedCount} failed` : "";
 
-    elements.count.textContent = `${completedCount} of ${resources.length} resources complete${failureSuffix}`;
+    elements.count.textContent =
+      skippedCount > 0
+        ? `${completedCount} of ${resources.length} downloaded · ${skippedCount} skipped${failureSuffix}`
+        : `${completedCount} of ${resources.length} resources complete${failureSuffix}`;
 
     elements.panel.dataset.trackState = overallTrackState({
       resourceCount: resources.length,

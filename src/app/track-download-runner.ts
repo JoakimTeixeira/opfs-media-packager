@@ -197,6 +197,7 @@ export function createTrackDownloadRunner(
         appState.trackDownloadedDocumentsByKey,
       );
 
+      failures.length = 0;
       runStats.downloaded = 0;
       runStats.skippedExisting = 0;
       runStats.skippedVideoCount = 0;
