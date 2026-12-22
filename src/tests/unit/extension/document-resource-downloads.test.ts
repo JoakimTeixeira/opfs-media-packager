@@ -57,6 +57,68 @@ afterEach(() => {
 });
 
 describe("companion resource downloads", () => {
+  it("reports diagram retries at zero and continues to the next diagram", async () => {
+    const { context, saveBrowserDownload, isAlreadyDownloadedFile } =
+      createBatch();
+
+    const documentExport = createDocumentExportService({
+      currentDownloadSubfolder: () => "Course",
+      existingDownloads: () => null,
+      isAlreadyDownloadedFile,
+    });
+
+    const exportLinkPayload = vi.fn(
+      async (link: { readonly title: string }) => {
+        if (link.title === "Unavailable") {
+          throw new Error("Diagram export timed out.");
+        }
+
+        return { contents: "<svg/>", extension: "svg", mime: "image/svg+xml" };
+      },
+    );
+
+    const downloads = createDocumentResourceDownloads({
+      documentExport: { ...documentExport, exportLinkPayload },
+      saveBrowserDownload,
+      isAlreadyDownloadedFile,
+      currentDownloadSubfolder: () => "Course",
+    });
+
+    const result = await downloads.downloadDocumentLinks(
+      [
+        {
+          kind: "diagram",
+          title: "Unavailable",
+          url: "https://excalidraw.com/#json=first,key",
+        },
+        {
+          kind: "diagram",
+          title: "Available",
+          url: "https://excalidraw.com/#json=second,key",
+        },
+      ],
+      { ...context, retryDelayMs: 0 },
+    );
+
+    expect(result).toBe(1);
+    expect(exportLinkPayload).toHaveBeenCalledTimes(5);
+
+    expect(context.onResourceState).toHaveBeenCalledWith(
+      "diagram-0",
+      "failed",
+      0,
+      "Failed after 3 retries · Diagram export timed out.",
+    );
+
+    expect(context.onResourceState).toHaveBeenCalledWith(
+      "diagram-1",
+      "downloading",
+      0,
+    );
+
+    expect(saveBrowserDownload).toHaveBeenCalledOnce();
+  });
+
   it("saves a PDF once and reuses the saved artifact for duplicate URLs", async () => {
     const fetch = vi.fn(
       async () =>

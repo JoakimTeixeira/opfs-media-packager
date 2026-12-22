@@ -23,6 +23,14 @@ import {
   exportSharedExcalidrawSvg,
   isSharedExcalidrawSceneUrl,
 } from "./excalidraw-scene-export.ts";
+import {
+  excalidrawJsonShare,
+  exportExcalidrawJsonSvg,
+} from "./excalidraw-json-scene.ts";
+import {
+  awaitExportWithSignal,
+  withExportDeadline,
+} from "./export-deadline.ts";
 
 const HIDDEN_FRAME_LOAD_TIMEOUT_MS = 15_000;
 
@@ -89,7 +97,11 @@ async function waitForHiddenFrameLoad(
       reject(new DOMException("Download cancelled", "AbortError"));
     };
 
-    const timer = setTimeout(finishResolve, HIDDEN_FRAME_LOAD_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      state.done = true;
+      cleanup();
+      reject(new Error("Export frame did not load in time."));
+    }, HIDDEN_FRAME_LOAD_TIMEOUT_MS);
 
     frame.addEventListener("load", onLoad, { once: true });
     signal.addEventListener("abort", onAbort, { once: true });
@@ -162,11 +174,14 @@ async function exportViaHiddenFrame<Value>(options: {
   try {
     await waitForHiddenFrameLoad(frame, options.signal);
 
-    return await chrome.runtime.sendMessage({
-      type: options.messageType,
-      url: safeUrl,
-      frameToken,
-    });
+    return await awaitExportWithSignal(
+      chrome.runtime.sendMessage({
+        type: options.messageType,
+        url: safeUrl,
+        frameToken,
+      }),
+      options.signal,
+    );
   } finally {
     frame.remove();
   }
@@ -300,33 +315,36 @@ export function createDocumentExportService(
     readonly mime: string;
   }> {
     if (link.kind === "diagram") {
-      if (isSharedExcalidrawSceneUrl(link.url)) {
-        return Object.freeze({
-          contents: await exportSharedExcalidrawSvg(link.url, signal),
-          extension: "svg",
-          mime: "image/svg+xml",
-        });
-      }
+      const svg = await withExportDeadline(signal, async (attemptSignal) => {
+        if (excalidrawJsonShare(link.url)) {
+          return exportExcalidrawJsonSvg(link.url, attemptSignal);
+        }
 
-      const diagramResponse = await exportViaHiddenFrame<ExportDiagramResponse>(
-        {
-          url: link.url,
-          framePrefix: "opfs-media-packager-diagram-frame:",
-          messageType: "export-diagram-svg",
-          width: 1280,
-          height: 800,
-          signal,
-        },
-      );
+        if (isSharedExcalidrawSceneUrl(link.url)) {
+          return exportSharedExcalidrawSvg(link.url, attemptSignal);
+        }
 
-      if (!diagramResponse?.svg || diagramResponse.ok === false) {
-        throw new Error(
-          diagramResponse?.error || "Could not export Excalidraw diagram.",
-        );
-      }
+        const diagramResponse =
+          await exportViaHiddenFrame<ExportDiagramResponse>({
+            url: link.url,
+            framePrefix: "opfs-media-packager-diagram-frame:",
+            messageType: "export-diagram-svg",
+            width: 1280,
+            height: 800,
+            signal: attemptSignal,
+          });
+
+        if (!diagramResponse?.svg || diagramResponse.ok === false) {
+          throw new Error(
+            diagramResponse?.error || "Could not export Excalidraw diagram.",
+          );
+        }
+
+        return diagramResponse.svg;
+      });
 
       return Object.freeze({
-        contents: diagramResponse.svg,
+        contents: svg,
         extension: "svg",
         mime: "image/svg+xml",
       });

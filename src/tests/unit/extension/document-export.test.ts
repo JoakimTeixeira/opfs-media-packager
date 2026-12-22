@@ -12,6 +12,7 @@ function createService(existing = new Set<string>()) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -101,6 +102,42 @@ describe("companion document exports", () => {
 
     expect(append).toHaveBeenCalledOnce();
     expect(document.querySelector("iframe")).toBeNull();
+  });
+
+  it("removes the hidden frame when the browser export never responds", async () => {
+    vi.useFakeTimers();
+
+    vi.stubGlobal("chrome", {
+      runtime: { sendMessage: () => new Promise<never>(() => {}) },
+    });
+
+    const removeFrame = vi.fn();
+
+    vi.spyOn(document.body, "append").mockImplementation((...nodes) => {
+      const frame = nodes[0];
+
+      if (frame instanceof HTMLIFrameElement) {
+        vi.spyOn(frame, "remove").mockImplementation(removeFrame);
+        queueMicrotask(() => frame.dispatchEvent(new Event("load")));
+      }
+    });
+
+    const pending = createService().exportLinkPayload(
+      {
+        kind: "diagram",
+        title: "Flow",
+        url: "https://excalidraw.example/diagram",
+      },
+      new AbortController().signal,
+    );
+
+    const assertion = expect(pending).rejects.toThrow(
+      "Diagram export timed out.",
+    );
+
+    await vi.advanceTimersByTimeAsync(90_000);
+    await assertion;
+    expect(removeFrame).toHaveBeenCalledOnce();
   });
 
   it("exports slides without a selected slide parameter", async () => {
