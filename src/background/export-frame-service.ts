@@ -6,6 +6,7 @@ import type { RuntimeMessageResponse } from "./types.ts";
 import { isExcalidrawUrl } from "../lib/materials/topic-assets.ts";
 import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 import { runExcalidrawSvgExport } from "./excalidraw-capture.ts";
+import { waitForExcalidrawDrawing } from "./excalidraw-drawing-readiness.ts";
 import { runHeadlessSlidesCapture } from "./slides-capture.ts";
 import { runExportFrameScriptInFrame } from "./export-frame-script-runner.ts";
 import {
@@ -105,6 +106,33 @@ async function exportSlidesToPdf(
   }
 }
 
+async function sharedDrawingReady(
+  url: string,
+  tabId: number,
+  frameId: number,
+  token: string,
+  dependencies: ExportExcalidrawDependencies,
+): Promise<boolean> {
+  if (!new URL(url).hash.startsWith("#json=")) {
+    return true;
+  }
+
+  return (
+    (await dependencies.runExportFrameScript(
+      tabId,
+      frameId,
+      token,
+      waitForExcalidrawDrawing,
+    )) === true
+  );
+}
+
+function safeExcalidrawDiagramUrl(rawUrl: string): string | null {
+  const safe = safeMediaUrl(rawUrl);
+
+  return safe && isExcalidrawUrl(safe) ? safe : null;
+}
+
 async function exportExcalidrawSvg(
   rawUrl: string,
   senderTabId: number | undefined,
@@ -114,9 +142,9 @@ async function exportExcalidrawSvg(
   | { readonly ok: true; readonly svg: string }
   | { readonly ok: false; readonly error: string }
 > {
-  const safeUrl = safeMediaUrl(rawUrl);
+  const safeUrl = safeExcalidrawDiagramUrl(rawUrl);
 
-  if (!safeUrl || !isExcalidrawUrl(safeUrl)) {
+  if (!safeUrl) {
     return { ok: false, error: "Invalid Excalidraw diagram URL." };
   }
 
@@ -138,6 +166,21 @@ async function exportExcalidrawSvg(
       return {
         ok: false,
         error: "Hidden Excalidraw frame did not register in time.",
+      };
+    }
+
+    if (
+      !(await sharedDrawingReady(
+        safeUrl,
+        senderTabId,
+        frameId,
+        frameToken,
+        dependencies,
+      ))
+    ) {
+      return {
+        ok: false,
+        error: "Shared Excalidraw drawing did not finish loading.",
       };
     }
 
