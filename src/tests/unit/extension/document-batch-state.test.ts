@@ -200,7 +200,7 @@ describe("document failure retry and reuse", () => {
         "topic-0-pdf-0",
         "failed",
         0,
-        "Failed after 3 retries",
+        "Failed after 3 retries · Network reset",
       );
 
       expect(onDocumentFailed).toHaveBeenCalledWith("broken.pdf");

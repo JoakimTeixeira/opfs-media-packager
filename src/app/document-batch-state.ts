@@ -17,7 +17,8 @@ import type {
   TrackResourceStatus,
 } from "../lib/downloads/track-resources.ts";
 
-const INITIAL_RESOURCE_PROGRESS_PERCENTAGE = 5;
+const INITIAL_RESOURCE_PROGRESS_PERCENTAGE = 0;
+const MAX_FAILURE_DETAIL_LENGTH = 240;
 const FIRST_DOCUMENT_NAME_COLLISION_SUFFIX = 2;
 const MAX_DOCUMENT_NAME_COLLISION_SUFFIX = 99;
 
@@ -162,14 +163,19 @@ export async function runOptionalDocumentStep(
       throw error;
     }
 
+    const message = (
+      error instanceof Error ? error.message : "Download failed."
+    )
+      .replace(/https?:\/\/\S+/gi, "[redacted URL]")
+      .slice(0, MAX_FAILURE_DETAIL_LENGTH);
+
     settleDocumentResource(
       context,
       "failed",
-      `Failed after ${retries.count} retries`,
+      `Failed after ${retries.count} retries · ${message}`,
     );
 
     onFailure?.();
-    console.info(`OPFS Media Packager document (${label})`, error);
     context.warnings.push(label);
     context.onDocumentFailed?.(label);
     context.onStepDone?.();

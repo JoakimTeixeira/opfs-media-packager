@@ -88,8 +88,23 @@ export async function decodeSharedExcalidrawImage(bytes: Uint8Array): Promise<{
 
   const decoded = new Uint8Array(await new Response(stream).arrayBuffer());
   const imageHeader = readPart(decoded, 4);
-  const image = externalRecord(JSON.parse(decoder.decode(imageHeader)));
+  const image: unknown = JSON.parse(decoder.decode(imageHeader));
   const dataURL = decoder.decode(readPart(decoded, 8 + imageHeader.length));
+
+  return validatedExcalidrawImage(image, dataURL);
+}
+
+/** Validates the metadata and embedded image content used by both share formats. */
+export function validatedExcalidrawImage(
+  imageValue: unknown,
+  dataURL: string,
+): {
+  readonly id: string;
+  readonly dataURL: string;
+  readonly mimeType: string;
+  readonly created: number;
+} {
+  const image = externalRecord(imageValue);
 
   if (
     !image ||
@@ -114,7 +129,27 @@ export async function decodeSharedExcalidrawImage(bytes: Uint8Array): Promise<{
   };
 }
 
-async function fetchSharedBytes(
+/** Loads each referenced image once and verifies its identifier. */
+export async function loadExcalidrawImages(
+  imageIds: ReadonlySet<string>,
+  load: (id: string) => Promise<ReturnType<typeof validatedExcalidrawImage>>,
+): Promise<Record<string, ReturnType<typeof validatedExcalidrawImage>>> {
+  const entries = await Promise.all(
+    [...imageIds].map(async (id) => {
+      const image = await load(id);
+
+      if (image.id !== id) {
+        throw new Error("Excalidraw image identifier mismatch.");
+      }
+
+      return [id, image] as const;
+    }),
+  );
+
+  return Object.fromEntries(entries);
+}
+
+export async function fetchSharedBytes(
   url: string,
   signal: AbortSignal,
   maximum: number,
@@ -170,30 +205,25 @@ export async function exportSharedExcalidrawSvg(
     }),
   );
 
-  const files = Object.fromEntries(
-    await Promise.all(
-      [...imageIds].map(async (id) => {
-        const path = encodeURIComponent(`files/${workspace}/${id}`);
-        const address = `https://firebasestorage.googleapis.com/v0/b/quickstart-1595168317408.appspot.com/o/${path}?alt=media`;
+  const files = await loadExcalidrawImages(imageIds, async (id) => {
+    const path = encodeURIComponent(`files/${workspace}/${id}`);
+    const address = `https://firebasestorage.googleapis.com/v0/b/quickstart-1595168317408.appspot.com/o/${path}?alt=media`;
 
-        const image = await decodeSharedExcalidrawImage(
-          await fetchSharedBytes(address, signal, MAX_IMAGE_BYTES),
-        );
+    return decodeSharedExcalidrawImage(
+      await fetchSharedBytes(address, signal, MAX_IMAGE_BYTES),
+    );
+  });
 
-        if (image.id !== id) {
-          throw new Error("Excalidraw image identifier mismatch.");
-        }
+  return renderExcalidrawScene({ ...scene, files });
+}
 
-        return [id, image];
-      }),
-    ),
-  );
-
+/** Renders a validated scene using the extension's bundled exporter. */
+export async function renderExcalidrawScene(scene: unknown): Promise<string> {
   const rendererUrl = chrome.runtime.getURL("dist/excalidraw-renderer.js");
 
   const renderer = (await import(rendererUrl)) as {
     renderScene: (scene: unknown) => Promise<string>;
   };
 
-  return renderer.renderScene({ ...scene, files });
+  return renderer.renderScene(scene);
 }
