@@ -181,11 +181,25 @@ progress {
   }
 }
 
+.track-resource-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .track-resource-title {
   color: var(--ink-resource-title);
   font-size: 13px;
   font-weight: 500;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.track-resource-detail {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 

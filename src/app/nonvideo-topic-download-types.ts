@@ -20,6 +20,7 @@ export interface NonvideoTopicSubtitleDependencies {
     resourceId: string | null,
     status: TrackResourceStatus,
     percentage: number,
+    detail?: string,
   ) => void;
   readonly setBusy: (busy: boolean, downloadActive?: boolean) => void;
   readonly withDownloadTabKeepAlive: <T>(

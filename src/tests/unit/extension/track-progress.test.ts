@@ -244,3 +244,62 @@ test("should separate skipped resources from downloaded resources in the count s
   expect(count.textContent).toBe("1 of 3 downloaded · 1 skipped · 1 failed");
   expect(panel.dataset.trackState).toBe("error");
 });
+
+test("should render Reused status pill, saved location subtitle, and reused summary count", () => {
+  const panel = document.createElement("section");
+  const list = document.createElement("ol");
+  const count = document.createElement("span");
+  const overallLabel = document.createElement("span");
+  const overallProgress = document.createElement("progress");
+  const resources: TrackResourceProgress[] = [];
+
+  const view = createTrackResourceView({
+    elements: { panel, list, count, overallLabel, overallProgress },
+    getResources: () => resources,
+    setResources: (nextResources) => {
+      resources.splice(0, resources.length, ...nextResources);
+    },
+    getCurrentResourceId: () => null,
+    isTrackRunActive: () => false,
+  });
+
+  view.render([
+    resource("completed"),
+    {
+      ...resource("pending"),
+      id: "topic-2-markdown-1",
+      topicOrder: 2,
+      kind: "markdown",
+      title: "2.1.1 Material Extra - Acesso ao Github da TLC",
+    },
+  ]);
+
+  view.setProgress(
+    "topic-2-markdown-1",
+    "reused",
+    100,
+    "Already saved in 1. Abertura · 1.1.1 Material Extra - Acesso ao Github da TLC.md",
+  );
+
+  const reusedRow = list.querySelector(
+    '[data-resource-id="topic-2-markdown-1"]',
+  );
+
+  expect(reusedRow?.getAttribute("data-status")).toBe("reused");
+
+  expect(reusedRow?.querySelector(".track-resource-state")?.textContent).toBe(
+    "Reused",
+  );
+
+  expect(
+    (reusedRow?.querySelector(".track-resource-detail") as HTMLElement | null)
+      ?.hidden,
+  ).toBe(false);
+
+  expect(reusedRow?.querySelector(".track-resource-detail")?.textContent).toBe(
+    "Already saved in 1. Abertura · 1.1.1 Material Extra - Acesso ao Github da TLC.md",
+  );
+
+  expect(count.textContent).toBe("1 of 2 downloaded · 1 reused");
+  expect(panel.dataset.trackState).toBe("completed");
+});

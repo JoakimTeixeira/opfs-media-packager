@@ -54,6 +54,7 @@ export interface TopicResourceDownloadOptions {
     resourceId: string | null,
     status: TrackResourceStatus,
     percentage: number,
+    detail?: string,
   ) => void;
   readonly downloadedDocumentsByKey?: Map<string, DownloadedDocumentRecord>;
   readonly currentFolderPath?: readonly string[];

@@ -49,6 +49,7 @@ export interface DocumentBatchContext {
     resourceId: string | null,
     status: TrackResourceStatus,
     percentage: number,
+    detail?: string,
   ) => void;
   activeResourceId: string | null;
   readonly onStepDone?: () => void;

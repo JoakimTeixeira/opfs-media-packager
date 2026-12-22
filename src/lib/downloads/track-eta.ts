@@ -56,7 +56,9 @@ function isRemainingResource(resource: TrackResourceProgress): boolean {
 function sumActiveUnits(resources: readonly TrackResourceProgress[]): number {
   return resources.reduce(
     (total, resource) =>
-      resource.status === "skipped" ? total : total + resource.percentage,
+      resource.status === "skipped" || resource.status === "reused"
+        ? total
+        : total + resource.percentage,
     0,
   );
 }

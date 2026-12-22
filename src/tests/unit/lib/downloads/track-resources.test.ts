@@ -248,6 +248,25 @@ test("should calculate individual and overall Track progress from file percentag
   assert.equal(downloadingVideo.percentage, 42);
   assert.equal(skippedMarkdown.percentage, 100);
 
+  const reusedMarkdown = updateTrackResourceProgress(
+    resources[1]!,
+    "reused",
+    0,
+    "Already saved in 1. Abertura · 1.1.1 Material Extra.md",
+  );
+
+  assert.equal(reusedMarkdown.percentage, 100);
+
+  assert.equal(
+    reusedMarkdown.detail,
+    "Already saved in 1. Abertura · 1.1.1 Material Extra.md",
+  );
+
+  assert.equal(
+    updateTrackResourceProgress(reusedMarkdown, "completed", 100).detail,
+    undefined,
+  );
+
   assert.equal(
     updateTrackResourceProgress(resources[0]!, "pending", 42).percentage,
     0,

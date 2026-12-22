@@ -86,6 +86,13 @@ describe("companion resource downloads", () => {
       alreadyDownloaded: true,
     });
 
+    expect(context.onResourceState).toHaveBeenCalledWith(
+      "pdf-1",
+      "reused",
+      100,
+      expect.stringContaining("Already saved as "),
+    );
+
     expect(context.activeResourceId).toBeNull();
   });
 
@@ -183,6 +190,13 @@ describe("companion resource downloads", () => {
     );
 
     expect(context.topicArtifacts).toHaveLength(2);
+
+    expect(context.onResourceState).toHaveBeenCalledWith(
+      "markdown-2",
+      "reused",
+      100,
+      expect.stringContaining("Already saved as "),
+    );
   });
 
   it("propagates cancellation before downloading any resources", async () => {
