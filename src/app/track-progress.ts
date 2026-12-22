@@ -91,15 +91,12 @@ export function createTrackResourceView({
     const countdown = formatTrackCountdown(remainingMs);
 
     const completedCount = resources.filter(
-      (resource) => resource.status === "completed",
+      (resource) =>
+        resource.status === "completed" || resource.status === "reused",
     ).length;
 
     const skippedCount = resources.filter(
       (resource) => resource.status === "skipped",
-    ).length;
-
-    const reusedCount = resources.filter(
-      (resource) => resource.status === "reused",
     ).length;
 
     const failedCount = resources.filter(
@@ -115,16 +112,12 @@ export function createTrackResourceView({
 
     const summarySuffix = [
       skippedCount > 0 ? `${skippedCount} skipped` : "",
-      reusedCount > 0 ? `${reusedCount} reused` : "",
       failedCount > 0 ? `${failedCount} failed` : "",
     ]
       .filter(Boolean)
       .join(" · ");
 
-    const baseCount =
-      skippedCount > 0 || reusedCount > 0
-        ? `${completedCount} of ${resources.length} downloaded`
-        : `${completedCount} of ${resources.length} resources complete`;
+    const baseCount = `${completedCount} of ${resources.length} resources complete`;
 
     elements.count.textContent = summarySuffix
       ? `${baseCount} · ${summarySuffix}`

@@ -43,13 +43,13 @@ function setCompletedTrackDownloadNote(
   }
 
   if (runStats.skippedExisting > 0 && runStats.downloaded === 0) {
-    trackDownloadNote.textContent = `${totalTopics} ${topicWord} already downloaded (skipped).`;
+    trackDownloadNote.textContent = `${totalTopics} ${topicWord} completed · already present.`;
 
     return;
   }
 
   if (runStats.skippedExisting > 0) {
-    trackDownloadNote.textContent = `${runStats.downloaded} saved · ${runStats.skippedExisting} skipped (already present).`;
+    trackDownloadNote.textContent = `${runStats.downloaded} saved · ${runStats.skippedExisting} completed from existing files.`;
 
     return;
   }

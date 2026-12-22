@@ -144,7 +144,7 @@ test("should skip already-downloaded videos, subtitles, and materials when downl
       );
 
       await expect(downloadPage.locator("#track-download-note")).toHaveText(
-        "2 topics already downloaded (skipped).",
+        "2 topics completed · already present.",
       );
 
       expect(server.hitCount("seg0")).toBe(segHitsBefore);

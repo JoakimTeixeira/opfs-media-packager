@@ -7,6 +7,7 @@ import { createNonvideoTopicDownloadService } from "./app/nonvideo-topic-downloa
 import { createManifestAnalysisService } from "./app/manifest-analysis.ts";
 import { createTrackTopicSetupService } from "./app/track-topic-setup.ts";
 import { createExistingDownloadIndexService } from "./app/existing-download-index.ts";
+import { bindLocalDownloadFolderButton } from "./app/local-download-folder.ts";
 import { createDownloadLocationService } from "./app/download-location.ts";
 import { createDownloadPageControls } from "./app/download-page-controls.ts";
 import { createDownloadPageStateService } from "./app/download-page-state.ts";
@@ -91,11 +92,14 @@ const {
   subscribeExistingDownloadEvictions,
   isAlreadyDownloadedFile,
   recordDownloadedRelativePath,
+  selectLocalDownloadFolder,
 } = createExistingDownloadIndexService({
   appState,
   currentDownloadSubfolder,
   setStatus,
 });
+
+bindLocalDownloadFolderButton(selectLocalDownloadFolder, userError);
 
 function setFailure(title: string, error: unknown): void {
   setStatus(title, userError(error), "error");

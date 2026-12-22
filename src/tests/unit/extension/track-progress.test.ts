@@ -241,7 +241,10 @@ test("should separate skipped resources from downloaded resources in the count s
     },
   ]);
 
-  expect(count.textContent).toBe("1 of 3 downloaded · 1 skipped · 1 failed");
+  expect(count.textContent).toBe(
+    "1 of 3 resources complete · 1 skipped · 1 failed",
+  );
+
   expect(panel.dataset.trackState).toBe("error");
 });
 
@@ -300,6 +303,6 @@ test("should render Reused status pill, saved location subtitle, and reused summ
     "Already saved in 1. Abertura · 1.1.1 Material Extra - Acesso ao Github da TLC.md",
   );
 
-  expect(count.textContent).toBe("1 of 2 downloaded · 1 reused");
+  expect(count.textContent).toBe("2 of 2 resources complete");
   expect(panel.dataset.trackState).toBe("completed");
 });

@@ -25,6 +25,12 @@ import {
 } from "../lib/materials/topic-markdown.ts";
 import type { TopicResourceDownloadOptions } from "./track-download-types.ts";
 import { repairDoubleEncodedUtf8 } from "../lib/subtitles/subtitle-encoding.ts";
+import {
+  documentContentKey,
+  rememberDocumentContent,
+  savedDocumentContent,
+  reuseDocumentContent,
+} from "./document-content-identity.ts";
 
 type TopicDocumentDownloadOptions = TopicResourceDownloadOptions;
 
@@ -137,6 +143,18 @@ export function createTopicDocumentDownloadService({
 
     beginDocumentResource(context, "markdown", 0);
 
+    const contentKey = await documentContentKey("note", repairedMarkdown);
+    const savedContent = savedDocumentContent(context, contentKey);
+
+    if (savedContent) {
+      const { reused } = reuseDocumentContent(context, savedContent, "note");
+
+      settleDocumentResource(context, "completed", reused);
+      context.onStepDone?.();
+
+      return 0;
+    }
+
     const plannedNoteName = peekUniqueDocumentFilename(
       prefixedDocumentFilename(topicTitle, topicTitle, "md"),
       context.usedFilenames,
@@ -144,7 +162,8 @@ export function createTopicDocumentDownloadService({
 
     if (isAlreadyDownloadedFile(plannedNoteName)) {
       context.usedFilenames.add(plannedNoteName.toLowerCase());
-      settleDocumentResource(context, "skipped");
+      rememberDocumentContent(context, contentKey, "note", plannedNoteName);
+      settleDocumentResource(context, "completed", "Already present on disk");
       context.onStepDone?.();
 
       return 0;
@@ -162,11 +181,13 @@ export function createTopicDocumentDownloadService({
         context.usedFilenames,
       );
 
-      await saveBrowserDownload(
+      const savedName = await saveBrowserDownload(
         annotatedMarkdown,
         targetName,
         "text/markdown;charset=utf-8",
       );
+
+      rememberDocumentContent(context, contentKey, "note", savedName);
     });
   }
 

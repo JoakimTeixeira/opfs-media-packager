@@ -1,4 +1,5 @@
 export const DEFAULT_TRANSIENT_RETRY_DELAY_MS = 800;
+export const MAX_ASSET_DOWNLOAD_RETRIES = 3;
 
 const CANCELLED_MESSAGE = "Download cancelled";
 
@@ -28,6 +29,10 @@ function isAbortFailure(error: unknown): boolean {
   }
 
   return ABORT_ERROR_PATTERN.test(errorMessage(error));
+}
+
+export function isRetryableAssetError(error: unknown): boolean {
+  return !isAbortFailure(error);
 }
 
 export function isTransientDownloadError(error: unknown): boolean {
@@ -75,7 +80,8 @@ interface TransientRetryOptions {
   readonly delayMs?: number;
   readonly signal?: AbortSignal;
   readonly wait?: (ms: number, signal?: AbortSignal) => Promise<void>;
-  readonly onRetry?: () => void;
+  readonly onRetry?: (retry: number) => void;
+  readonly retryError?: (error: unknown) => boolean;
 }
 
 export async function retryTransientDownload<T>(
@@ -97,13 +103,13 @@ export async function retryTransientDownload<T>(
       const canRetry =
         attempt < maxRetries &&
         !options.signal?.aborted &&
-        isTransientDownloadError(error);
+        (options.retryError ?? isTransientDownloadError)(error);
 
       if (!canRetry) {
         throw error;
       }
 
-      options.onRetry?.();
+      options.onRetry?.(attempt + 1);
       await wait(delayMs, options.signal);
 
       return runAttempt(attempt + 1);

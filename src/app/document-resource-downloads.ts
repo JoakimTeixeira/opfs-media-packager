@@ -2,7 +2,6 @@ import { fetchDocumentFile } from "./document-fetch.ts";
 import {
   beginDocumentResource,
   fileAssetFallbackStem,
-  peekUniqueDocumentFilename,
   recordFailedDocument,
   recordSavedDocument,
   resolveBatchFilename,
@@ -11,30 +10,26 @@ import {
   settleDocumentResource,
   throwIfAborted,
   tryReuseDownloadedDocument,
-  uniqueDocumentFilename,
 } from "./document-batch-state.ts";
 import {
-  cleanTopicMarkdown,
-  annotateMarkdownWithDownloadedArtifacts,
-  type DownloadedArtifactAnnotation,
-} from "../lib/materials/topic-markdown.ts";
-import {
-  canonicalDocumentUrlKey,
   isExcalidrawSlidesUrl,
-  prefixedDocumentFilename,
   type TopicFileAsset,
   type TopicLinkAsset,
-  type TopicMarkdownNote,
 } from "../lib/materials/topic-assets.ts";
 import { resolvedFileAssetFormat } from "./document-format.ts";
-import { repairDoubleEncodedUtf8 } from "../lib/subtitles/subtitle-encoding.ts";
-import { extraMaterialLabel } from "../lib/materials/extra-material.ts";
+import { downloadDocumentNotes } from "./document-note-downloads.ts";
 import type { DocumentBatchContext } from "./document-types.ts";
 import { type createDocumentExportService } from "./document-export.ts";
+import {
+  documentContentKey,
+  rememberDocumentContent,
+  reuseDocumentContent,
+  savedDocumentContent,
+} from "./document-content-identity.ts";
 
 type DocumentExportService = ReturnType<typeof createDocumentExportService>;
 
-interface DocumentResourceDownloadDependencies {
+export interface DocumentResourceDownloadDependencies {
   readonly documentExport: DocumentExportService;
   readonly saveBrowserDownload: (
     content: Uint8Array | string,
@@ -106,7 +101,7 @@ async function downloadDocumentFiles(
         true,
       );
 
-      settleDocumentResource(context, "skipped");
+      settleDocumentResource(context, "completed", "Already present on disk");
       context.onStepDone?.();
       continue;
     }
@@ -209,7 +204,7 @@ async function downloadDocumentLinks(
       reserve: false,
     });
 
-    if (isAlreadyDownloadedFile(plannedName)) {
+    if (link.kind !== "diagram" && isAlreadyDownloadedFile(plannedName)) {
       context.usedFilenames.add(plannedName.toLowerCase());
 
       recordSavedDocument(
@@ -222,7 +217,7 @@ async function downloadDocumentLinks(
         true,
       );
 
-      settleDocumentResource(context, "skipped");
+      settleDocumentResource(context, "completed", "Already present on disk");
       context.onStepDone?.();
       continue;
     }
@@ -239,6 +234,24 @@ async function downloadDocumentLinks(
 
         throwIfAborted(context.signal);
 
+        const contentKey =
+          link.kind === "diagram"
+            ? await documentContentKey("diagram", exported.contents)
+            : null;
+
+        const savedContent = contentKey
+          ? savedDocumentContent(context, contentKey)
+          : undefined;
+
+        if (savedContent) {
+          return reuseDocumentContent(
+            context,
+            savedContent,
+            "diagram",
+            link.url,
+          );
+        }
+
         const targetName = resolveBatchFilename({
           resolveName: resolvedBatchAssetName,
           context,
@@ -249,11 +262,19 @@ async function downloadDocumentLinks(
           reserve: true,
         });
 
-        const savedName = await saveBrowserDownload(
-          exported.contents,
-          targetName,
-          exported.mime,
-        );
+        const alreadyPresent = isAlreadyDownloadedFile(targetName);
+
+        const savedName = alreadyPresent
+          ? targetName
+          : await saveBrowserDownload(
+              exported.contents,
+              targetName,
+              exported.mime,
+            );
+
+        if (contentKey) {
+          rememberDocumentContent(context, contentKey, "diagram", savedName);
+        }
 
         context.usedFilenames.add(savedName.toLowerCase());
 
@@ -264,119 +285,12 @@ async function downloadDocumentLinks(
           savedName,
           lookup,
           context,
+          alreadyPresent,
         );
+
+        return undefined;
       },
       () => recordFailedDocument(link.url, link.kind, lookup, context),
-    );
-  }
-
-  return counter.saved;
-}
-
-async function downloadDocumentNotes(
-  dependencies: DocumentResourceDownloadDependencies,
-  notes: readonly TopicMarkdownNote[],
-  context: DocumentBatchContext,
-  baseArtifacts: readonly DownloadedArtifactAnnotation[],
-): Promise<number> {
-  const { saveBrowserDownload, isAlreadyDownloadedFile } = dependencies;
-
-  const counter = { saved: 0 };
-
-  for (const [index, note] of notes.entries()) {
-    throwIfAborted(context.signal);
-    beginDocumentResource(context, "markdown", index + 1);
-    const noteUrl = note.sourceUrl?.trim() || "";
-    const noteLabel = note.title || `Note ${index + 1}`;
-
-    const lookup = noteUrl
-      ? tryReuseDownloadedDocument(noteUrl, "note", undefined, context)
-      : null;
-
-    if (lookup?.reused) {
-      settleDocumentResource(context, "reused", lookup.detail);
-
-      continue;
-    }
-
-    const repairedNote = cleanTopicMarkdown(
-      repairDoubleEncodedUtf8(note.markdown),
-    );
-
-    if (!repairedNote.trim()) {
-      settleDocumentResource(context, "skipped");
-
-      continue;
-    }
-
-    const noteStem = extraMaterialLabel(
-      context.topicTitle,
-      context.extraNoteOrdinals[index] ?? index + 1,
-      note.title,
-    );
-
-    const plannedName = peekUniqueDocumentFilename(
-      prefixedDocumentFilename("", noteStem, "md", `Note ${index + 1}`),
-      context.usedFilenames,
-    );
-
-    if (isAlreadyDownloadedFile(plannedName)) {
-      context.usedFilenames.add(plannedName.toLowerCase());
-
-      if (noteUrl && lookup) {
-        recordSavedDocument(
-          noteUrl,
-          "note",
-          undefined,
-          plannedName,
-          lookup,
-          context,
-          true,
-        );
-      }
-
-      context.onStepDone?.();
-      settleDocumentResource(context, "skipped");
-      continue;
-    }
-
-    const annotatedNote = annotateMarkdownWithDownloadedArtifacts(
-      repairedNote,
-      baseArtifacts,
-      canonicalDocumentUrlKey,
-    );
-
-    counter.saved += await runOptionalDocumentStep(
-      noteLabel,
-      context,
-      async () => {
-        const targetName = uniqueDocumentFilename(
-          prefixedDocumentFilename("", noteStem, "md", `Note ${index + 1}`),
-          context.usedFilenames,
-        );
-
-        const savedName = await saveBrowserDownload(
-          annotatedNote,
-          targetName,
-          "text/markdown;charset=utf-8",
-        );
-
-        context.usedFilenames.add(savedName.toLowerCase());
-
-        if (noteUrl && lookup) {
-          recordSavedDocument(
-            noteUrl,
-            "note",
-            undefined,
-            savedName,
-            lookup,
-            context,
-          );
-        }
-      },
-      lookup
-        ? () => recordFailedDocument(noteUrl, "note", lookup, context)
-        : undefined,
     );
   }
 
