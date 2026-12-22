@@ -2,6 +2,8 @@
 
 A **companion document** is any non-video file that comes with a Topic: Markdown notes, Portable Document Format (PDF) files, photos, [MDN: Scalable Vector Graphics (SVG)](https://developer.mozilla.org/en-US/docs/Web/SVG) diagrams, web slide decks, quizzes, or attached files like `.pptx`, `.docx`, and `.xlsx`.
 
+Shared Excalidraw read-only diagram links are saved as SVG files. The extension reads the shared scene, downloads its embedded images from Excalidraw's Firebase Storage bucket at `firebasestorage.googleapis.com`, and renders the complete diagram locally. If an embedded image cannot be retrieved or decoded, the diagram download reports a failure.
+
 Websites store Topic text in two common ways:
 
 - **HTML (HyperText Markup Language):** the standard markup language web pages use for headings, paragraphs, links, and images.

@@ -33,6 +33,7 @@ const allowedPublicIntegrationHosts = new Set([
   "app.excalidraw.com",
   "link.excalidraw.com",
   "export.excalidraw.com",
+  "firebasestorage.googleapis.com",
   "e2e.excalidraw.com",
   "notexcalidraw.com",
   "json.schemastore.org",
