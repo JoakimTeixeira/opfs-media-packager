@@ -19,6 +19,11 @@ interface TrackProbeMessageDependencies {
     stream: TrackStreamSignal,
     frameId: number,
   ) => Promise<void>;
+  readonly recordPageDirectVideo: (
+    tabId: number,
+    pageUrl: string,
+    url: string,
+  ) => Promise<void>;
   readonly resolveActiveHeadlessProbe: (
     message: ExternalRecord,
     sender: chrome.runtime.MessageSender,
@@ -29,6 +34,7 @@ export function createTrackProbeMessageHandlers({
   hiddenFrameProbes,
   hiddenFrameKey,
   recordTrackStream,
+  recordPageDirectVideo,
   resolveActiveHeadlessProbe,
 }: TrackProbeMessageDependencies): Readonly<
   Record<string, RuntimeMessageHandler>
@@ -62,6 +68,32 @@ export function createTrackProbeMessageHandlers({
   }
 
   return Object.freeze({
+    "page-direct-video"(message, sender, sendResponse) {
+      const tabId = sender.tab?.id;
+      const pageUrl = safeMediaUrl(sender.url);
+      const url = safeMediaUrl(message.url);
+
+      const trustedMainFrame =
+        sender.id === chrome.runtime.id && sender.frameId === 0;
+
+      if (!trustedMainFrame || !validTabId(tabId)) {
+        sendResponse({ ok: false });
+
+        return false;
+      }
+
+      if (!pageUrl || !url) {
+        sendResponse({ ok: false });
+
+        return false;
+      }
+
+      recordPageDirectVideo(tabId, pageUrl, url)
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }));
+
+      return true;
+    },
     "page-track-stream"(message, sender, sendResponse) {
       const tabId = sender.tab?.id;
 

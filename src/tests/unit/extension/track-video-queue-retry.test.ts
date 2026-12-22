@@ -103,6 +103,7 @@ describe("track video queue transient retry and subtitle status", () => {
       "0:subtitle:0",
       "failed",
       0,
+      "Failed after 0 retries",
     );
 
     expect(activity.failedResources).toEqual(["1.1 Intro subtitle"]);
@@ -130,8 +131,66 @@ describe("track video queue transient retry and subtitle status", () => {
 
     expect(skippedServices.setTrackResourceProgress).toHaveBeenCalledWith(
       "0:subtitle:0",
-      "skipped",
+      "completed",
       100,
     );
+  });
+});
+
+describe("persistent video failures", () => {
+  it("preserves access errors for the track queue pause policy", async () => {
+    const services = createVideoQueue();
+
+    services.download.mockRejectedValue(new Error("HTTP 403 Forbidden"));
+
+    await expect(
+      services.queue.runTrackTopicVideos(
+        { url: "https://media.example/video.mp4" },
+        {},
+        [],
+        {
+          hadContent: false,
+          downloadedAny: false,
+          skippedVideoCount: 0,
+          failedResources: [],
+        },
+      ),
+    ).rejects.toThrow("HTTP 403");
+
+    expect(services.download).toHaveBeenCalledTimes(4);
+  });
+
+  it("retries a failed video three times and continues the queue", async () => {
+    const services = createVideoQueue();
+
+    services.download.mockRejectedValue(new Error("Network failure"));
+
+    const activity = {
+      hadContent: false,
+      downloadedAny: false,
+      skippedVideoCount: 0,
+      failedResources: [] as string[],
+    };
+
+    expect(
+      await services.queue.runTrackTopicVideos(
+        { title: "Video", url: "https://media.example/video.mp4" },
+        {},
+        [],
+        activity,
+      ),
+    ).toBe(true);
+
+    expect(services.download).toHaveBeenCalledTimes(4);
+    expect(activity.failedResources).toEqual(["Video"]);
+
+    expect(services.setTrackResourceProgress).toHaveBeenCalledWith(
+      "0:video:0",
+      "failed",
+      0,
+      "Failed after 3 retries",
+    );
+
+    expect(services.appState.trackVideoActive).toBe(false);
   });
 });

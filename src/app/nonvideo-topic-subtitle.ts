@@ -4,7 +4,11 @@ import type {
 } from "./track-download-types.ts";
 import { subtitleFilename, videoFilename } from "../lib/shared/filename.ts";
 import { isAbortError } from "../download-display.ts";
-import { retryTransientDownload } from "../lib/downloads/transient-retry.ts";
+import {
+  isRetryableAssetError,
+  MAX_ASSET_DOWNLOAD_RETRIES,
+  retryTransientDownload,
+} from "../lib/downloads/transient-retry.ts";
 import type { NonvideoTopicSubtitleDependencies } from "./nonvideo-topic-download-types.ts";
 
 export function createNonvideoTopicSubtitleService({
@@ -21,9 +25,11 @@ export function createNonvideoTopicSubtitleService({
   async function downloadStandaloneTrackSubtitle(
     item: TrackTopicDownload,
     trackDownload: TrackDownloadPlan,
+    resourceId: string | null = null,
   ): Promise<{
     readonly outcome: "completed" | "cancelled";
     readonly saved: boolean;
+    readonly failed?: boolean;
   }> {
     if (trackDownload.subtitleDownloadPreference === "none") {
       return { outcome: "completed", saved: false };
@@ -43,6 +49,7 @@ export function createNonvideoTopicSubtitleService({
     }
 
     const controller = new AbortController();
+    const retries = { count: 0 };
 
     appState.controller = controller;
     setBusy(true, true);
@@ -68,7 +75,21 @@ export function createNonvideoTopicSubtitleService({
               "text/vtt;charset=utf-8",
             );
           },
-          { maxRetries: 1, signal: controller.signal },
+          {
+            maxRetries: MAX_ASSET_DOWNLOAD_RETRIES,
+            retryError: isRetryableAssetError,
+            signal: controller.signal,
+            onRetry: (retry) => {
+              retries.count = retry;
+
+              setTrackResourceProgress(
+                resourceId,
+                "downloading",
+                0,
+                `Retry ${retry} of ${MAX_ASSET_DOWNLOAD_RETRIES}`,
+              );
+            },
+          },
         );
 
         setStatus(
@@ -87,7 +108,14 @@ export function createNonvideoTopicSubtitleService({
           return { outcome: "cancelled", saved: false };
         }
 
-        throw error;
+        setTrackResourceProgress(
+          resourceId,
+          "failed",
+          0,
+          `Failed after ${retries.count} retries`,
+        );
+
+        return { outcome: "completed", saved: false, failed: true };
       } finally {
         appState.controller = null;
         setBusy(false);
@@ -104,7 +132,11 @@ export function createNonvideoTopicSubtitleService({
     setTrackResourceProgress(resourceId, "downloading", 0);
 
     try {
-      return await downloadStandaloneTrackSubtitle(item, trackDownload);
+      return await downloadStandaloneTrackSubtitle(
+        item,
+        trackDownload,
+        resourceId,
+      );
     } catch (error) {
       setTrackResourceProgress(
         resourceId,

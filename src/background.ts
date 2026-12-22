@@ -244,7 +244,7 @@ const {
   storeProbedStream,
 });
 
-const { recordTrackStream } = createTrackStreamRecorder({
+const { recordTrackStream, recordPageDirectVideo } = createTrackStreamRecorder({
   mediaAuthorizationRuleId,
   hiddenFrameProbes,
   hiddenFrameKey,
@@ -356,6 +356,7 @@ const trackProbeMessageHandlers = createTrackProbeMessageHandlers({
   hiddenFrameProbes,
   hiddenFrameKey,
   recordTrackStream,
+  recordPageDirectVideo,
   resolveActiveHeadlessProbe,
 });
 

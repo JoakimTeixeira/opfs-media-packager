@@ -4,7 +4,11 @@ import type {
 } from "./track-download-types.ts";
 import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
 import { isAbortError } from "../download-display.ts";
-import { retryTransientDownload } from "../lib/downloads/transient-retry.ts";
+import {
+  isRetryableAssetError,
+  MAX_ASSET_DOWNLOAD_RETRIES,
+  retryTransientDownload,
+} from "../lib/downloads/transient-retry.ts";
 import { subtitleFilename } from "../lib/shared/filename.ts";
 
 export type SubtitleDownloadStatus = "saved" | "skipped" | "failed" | "none";
@@ -15,6 +19,7 @@ interface TrackVideoSubtitleDependencies {
     controller: AbortController | null;
   };
   readonly retryDelayMs?: number;
+  readonly onSubtitleRetry?: (retry: number) => void;
   readonly isAlreadyDownloadedFile: (filename: string) => boolean;
   readonly subtitleText: (
     track: KnownSubtitleTrack,
@@ -62,7 +67,13 @@ export async function downloadDirectSubtitleSidecar(
 
         await saveBrowserDownload(text, subtitleName, "text/vtt;charset=utf-8");
       },
-      { maxRetries: 1, delayMs: retryDelayMs, signal },
+      {
+        maxRetries: MAX_ASSET_DOWNLOAD_RETRIES,
+        retryError: isRetryableAssetError,
+        delayMs: retryDelayMs,
+        signal,
+        onRetry: dependencies.onSubtitleRetry,
+      },
     );
 
     return "saved";
@@ -133,7 +144,13 @@ export async function downloadMissingTrackVideoSubtitle(
             "text/vtt;charset=utf-8",
           );
         },
-        { maxRetries: 1, delayMs: retryDelayMs, signal: controller.signal },
+        {
+          maxRetries: MAX_ASSET_DOWNLOAD_RETRIES,
+          retryError: isRetryableAssetError,
+          delayMs: retryDelayMs,
+          signal: controller.signal,
+          onRetry: dependencies.onSubtitleRetry,
+        },
       );
 
       return { outcome: "completed", subtitleStatus: "saved" };

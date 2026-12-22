@@ -135,6 +135,12 @@ export function registerBrowserLifecycle({
   ): Promise<void> {
     await triggerProbeNavigation(tabId);
 
+    if (tabUrl && safeMediaUrl(tabUrl) && !(await getTabProbe(tabId))) {
+      await chrome.tabs
+        .sendMessage(tabId, { type: "collect-page-detections" }, { frameId: 0 })
+        .catch(() => {});
+    }
+
     if (!tabUrl || !isTrackPage(tabUrl) || Boolean(await getTabProbe(tabId))) {
       return;
     }

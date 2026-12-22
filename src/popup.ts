@@ -157,6 +157,10 @@ globalThis.addEventListener("unhandledrejection", () =>
 
 if (tabId) {
   await chrome.tabs
+    .sendMessage(tabId, { type: "collect-page-detections" }, { frameId: 0 })
+    .catch(() => {});
+
+  await chrome.tabs
     .sendMessage(tabId, { type: "collect-track-outline" })
     .catch(() => {});
 
