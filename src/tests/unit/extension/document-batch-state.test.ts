@@ -89,8 +89,72 @@ describe("document failure retry and reuse", () => {
 
     settleDocumentResource(context, "failed");
 
-    expect(onResourceState).toHaveBeenCalledWith("topic-0-pdf-0", "failed", 0);
+    expect(onResourceState).toHaveBeenCalledWith(
+      "topic-0-pdf-0",
+      "failed",
+      0,
+      undefined,
+    );
+
     expect(context.activeResourceId).toBeNull();
+  });
+
+  test("returns saved location detail when reusing a previously downloaded document", () => {
+    const sameFolderContext = createBatchContext({
+      currentFolderPath: ["(Track) Course", "1. Intro"],
+    });
+
+    sameFolderContext.downloadedDocumentsByKey.set(
+      "https://example.test/doc.pdf",
+      {
+        url: "https://example.test/doc.pdf",
+        canonicalKey: "https://example.test/doc.pdf",
+        kind: "pdf",
+        filename: "1.1 Guide.pdf",
+        folderPath: ["(Track) Course", "1. Intro"],
+        status: "downloaded",
+      },
+    );
+
+    expect(
+      tryReuseDownloadedDocument(
+        "https://example.test/doc.pdf",
+        "pdf",
+        undefined,
+        sameFolderContext,
+      ),
+    ).toMatchObject({
+      reused: true,
+      detail: "Already saved as 1.1 Guide.pdf",
+    });
+
+    const otherSectionContext = createBatchContext({
+      currentFolderPath: ["(Track) Course", "2. Core"],
+    });
+
+    otherSectionContext.downloadedDocumentsByKey.set(
+      "https://example.test/doc.pdf",
+      {
+        url: "https://example.test/doc.pdf",
+        canonicalKey: "https://example.test/doc.pdf",
+        kind: "pdf",
+        filename: "1.1 Guide.pdf",
+        folderPath: ["(Track) Course", "1. Intro"],
+        status: "downloaded",
+      },
+    );
+
+    expect(
+      tryReuseDownloadedDocument(
+        "https://example.test/doc.pdf",
+        "pdf",
+        undefined,
+        otherSectionContext,
+      ),
+    ).toMatchObject({
+      reused: true,
+      detail: "Already saved in 1. Intro · 1.1 Guide.pdf",
+    });
   });
 
   test("retries transient failures once and reports persistent failures", async () => {

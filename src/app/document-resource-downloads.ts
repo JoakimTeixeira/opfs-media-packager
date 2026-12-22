@@ -79,7 +79,7 @@ async function downloadDocumentFiles(
     );
 
     if (lookup.reused) {
-      settleDocumentResource(context, "skipped");
+      settleDocumentResource(context, "reused", lookup.detail);
 
       continue;
     }
@@ -194,7 +194,7 @@ async function downloadDocumentLinks(
     );
 
     if (lookup.reused) {
-      settleDocumentResource(context, "skipped");
+      settleDocumentResource(context, "reused", lookup.detail);
 
       continue;
     }
@@ -294,7 +294,7 @@ async function downloadDocumentNotes(
       : null;
 
     if (lookup?.reused) {
-      settleDocumentResource(context, "skipped");
+      settleDocumentResource(context, "reused", lookup.detail);
 
       continue;
     }

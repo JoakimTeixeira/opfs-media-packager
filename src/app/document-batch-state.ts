@@ -34,11 +34,13 @@ export function beginDocumentResource(
 export function settleDocumentResource(
   context: DocumentBatchContext,
   status: TrackResourceStatus,
+  detail?: string,
 ): void {
   context.onResourceState(
     context.activeResourceId,
     status,
     status === "failed" ? 0 : 100,
+    detail,
   );
 
   context.activeResourceId = null;
@@ -221,6 +223,27 @@ export function recordFailedDocument(
   });
 }
 
+function reusedResourceDetail(
+  savedFolderPath: readonly string[],
+  currentFolderPath: readonly string[],
+  filename: string,
+): string {
+  const sharesRoot =
+    savedFolderPath.length > 1 && savedFolderPath[0] === currentFolderPath[0];
+
+  const displaySegments = sharesRoot
+    ? savedFolderPath.slice(1)
+    : savedFolderPath;
+
+  const sameFolder =
+    savedFolderPath.join("/") === currentFolderPath.join("/") ||
+    !displaySegments.length;
+
+  return sameFolder
+    ? `Already saved as ${filename}`
+    : `Already saved in ${displaySegments.join(" / ")} · ${filename}`;
+}
+
 export function tryReuseDownloadedDocument(
   url: string,
   kind: DownloadedDocumentRecord["kind"],
@@ -230,6 +253,7 @@ export function tryReuseDownloadedDocument(
   readonly primaryKey: string;
   readonly fallbackKey: string;
   readonly reused: boolean;
+  readonly detail?: string;
 } {
   const primaryKey = canonicalDocumentUrlKey(url, kind);
 
@@ -253,6 +277,12 @@ export function tryReuseDownloadedDocument(
     context.currentFolderPath,
   );
 
+  const detail = reusedResourceDetail(
+    existing.folderPath,
+    context.currentFolderPath,
+    existing.filename,
+  );
+
   context.topicArtifacts.push({
     kind,
     url,
@@ -264,7 +294,7 @@ export function tryReuseDownloadedDocument(
 
   context.onStepDone?.();
 
-  return { primaryKey, fallbackKey, reused: true };
+  return { primaryKey, fallbackKey, reused: true, detail };
 }
 
 export function resourceProgressReporter(

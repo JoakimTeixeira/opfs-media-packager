@@ -72,6 +72,7 @@ const RESOURCE_STATUS_LABELS: Readonly<Record<TrackResourceStatus, string>> =
     downloading: "Downloading",
     completed: "Completed",
     skipped: "Skipped",
+    reused: "Reused",
     failed: "Failed",
   });
 
@@ -79,11 +80,12 @@ type OverallTrackState = "running" | "completed" | "error" | "paused";
 
 export interface TrackResourceRow {
   readonly row: HTMLLIElement;
+  readonly detail: HTMLElement;
   readonly progress: HTMLProgressElement;
   readonly state: HTMLElement;
 }
 
-export function formatResourceStateText(
+function formatResourceStateText(
   status: TrackResourceStatus,
   percentage: number,
 ): string {
@@ -113,20 +115,42 @@ export function overallTrackState(options: {
   return options.runActive ? "running" : "paused";
 }
 
+export function updateTrackResourceRow(
+  row: TrackResourceRow,
+  resource: TrackResourceProgress,
+): void {
+  const detailText = resource.detail?.trim() || "";
+
+  row.row.dataset.status = resource.status;
+  row.progress.value = resource.percentage;
+  row.detail.textContent = detailText;
+  row.detail.hidden = !detailText;
+  row.state.title = detailText;
+
+  row.state.textContent = formatResourceStateText(
+    resource.status,
+    resource.percentage,
+  );
+}
+
 export function createTrackResourceRow(
   resource: TrackResourceProgress,
 ): TrackResourceRow {
   const row = document.createElement("li");
+  const main = document.createElement("div");
   const title = document.createElement("strong");
+  const detail = document.createElement("span");
   const kind = document.createElement("span");
   const progress = document.createElement("progress");
   const state = document.createElement("span");
 
   row.className = "track-resource-row";
   row.dataset.resourceId = resource.id;
-  row.dataset.status = resource.status;
+  main.className = "track-resource-main";
   title.className = "track-resource-title";
   title.textContent = resource.title;
+  detail.className = "track-resource-detail";
+  main.append(title, detail);
   kind.className = "track-resource-kind";
 
   kind.append(
@@ -136,18 +160,15 @@ export function createTrackResourceRow(
 
   progress.className = "track-resource-progress";
   progress.max = 100;
-  progress.value = resource.percentage;
   progress.setAttribute("aria-label", `${resource.title} download progress`);
   state.className = "track-resource-state";
 
-  state.textContent = formatResourceStateText(
-    resource.status,
-    resource.percentage,
-  );
+  const entry: TrackResourceRow = { row, detail, progress, state };
 
-  row.append(title, " ", kind, progress, state);
+  updateTrackResourceRow(entry, resource);
+  row.append(main, " ", kind, progress, state);
 
-  return { row, progress, state };
+  return entry;
 }
 
 function isRowVisibleInList(

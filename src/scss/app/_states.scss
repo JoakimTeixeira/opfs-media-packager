@@ -251,6 +251,15 @@
   }
 }
 
+.track-resource-row[data-status="reused"] {
+  opacity: 0.84;
+
+  .track-resource-state {
+    background: var(--surface-active);
+    color: var(--ink-active);
+  }
+}
+
 .track-resource-row[data-status="failed"] {
   background: var(--surface-error);
 

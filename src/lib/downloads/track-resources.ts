@@ -19,7 +19,7 @@ export type TrackResourceKind =
   | "slides";
 
 export type TrackResourceStatus =
-  "pending" | "downloading" | "completed" | "skipped" | "failed";
+  "pending" | "downloading" | "completed" | "skipped" | "reused" | "failed";
 
 interface TrackNamedAsset {
   readonly title?: string;
@@ -67,6 +67,7 @@ export interface TrackResourceProgress {
   readonly title: string;
   readonly status: TrackResourceStatus;
   readonly percentage: number;
+  readonly detail?: string;
 }
 
 interface TrackResourcePlanOptions {
@@ -246,51 +247,42 @@ function addTopicDocuments(
 
   const base = { resources, topicOrder, topicTitle, ordinals };
 
-  addNamedResources({
-    ...base,
-    kind: "pdf",
-    entries: documents.pdfs || [],
-    fallbackLabel: "PDF",
-    defaultExtension: "pdf",
-  });
+  const groups: readonly Omit<NamedTopicResourcesInput, keyof typeof base>[] = [
+    {
+      kind: "pdf",
+      entries: documents.pdfs || [],
+      fallbackLabel: "PDF",
+      defaultExtension: "pdf",
+    },
+    {
+      kind: "document",
+      entries: documents.files || [],
+      fallbackLabel: "Document",
+    },
+    { kind: "image", entries: documents.images || [], fallbackLabel: "Image" },
+    {
+      kind: "diagram",
+      entries: documents.diagrams || [],
+      fallbackLabel: "Diagram",
+      defaultExtension: "svg",
+    },
+    {
+      kind: "slides",
+      entries: documents.slides || [],
+      fallbackLabel: "Slides",
+      defaultExtension: slidesDefaultExtension,
+    },
+    {
+      kind: "markdown",
+      entries: documents.extraNotes || [],
+      fallbackLabel: "Note",
+      ordinalOffset: 1,
+    },
+  ];
 
-  addNamedResources({
-    ...base,
-    kind: "document",
-    entries: documents.files || [],
-    fallbackLabel: "Document",
-  });
-
-  addNamedResources({
-    ...base,
-    kind: "image",
-    entries: documents.images || [],
-    fallbackLabel: "Image",
-  });
-
-  addNamedResources({
-    ...base,
-    kind: "diagram",
-    entries: documents.diagrams || [],
-    fallbackLabel: "Diagram",
-    defaultExtension: "svg",
-  });
-
-  addNamedResources({
-    ...base,
-    kind: "slides",
-    entries: documents.slides || [],
-    fallbackLabel: "Slides",
-    defaultExtension: slidesDefaultExtension,
-  });
-
-  addNamedResources({
-    ...base,
-    kind: "markdown",
-    entries: documents.extraNotes || [],
-    fallbackLabel: "Note",
-    ordinalOffset: 1,
-  });
+  for (const group of groups) {
+    addNamedResources({ ...base, ...group });
+  }
 
   if (documents.markdown?.trim()) {
     addResource(resources, topicOrder, topicTitle, "markdown", 0, topicTitle);
@@ -354,13 +346,21 @@ export function updateTrackResourceProgress(
   resource: TrackResourceProgress,
   status: TrackResourceStatus,
   percentage: number,
+  detail?: string,
 ): TrackResourceProgress {
   const boundedPercentage = Math.min(100, Math.max(0, Math.round(percentage)));
+  const trimmedDetail = detail?.trim();
 
   return Object.freeze({
-    ...resource,
+    id: resource.id,
+    topicOrder: resource.topicOrder,
+    topicTitle: resource.topicTitle,
+    kind: resource.kind,
+    ordinal: resource.ordinal,
+    title: resource.title,
     status,
     percentage: resourcePercentageForState(status, boundedPercentage),
+    ...(trimmedDetail ? { detail: trimmedDetail } : {}),
   });
 }
 
@@ -368,7 +368,7 @@ function resourcePercentageForState(
   status: TrackResourceStatus,
   boundedPercentage: number,
 ): number {
-  if (status === "completed" || status === "skipped") {
+  if (status === "completed" || status === "skipped" || status === "reused") {
     return 100;
   }
 

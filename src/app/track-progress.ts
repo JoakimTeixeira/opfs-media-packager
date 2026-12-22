@@ -15,8 +15,8 @@ import type { DownloadPageState } from "./download-page-model.ts";
 import {
   createActiveRowScroller,
   createTrackResourceRow,
-  formatResourceStateText,
   overallTrackState,
+  updateTrackResourceRow,
   type TrackResourceRow,
 } from "./track-progress-row.ts";
 
@@ -50,6 +50,7 @@ export function createTrackResourceView({
     resourceId: string | null,
     status: TrackResourceStatus,
     percentage: number,
+    detail?: string,
   ) => void;
   readonly resourceId: (
     topicOrder: number,
@@ -97,6 +98,10 @@ export function createTrackResourceView({
       (resource) => resource.status === "skipped",
     ).length;
 
+    const reusedCount = resources.filter(
+      (resource) => resource.status === "reused",
+    ).length;
+
     const failedCount = resources.filter(
       (resource) => resource.status === "failed",
     ).length;
@@ -108,12 +113,22 @@ export function createTrackResourceView({
       ? `Track progress · ${percentage}% · ${countdown}`
       : `Track progress · ${percentage}%`;
 
-    const failureSuffix = failedCount > 0 ? ` · ${failedCount} failed` : "";
+    const summarySuffix = [
+      skippedCount > 0 ? `${skippedCount} skipped` : "",
+      reusedCount > 0 ? `${reusedCount} reused` : "",
+      failedCount > 0 ? `${failedCount} failed` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
 
-    elements.count.textContent =
-      skippedCount > 0
-        ? `${completedCount} of ${resources.length} downloaded · ${skippedCount} skipped${failureSuffix}`
-        : `${completedCount} of ${resources.length} resources complete${failureSuffix}`;
+    const baseCount =
+      skippedCount > 0 || reusedCount > 0
+        ? `${completedCount} of ${resources.length} downloaded`
+        : `${completedCount} of ${resources.length} resources complete`;
+
+    elements.count.textContent = summarySuffix
+      ? `${baseCount} · ${summarySuffix}`
+      : baseCount;
 
     elements.panel.dataset.trackState = overallTrackState({
       resourceCount: resources.length,
@@ -156,6 +171,7 @@ export function createTrackResourceView({
     resourceId: string | null,
     status: TrackResourceStatus,
     percentage: number,
+    detail?: string,
   ): void => {
     if (!resourceId) {
       return;
@@ -177,6 +193,7 @@ export function createTrackResourceView({
       resource,
       status,
       percentage,
+      detail,
     );
 
     resources[resourceIndex] = updatedResource;
@@ -192,13 +209,7 @@ export function createTrackResourceView({
     const row = resourceRows.get(resourceId);
 
     if (row) {
-      row.row.dataset.status = updatedResource.status;
-      row.progress.value = updatedResource.percentage;
-
-      row.state.textContent = formatResourceStateText(
-        updatedResource.status,
-        updatedResource.percentage,
-      );
+      updateTrackResourceRow(row, updatedResource);
     }
 
     if (updatedResource.status === "downloading") {
