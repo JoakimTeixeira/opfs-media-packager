@@ -44,6 +44,12 @@ test("should classify and deduplicate PDF, diagram, and slide links", () => {
     page,
   );
 
+  collector.addLink(
+    "https://link.excalidraw.com/p/readonly/XoVToSQxsHvQoHWsmI6C?startFrame=abc",
+    "DB Scaling",
+    page,
+  );
+
   collector.addLink("javascript:alert(1)", "Unsafe", page);
 
   const result = collector.build("Notes");
@@ -60,5 +66,6 @@ test("should classify and deduplicate PDF, diagram, and slide links", () => {
   expect(result.slides.map((slide) => slide.title)).toEqual([
     "Slides",
     "Class slides",
+    "DB Scaling",
   ]);
 });

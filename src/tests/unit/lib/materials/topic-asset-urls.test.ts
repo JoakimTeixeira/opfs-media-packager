@@ -3,9 +3,45 @@ import assert from "node:assert/strict";
 import {
   isSlidesDeckUrl,
   isExcalidrawUrl,
+  isExcalidrawSlidesUrl,
   canonicalDocumentUrlKey,
   activeStorageBlobUrl,
 } from "../../../../lib/materials/topic-asset-urls.ts";
+
+test("should detect Excalidraw presentation slides URLs separately from diagrams", () => {
+  const presentationUrl =
+    "https://link.excalidraw.com/p/readonly/XoVToSQxsHvQoHWsmI6C?startFrame=LNVWtKUL5XtracFdDynDN";
+
+  assert.equal(isExcalidrawSlidesUrl(presentationUrl), true);
+  assert.equal(isSlidesDeckUrl(presentationUrl), true);
+
+  assert.equal(
+    isExcalidrawSlidesUrl("https://link.excalidraw.com/p/deck-id"),
+    true,
+  );
+
+  assert.equal(
+    isExcalidrawSlidesUrl("http://link.excalidraw.com/p/deck-id"),
+    false,
+  );
+
+  assert.equal(
+    isExcalidrawSlidesUrl("https://link.excalidraw.com/l/diagram-id"),
+    false,
+  );
+
+  assert.equal(
+    isExcalidrawSlidesUrl("https://link.excalidraw.com/readonly/demo-board"),
+    false,
+  );
+
+  assert.equal(isExcalidrawSlidesUrl("not-a-url"), false);
+
+  assert.equal(
+    canonicalDocumentUrlKey(presentationUrl, "slides"),
+    "https://link.excalidraw.com/p/readonly/XoVToSQxsHvQoHWsmI6C",
+  );
+});
 
 test("should detect interactive slide deck URLs while filtering repos, videos, courses, and static files", () => {
   assert.equal(

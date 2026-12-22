@@ -2,19 +2,22 @@ import {
   externalRecord,
   type ExternalRecord,
 } from "../lib/security/external-values.ts";
-import {
-  jpegDimensions,
-  buildPdfFromJpegPages,
-  type PdfJpegPage,
-} from "../lib/materials/pdf-builder.ts";
 import type { RuntimeMessageResponse } from "./types.ts";
-import { bytesFromBase64, base64FromBytes } from "../background-media.ts";
-import { isExcalidrawUrl } from "../lib/materials/topic-assets.ts";
+import {
+  isExcalidrawSlidesUrl,
+  isExcalidrawUrl,
+} from "../lib/materials/topic-assets.ts";
 import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 import { runExcalidrawSvgExport } from "./excalidraw-capture.ts";
+import { runExcalidrawSlidesPptxExport } from "./excalidraw-slides-capture.ts";
 import { runHeadlessSlidesCapture } from "./slides-capture.ts";
 import { runExportFrameScriptInFrame } from "./export-frame-script-runner.ts";
-import { errorText, svgFromExportOutcome } from "./export-frame-results.ts";
+import {
+  errorText,
+  pdfExportOutcome,
+  pptxExportOutcome,
+  svgFromExportOutcome,
+} from "./export-frame-results.ts";
 
 export const DIAGRAM_FRAME_PREFIX = "opfs-media-packager-diagram-frame:";
 export const SLIDES_FRAME_PREFIX = "opfs-media-packager-slides-frame:";
@@ -22,8 +25,6 @@ export const SLIDES_FRAME_PREFIX = "opfs-media-packager-slides-frame:";
 const EXPORT_FRAME_TIMEOUT_MS = 15_000;
 const READY_FRAME_CACHE_MAX_AGE_MS = 120_000;
 const FRAME_RETRY_DELAY_MS = 350;
-const DEFAULT_SLIDE_WIDTH = 1_440;
-const DEFAULT_SLIDE_HEIGHT = 810;
 
 interface PendingExportFrame {
   readonly tabId: number;
@@ -61,8 +62,9 @@ async function exportSlidesToPdf(
 ): Promise<
   | {
       readonly ok: true;
-      readonly pdfBase64: string;
-      readonly pageCount: number;
+      readonly pdfBase64?: string;
+      readonly pptxBase64?: string;
+      readonly pageCount?: number;
     }
   | { readonly ok: false; readonly error: string }
 > {
@@ -90,6 +92,17 @@ async function exportSlidesToPdf(
       };
     }
 
+    if (isExcalidrawSlidesUrl(safeUrl)) {
+      const rawPptxOutcome = await dependencies.runExportFrameScript(
+        senderTabId,
+        frameId,
+        frameToken,
+        runExcalidrawSlidesPptxExport,
+      );
+
+      return pptxExportOutcome(externalRecord(rawPptxOutcome));
+    }
+
     const rawOutcome = await dependencies.runExportFrameScript(
       senderTabId,
       frameId,
@@ -98,45 +111,7 @@ async function exportSlidesToPdf(
       ["dist/slides-capture-page.js"],
     );
 
-    const outcome = externalRecord(rawOutcome);
-
-    const rawFrames = Array.isArray(outcome?.frames)
-      ? outcome.frames.filter(
-          (item): item is string =>
-            typeof item === "string" && item.startsWith("data:image/"),
-        )
-      : [];
-
-    if (outcome?.ok !== true || !rawFrames.length) {
-      const reason =
-        typeof outcome?.error === "string" && outcome.error
-          ? outcome.error
-          : "Headless slide capture produced no frames.";
-
-      return { ok: false, error: reason };
-    }
-
-    const pages: PdfJpegPage[] = rawFrames.map((dataUrl) => {
-      const base64 = dataUrl.replace(/^data:image\/jpe?g;base64,/i, "");
-      const bytes = bytesFromBase64(base64);
-
-      const dimensions = jpegDimensions(bytes) || {
-        width: DEFAULT_SLIDE_WIDTH,
-        height: DEFAULT_SLIDE_HEIGHT,
-      };
-
-      return Object.freeze({
-        bytes,
-        width: dimensions.width,
-        height: dimensions.height,
-      });
-    });
-
-    return {
-      ok: true,
-      pdfBase64: base64FromBytes(buildPdfFromJpegPages(pages)),
-      pageCount: pages.length,
-    };
+    return pdfExportOutcome(externalRecord(rawOutcome));
   } catch (error) {
     return {
       ok: false,

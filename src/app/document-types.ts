@@ -27,6 +27,7 @@ export interface ExportDiagramResponse {
 export interface ExportSlidesResponse {
   readonly ok?: boolean;
   readonly pdfBase64?: string;
+  readonly pptxBase64?: string;
   readonly error?: string;
 }
 

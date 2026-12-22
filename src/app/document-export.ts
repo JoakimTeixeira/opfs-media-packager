@@ -3,6 +3,7 @@ import type {
   ExportSlidesResponse,
 } from "./document-types.ts";
 import {
+  isExcalidrawSlidesUrl,
   prefixedDocumentFilename,
   type TopicCompanionDocuments,
   type TopicFileAsset,
@@ -35,6 +36,10 @@ function slidesStartUrl(safeUrl: string): string {
 
   if (slideParam !== null && /^\d+$/.test(slideParam)) {
     parsed.searchParams.delete("slide");
+  }
+
+  if (isExcalidrawSlidesUrl(safeUrl)) {
+    parsed.searchParams.delete("startFrame");
   }
 
   return parsed.href;
@@ -160,6 +165,44 @@ async function exportViaHiddenFrame<Value>(options: {
   } finally {
     frame.remove();
   }
+}
+
+function decodeSlidesExportPayload(
+  response: ExportSlidesResponse | undefined,
+): {
+  readonly contents: Uint8Array;
+  readonly extension: string;
+  readonly mime: string;
+} {
+  if (response?.pptxBase64 && response.ok !== false) {
+    const pptxBytes = bytesFromBase64(response.pptxBase64);
+
+    if (!pptxBytes.byteLength) {
+      throw new Error("Empty slide deck PPTX.");
+    }
+
+    return Object.freeze({
+      contents: pptxBytes,
+      extension: "pptx",
+      mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+  }
+
+  if (!response?.pdfBase64 || response.ok === false) {
+    throw new Error(response?.error || "Could not export slide deck.");
+  }
+
+  const pdfBytes = bytesFromBase64(response.pdfBase64);
+
+  if (!pdfBytes.byteLength) {
+    throw new Error("Empty slide deck PDF.");
+  }
+
+  return Object.freeze({
+    contents: pdfBytes,
+    extension: "pdf",
+    mime: "application/pdf",
+  });
 }
 
 export function createDocumentExportService(
@@ -304,21 +347,7 @@ export function createDocumentExportService(
       signal,
     });
 
-    if (!response?.pdfBase64 || response.ok === false) {
-      throw new Error(response?.error || "Could not export slide deck.");
-    }
-
-    const pdfBytes = bytesFromBase64(response.pdfBase64);
-
-    if (!pdfBytes.byteLength) {
-      throw new Error("Empty slide deck PDF.");
-    }
-
-    return Object.freeze({
-      contents: pdfBytes,
-      extension: "pdf",
-      mime: "application/pdf",
-    });
+    return decodeSlidesExportPayload(response);
   }
 
   return Object.freeze({

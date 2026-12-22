@@ -1,6 +1,7 @@
 import type { DownloadedDocumentRecord } from "./document-types.ts";
 import {
   canonicalDocumentUrlKey,
+  isExcalidrawSlidesUrl,
   type TopicFileAsset,
   type TopicLinkAsset,
   type TopicCompanionDocuments,
@@ -140,7 +141,7 @@ export function createCompletedDocumentSeeding(
 
   function seedCompletedTopicLinkGroup(
     assets: readonly TopicLinkAsset[],
-    extension: string,
+    extensionForLink: (link: TopicLinkAsset) => string,
     prefix: string,
     context: CompletedTopicSeedContext,
   ): void {
@@ -158,7 +159,7 @@ export function createCompletedDocumentSeeding(
         resolvedBatchAssetName(
           topicTitle,
           link.title,
-          extension,
+          extensionForLink(link),
           `${prefix} ${index + 1}`,
           link.sourceUrl,
           ordinalBySource,
@@ -225,14 +226,14 @@ export function createCompletedDocumentSeeding(
 
       seedCompletedTopicLinkGroup(
         topic.documents.diagrams,
-        "svg",
+        () => "svg",
         "Diagram",
         context,
       );
 
       seedCompletedTopicLinkGroup(
         topic.documents.slides,
-        "pdf",
+        (link) => (isExcalidrawSlidesUrl(link.url) ? "pptx" : "pdf"),
         "Slides",
         context,
       );

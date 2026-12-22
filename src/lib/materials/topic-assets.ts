@@ -63,6 +63,7 @@ export {
 export {
   activeStorageBlobUrl,
   isExcalidrawUrl,
+  isExcalidrawSlidesUrl,
   isSlidesDeckUrl,
   canonicalDocumentUrlKey,
 } from "./topic-asset-urls.ts";

@@ -138,6 +138,46 @@ describe("companion document exports", () => {
     );
   });
 
+  it("exports Excalidraw presentation slides as PPTX and strips startFrame", async () => {
+    const pptxPayload = "PK\u0003\u0004demo-pptx";
+
+    const sendMessage = vi.fn(async () => ({
+      ok: true,
+      pptxBase64: btoa(pptxPayload),
+    }));
+
+    vi.stubGlobal("chrome", { runtime: { sendMessage } });
+
+    vi.spyOn(document.body, "append").mockImplementation((...nodes) => {
+      const frame = nodes[0];
+
+      if (frame instanceof HTMLIFrameElement) {
+        queueMicrotask(() => frame.dispatchEvent(new Event("load")));
+      }
+    });
+
+    const result = await createService().exportLinkPayload(
+      {
+        kind: "slides",
+        title: "Excalidraw Deck",
+        url: "https://link.excalidraw.com/p/readonly/XoVToSQxsHvQoHWsmI6C?startFrame=LNVWtKUL5XtracFdDynDN",
+      },
+      new AbortController().signal,
+    );
+
+    expect(result).toMatchObject({
+      extension: "pptx",
+      mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "export-slides-pdf",
+        url: "https://link.excalidraw.com/p/readonly/XoVToSQxsHvQoHWsmI6C",
+      }),
+    );
+  });
+
   it("rejects unsafe slide URLs and propagates export failures", async () => {
     const service = createService();
     const signal = new AbortController().signal;
