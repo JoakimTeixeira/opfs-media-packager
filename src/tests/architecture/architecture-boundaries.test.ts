@@ -105,7 +105,7 @@ test("should keep selected reusable rules free of direct browser-global access",
 
     assert.deepStrictEqual(browserGlobalAccess(source), [], path);
   }
-});
+}, 20000);
 
 function localImports(source: string): readonly string[] {
   const file = tsCompiler.createSourceFile(

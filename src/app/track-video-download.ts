@@ -18,7 +18,15 @@ import {
 import {
   downloadDirectSubtitleSidecar,
   downloadMissingTrackVideoSubtitle,
+  type SubtitleDownloadStatus,
 } from "./track-video-subtitles.ts";
+
+interface TrackVideoAttemptResult {
+  readonly outcome: "completed" | "cancelled";
+  readonly savedFilename: string;
+  readonly skipped: boolean;
+  readonly subtitleStatus?: SubtitleDownloadStatus;
+}
 
 interface TrackVideoAppState {
   trackDownloadCancelled: boolean;
@@ -39,6 +47,7 @@ interface TrackVideoDownloadDependencies {
     readonly progress: HTMLProgressElement;
     readonly container: HTMLSelectElement;
   };
+  readonly retryDelayMs?: number;
   readonly isAlreadyDownloadedFile: (filename: string) => boolean;
   readonly findInProgressDownload?: FindInProgressDownloadFn;
   readonly monitorBrowserDownload?: MonitorBrowserDownloadFn;
@@ -70,6 +79,13 @@ interface TrackVideoDownloadDependencies {
   readonly startDownload: () => Promise<"completed" | "cancelled">;
 }
 
+const cancelledVideo = (savedFilename: string) =>
+  Object.freeze({
+    outcome: "cancelled" as const,
+    savedFilename,
+    skipped: false,
+  });
+
 async function settleExistingHlsVideo(
   dependencies: TrackVideoDownloadDependencies,
   videoEntry: TrackTopicDownload,
@@ -92,20 +108,17 @@ async function settleExistingHlsVideo(
           trackDownload,
           plannedFilename,
         )
-      : { outcome: "completed" as const, saved: false };
+      : { outcome: "completed" as const, subtitleStatus: "none" as const };
 
   if (subResult.outcome === "cancelled" || appState.trackDownloadCancelled) {
-    return Object.freeze({
-      outcome: "cancelled" as const,
-      savedFilename: plannedFilename,
-      skipped: false,
-    });
+    return cancelledVideo(plannedFilename);
   }
 
   return Object.freeze({
     outcome: "completed" as const,
     savedFilename: plannedFilename,
-    skipped: !subResult.saved,
+    skipped: subResult.subtitleStatus !== "saved",
+    subtitleStatus: subResult.subtitleStatus,
   });
 }
 
@@ -113,11 +126,7 @@ async function runHlsTrackVideoEntry(
   dependencies: TrackVideoDownloadDependencies,
   videoEntry: TrackTopicDownload,
   trackDownload: TrackDownloadPlan,
-): Promise<{
-  readonly outcome: "completed" | "cancelled";
-  readonly savedFilename: string;
-  readonly skipped: boolean;
-}> {
+): Promise<TrackVideoAttemptResult> {
   const {
     appState,
     elements: { filename, container },
@@ -206,26 +215,24 @@ async function settleActiveHlsVideo(
     activeState === "cancelled" ||
     dependencies.appState.trackDownloadCancelled
   ) {
-    return Object.freeze({
-      outcome: "cancelled" as const,
-      savedFilename: plannedFilename,
-      skipped: false,
-    });
+    return cancelledVideo(plannedFilename);
   }
 
-  if (plannedOutputFormat === "mp4") {
-    await downloadMissingTrackVideoSubtitle(
-      dependencies,
-      videoEntry,
-      trackDownload,
-      plannedFilename,
-    );
-  }
+  const subResult =
+    plannedOutputFormat === "mp4"
+      ? await downloadMissingTrackVideoSubtitle(
+          dependencies,
+          videoEntry,
+          trackDownload,
+          plannedFilename,
+        )
+      : null;
 
   return Object.freeze({
     outcome: "completed" as const,
     savedFilename: plannedFilename,
     skipped: false,
+    subtitleStatus: subResult?.subtitleStatus ?? ("none" as const),
   });
 }
 
@@ -256,11 +263,7 @@ export function createTrackVideoDownloader(
   async function downloadDirectTrackVideo(
     item: TrackTopicDownload,
     trackDownload: TrackDownloadPlan,
-  ): Promise<{
-    readonly outcome: "completed" | "cancelled";
-    readonly savedFilename: string;
-    readonly skipped: boolean;
-  }> {
+  ): Promise<TrackVideoAttemptResult> {
     const safeUrl = safeMediaUrl(item.url || "");
 
     if (!safeUrl) {
@@ -319,11 +322,7 @@ export function createTrackVideoDownloader(
         });
 
         if (activeState === "cancelled") {
-          return Object.freeze({
-            outcome: "cancelled" as const,
-            savedFilename,
-            skipped: false,
-          });
+          return cancelledVideo(savedFilename);
         }
 
         const videoExistsOnDisk =
@@ -342,14 +341,10 @@ export function createTrackVideoDownloader(
         }
 
         if (appState.trackDownloadCancelled || controller.signal.aborted) {
-          return Object.freeze({
-            outcome: "cancelled" as const,
-            savedFilename,
-            skipped: false,
-          });
+          return cancelledVideo(savedFilename);
         }
 
-        const savedSub = await downloadDirectSubtitleSidecar(
+        const subtitleStatus = await downloadDirectSubtitleSidecar(
           dependencies,
           track,
           savedFilename,
@@ -370,17 +365,14 @@ export function createTrackVideoDownloader(
         return Object.freeze({
           outcome: "completed" as const,
           savedFilename,
-          skipped: videoExistsOnDisk && !savedSub,
+          skipped: videoExistsOnDisk && subtitleStatus !== "saved",
+          subtitleStatus,
         });
       } catch (error) {
         if (appState.trackDownloadCancelled || isAbortError(error)) {
           setStatus("Download cancelled", "The video download was cancelled.");
 
-          return Object.freeze({
-            outcome: "cancelled" as const,
-            savedFilename,
-            skipped: false,
-          });
+          return cancelledVideo(savedFilename);
         }
 
         throw error;

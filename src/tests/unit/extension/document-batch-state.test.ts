@@ -1,9 +1,35 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   fileAssetFallbackStem,
   peekUniqueDocumentFilename,
+  runOptionalDocumentStep,
+  settleDocumentResource,
+  tryReuseDownloadedDocument,
   uniqueDocumentFilename,
 } from "../../../app/document-batch-state.ts";
+import type { DocumentBatchContext } from "../../../app/document-types.ts";
+
+function createBatchContext(
+  overrides: Partial<DocumentBatchContext> = {},
+): DocumentBatchContext {
+  return {
+    topicTitle: "1.1 Topic",
+    topicOrder: 0,
+    extraNoteOrdinals: [],
+    ordinalBySource: new Map(),
+    signal: new AbortController().signal,
+    usedFilenames: new Set(),
+    downloadedDocumentsByKey: new Map(),
+    topicArtifacts: [],
+    currentFolderPath: ["Course"],
+    warnings: [],
+    resourceIdFor: () => "topic-0-pdf-0",
+    onResourceState: vi.fn(),
+    activeResourceId: "topic-0-pdf-0",
+    retryDelayMs: 0,
+    ...overrides,
+  };
+}
 
 describe("document batch filename rules", () => {
   test("should reserve a case-insensitive collision-safe filename", () => {
@@ -30,5 +56,85 @@ describe("document batch filename rules", () => {
     expect(fileAssetFallbackStem("image", 1)).toBe("Image 2");
     expect(fileAssetFallbackStem("pptx", 0)).toBe("Presentation");
     expect(fileAssetFallbackStem("pdf", 2)).toBe("Document 3");
+  });
+});
+
+describe("document failure retry and reuse", () => {
+  test("never reuses failed document records as skipped", () => {
+    const context = createBatchContext();
+
+    context.downloadedDocumentsByKey.set("https://example.test/doc.pdf", {
+      url: "https://example.test/doc.pdf",
+      canonicalKey: "https://example.test/doc.pdf",
+      kind: "pdf",
+      filename: "",
+      folderPath: ["Course"],
+      status: "failed",
+    });
+
+    const lookup = tryReuseDownloadedDocument(
+      "https://example.test/doc.pdf",
+      "pdf",
+      undefined,
+      context,
+    );
+
+    expect(lookup.reused).toBe(false);
+    expect(context.topicArtifacts).toHaveLength(0);
+  });
+
+  test("marks failed document resources at 0% instead of 5%", () => {
+    const onResourceState = vi.fn();
+    const context = createBatchContext({ onResourceState });
+
+    settleDocumentResource(context, "failed");
+
+    expect(onResourceState).toHaveBeenCalledWith("topic-0-pdf-0", "failed", 0);
+    expect(context.activeResourceId).toBeNull();
+  });
+
+  test("retries transient failures once and reports persistent failures", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      const recoveredContext = createBatchContext();
+      const attempt = { count: 0 };
+
+      const recovered = await runOptionalDocumentStep(
+        "guide.pdf",
+        recoveredContext,
+        async () => {
+          attempt.count += 1;
+
+          if (attempt.count === 1) {
+            throw new Error("HTTP 502 Bad Gateway");
+          }
+        },
+      );
+
+      expect(recovered).toBe(1);
+      expect(attempt.count).toBe(2);
+      expect(recoveredContext.warnings).toHaveLength(0);
+
+      const onDocumentFailed = vi.fn();
+      const failedContext = createBatchContext({ onDocumentFailed });
+
+      const persistentTask = vi.fn(async () => {
+        throw new Error("Network reset");
+      });
+
+      const failed = await runOptionalDocumentStep(
+        "broken.pdf",
+        failedContext,
+        persistentTask,
+      );
+
+      expect(failed).toBe(0);
+      expect(persistentTask).toHaveBeenCalledTimes(2);
+      expect(onDocumentFailed).toHaveBeenCalledWith("broken.pdf");
+      expect(failedContext.warnings).toEqual(["broken.pdf"]);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

@@ -13,6 +13,7 @@ import {
 } from "../lib/materials/topic-assets.ts";
 import type { DownloadedDocumentRecord } from "./document-types.ts";
 import { isAbortError } from "../download-display.ts";
+import { missingResourcesFailureAttempt } from "./track-download-rules.ts";
 import { createNonvideoTopicSubtitleService } from "./nonvideo-topic-subtitle.ts";
 import type {
   NonvideoTopicDownloadState,
@@ -50,6 +51,7 @@ interface NonvideoTopicDownloadDependencies extends NonvideoTopicSubtitleDepende
 interface NonvideoTopicActivity {
   hadContent: boolean;
   downloadedAny: boolean;
+  failedResources: string[];
 }
 
 function configureDocumentsOnlyProgress(
@@ -81,13 +83,11 @@ function setDocumentsOnlyCompletionStatus(
     ? "Companion documents finished"
     : "Companion documents already present";
 
-  const savedFileLabel = savedCount === 1 ? "file" : "files";
-  const savedFilesDetails = `${savedCount} ${savedFileLabel} saved to ${downloadFolder}.`;
-  const existingFilesDetails = `All companion documents already exist in ${downloadFolder}.`;
+  const fileLabel = savedCount === 1 ? "file" : "files";
 
   const statusDetails = hasSavedFiles
-    ? savedFilesDetails
-    : existingFilesDetails;
+    ? `${savedCount} ${fileLabel} saved to ${downloadFolder}.`
+    : `All companion documents already exist in ${downloadFolder}.`;
 
   setStatus(statusTitle, statusDetails);
 }
@@ -101,9 +101,11 @@ async function runNonvideoDocumentsPhase(
 ): Promise<{
   readonly outcome: "completed" | "cancelled";
   readonly savedCount: number;
+  readonly failedDocuments?: readonly string[];
 }> {
   const { appState } = dependencies;
   const controller = new AbortController();
+  const failedDocuments: string[] = [];
 
   appState.controller = controller;
   dependencies.setBusy(true, true);
@@ -141,6 +143,7 @@ async function runNonvideoDocumentsPhase(
           extraVideoSources: (item.extraVideos ?? []).map(
             (extra) => extra.sourceUrl,
           ),
+          onDocumentFailed: (label) => failedDocuments.push(label),
           ...(documentsOnly
             ? {
                 onStepDone: () => {
@@ -167,7 +170,7 @@ async function runNonvideoDocumentsPhase(
         );
       }
 
-      return { outcome: "completed", savedCount };
+      return { outcome: "completed", savedCount, failedDocuments };
     } catch (error) {
       if (appState.trackDownloadCancelled || isAbortError(error)) {
         dependencies.setStatus(
@@ -225,6 +228,7 @@ export function createNonvideoTopicDownloadService(
   ): Promise<{
     readonly outcome: "completed" | "cancelled";
     readonly savedCount: number;
+    readonly failedDocuments?: readonly string[];
   }> {
     return runNonvideoDocumentsPhase(
       item,
@@ -317,6 +321,10 @@ export function createNonvideoTopicDownloadService(
       activity.downloadedAny = true;
     }
 
+    if (documentsResult.failedDocuments?.length) {
+      activity.failedResources.push(...documentsResult.failedDocuments);
+    }
+
     return false;
   }
 
@@ -344,6 +352,7 @@ export function createNonvideoTopicDownloadService(
     const activity: NonvideoTopicActivity = {
       hadContent: false,
       downloadedAny: false,
+      failedResources: [],
     };
 
     const subtitlesCancelled = await downloadNonVideoSubtitles(
@@ -366,6 +375,10 @@ export function createNonvideoTopicDownloadService(
 
     if (documentsCancelled) {
       return Object.freeze({ status: "cancelled" });
+    }
+
+    if (activity.failedResources.length > 0) {
+      return missingResourcesFailureAttempt(activity.failedResources);
     }
 
     await recordCompletedTrackTopic(item);

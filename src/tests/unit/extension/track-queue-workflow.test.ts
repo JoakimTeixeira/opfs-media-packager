@@ -151,6 +151,53 @@ describe("track queue workflow", () => {
       expect.stringContaining("remain"),
     );
   });
+
+  it("does not mark a topic completed when companion documents or subtitles failed", async () => {
+    const services = createQueue();
+    const context = createContext();
+
+    const docFailQueue = createTrackTopicQueue({
+      ...services,
+      runDocumentsDownloadPhase: vi.fn(async () => ({
+        outcome: "completed" as const,
+        savedCount: 0,
+        failedDocuments: ["guide.pdf"],
+      })),
+    });
+
+    const item = {
+      ...context.item,
+      documents: { ...emptyTopicCompanionDocuments(), markdown: "Notes" },
+    };
+
+    expect(
+      await docFailQueue.processTrackQueueTopic({ ...context, item }),
+    ).toBe(true);
+
+    expect(services.recordCompletedTrackTopic).not.toHaveBeenCalled();
+
+    expect(context.failures).toEqual([
+      "Introduction (Missing resources: guide.pdf)",
+    ]);
+
+    const subContext = createContext();
+
+    const subFailQueue = createTrackTopicQueue({
+      ...services,
+      runTrackTopicVideos: vi.fn(async (_topic, _plan, _saved, activity) => {
+        activity.failedResources?.push("Introduction subtitle");
+
+        return true;
+      }),
+    });
+
+    expect(await subFailQueue.processTrackQueueTopic(subContext)).toBe(true);
+    expect(services.recordCompletedTrackTopic).not.toHaveBeenCalled();
+
+    expect(subContext.failures).toEqual([
+      "Introduction (Missing resources: Introduction subtitle)",
+    ]);
+  });
 });
 
 describe("nonvideo topic downloads", () => {

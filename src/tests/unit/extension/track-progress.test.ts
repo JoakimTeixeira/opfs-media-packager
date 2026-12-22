@@ -204,3 +204,43 @@ test("should clear the countdown timer when the Track run stops even with pendin
   view.refreshOverallProgress();
   expect(overallLabel.textContent).toBe("Track progress · 25%");
 });
+
+test("should separate skipped resources from downloaded resources in the count summary", () => {
+  const panel = document.createElement("section");
+  const list = document.createElement("ol");
+  const count = document.createElement("span");
+  const overallLabel = document.createElement("span");
+  const overallProgress = document.createElement("progress");
+  const resources: TrackResourceProgress[] = [];
+
+  const view = createTrackResourceView({
+    elements: { panel, list, count, overallLabel, overallProgress },
+    getResources: () => resources,
+    setResources: (nextResources) => {
+      resources.splice(0, resources.length, ...nextResources);
+    },
+    getCurrentResourceId: () => null,
+    isTrackRunActive: () => false,
+  });
+
+  view.render([
+    resource("completed"),
+    {
+      ...resource("skipped"),
+      id: "topic-2-video-1",
+      topicOrder: 2,
+      title: "Skipped lesson",
+      percentage: 100,
+    },
+    {
+      ...resource("failed"),
+      id: "topic-3-video-1",
+      topicOrder: 3,
+      title: "Failed lesson",
+      percentage: 0,
+    },
+  ]);
+
+  expect(count.textContent).toBe("1 of 3 downloaded · 1 skipped · 1 failed");
+  expect(panel.dataset.trackState).toBe("error");
+});

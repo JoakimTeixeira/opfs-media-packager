@@ -51,6 +51,8 @@ function createDocumentBatchContext(
     onResourceState: options?.onResourceState ?? (() => {}),
     activeResourceId: null,
     onStepDone: options?.onStepDone,
+    onDocumentFailed: options?.onDocumentFailed,
+    retryDelayMs: options?.retryDelayMs,
   };
 }
 

@@ -8,6 +8,7 @@ import type {
 import {
   classifyTrackTopicFailure,
   isTopicAlreadyCompleted,
+  missingResourcesFailureAttempt,
   type TrackRunStatistics,
 } from "./track-download-rules.ts";
 import {
@@ -64,6 +65,7 @@ interface TrackTopicQueueDependencies {
       hadContent: boolean;
       downloadedAny: boolean;
       skippedVideoCount: number;
+      failedResources?: string[];
     },
   ) => Promise<boolean>;
   readonly runDocumentsDownloadPhase: (
@@ -74,6 +76,7 @@ interface TrackTopicQueueDependencies {
   ) => Promise<{
     readonly outcome: "completed" | "cancelled";
     readonly savedCount: number;
+    readonly failedDocuments?: readonly string[];
   }>;
   readonly recordCompletedTrackTopic: (
     topic: TrackTopicDownload,
@@ -140,6 +143,7 @@ export function createTrackTopicQueue(
       hadContent: false,
       downloadedAny: false,
       skippedVideoCount: 0,
+      failedResources: [] as string[],
     };
 
     const videosOk = await runTrackTopicVideos(
@@ -182,6 +186,14 @@ export function createTrackTopicQueue(
       if (documentResult.savedCount > 0) {
         activity.downloadedAny = true;
       }
+
+      if (documentResult.failedDocuments?.length) {
+        activity.failedResources.push(...documentResult.failedDocuments);
+      }
+    }
+
+    if (activity.failedResources.length > 0) {
+      return missingResourcesFailureAttempt(activity.failedResources);
     }
 
     await recordCompletedTrackTopic(item);

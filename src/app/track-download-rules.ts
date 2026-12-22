@@ -66,6 +66,20 @@ export function classifyTrackTopicFailure(errorText: string): RemuxErrorKind {
   return classifyRemuxErrorKind(errorText);
 }
 
+const MAX_MISSING_RESOURCE_LABELS = 3;
+
+export function missingResourcesFailureAttempt(
+  failedResources: readonly string[],
+) {
+  const message = `Missing resources: ${failedResources.slice(0, MAX_MISSING_RESOURCE_LABELS).join(", ")}`;
+
+  return Object.freeze({
+    status: "failed" as const,
+    kind: classifyTrackTopicFailure(message),
+    message,
+  });
+}
+
 function directVideoExtension(url: string): string {
   try {
     const match = /\.(mp4|m4v|webm|mov)$/i.exec(new URL(url).pathname);

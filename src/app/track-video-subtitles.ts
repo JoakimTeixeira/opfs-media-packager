@@ -4,13 +4,17 @@ import type {
 } from "./track-download-types.ts";
 import type { KnownSubtitleTrack } from "../lib/subtitles/subtitle-tracks.ts";
 import { isAbortError } from "../download-display.ts";
+import { retryTransientDownload } from "../lib/downloads/transient-retry.ts";
 import { subtitleFilename } from "../lib/shared/filename.ts";
+
+export type SubtitleDownloadStatus = "saved" | "skipped" | "failed" | "none";
 
 interface TrackVideoSubtitleDependencies {
   readonly appState: {
     trackDownloadCancelled: boolean;
     controller: AbortController | null;
   };
+  readonly retryDelayMs?: number;
   readonly isAlreadyDownloadedFile: (filename: string) => boolean;
   readonly subtitleText: (
     track: KnownSubtitleTrack,
@@ -32,30 +36,36 @@ export async function downloadDirectSubtitleSidecar(
   track: KnownSubtitleTrack | null,
   savedFilename: string,
   signal: AbortSignal,
-): Promise<boolean> {
+): Promise<SubtitleDownloadStatus> {
   const {
     appState,
+    retryDelayMs,
     isAlreadyDownloadedFile,
     subtitleText,
     saveBrowserDownload,
   } = dependencies;
 
   if (!track?.url) {
-    return false;
+    return "none";
   }
 
   const subtitleName = subtitleFilename(savedFilename, track.url);
 
   if (isAlreadyDownloadedFile(subtitleName)) {
-    return false;
+    return "skipped";
   }
 
   try {
-    const text = await subtitleText(track, signal);
+    await retryTransientDownload(
+      async () => {
+        const text = await subtitleText(track, signal);
 
-    await saveBrowserDownload(text, subtitleName, "text/vtt;charset=utf-8");
+        await saveBrowserDownload(text, subtitleName, "text/vtt;charset=utf-8");
+      },
+      { maxRetries: 1, delayMs: retryDelayMs, signal },
+    );
 
-    return true;
+    return "saved";
   } catch (subtitleError) {
     if (appState.trackDownloadCancelled || isAbortError(subtitleError)) {
       throw subtitleError;
@@ -63,7 +73,7 @@ export async function downloadDirectSubtitleSidecar(
 
     console.info("OPFS Media Packager subtitle download", subtitleError);
 
-    return false;
+    return "failed";
   }
 }
 
@@ -74,10 +84,11 @@ export async function downloadMissingTrackVideoSubtitle(
   savedFilename: string,
 ): Promise<{
   readonly outcome: "completed" | "cancelled";
-  readonly saved: boolean;
+  readonly subtitleStatus: SubtitleDownloadStatus;
 }> {
   const {
     appState,
+    retryDelayMs,
     isAlreadyDownloadedFile,
     subtitleText,
     saveBrowserDownload,
@@ -86,19 +97,19 @@ export async function downloadMissingTrackVideoSubtitle(
   } = dependencies;
 
   if (trackDownload.subtitleDownloadPreference === "none") {
-    return { outcome: "completed", saved: false };
+    return { outcome: "completed", subtitleStatus: "none" };
   }
 
   const track = videoEntry.subtitles?.[0];
 
   if (!track?.url) {
-    return { outcome: "completed", saved: false };
+    return { outcome: "completed", subtitleStatus: "none" };
   }
 
   const subtitleName = subtitleFilename(savedFilename, track.url);
 
   if (isAlreadyDownloadedFile(subtitleName)) {
-    return { outcome: "completed", saved: false };
+    return { outcome: "completed", subtitleStatus: "skipped" };
   }
 
   const controller = new AbortController();
@@ -108,27 +119,32 @@ export async function downloadMissingTrackVideoSubtitle(
 
   return withDownloadTabKeepAlive(async () => {
     try {
-      const contents = await subtitleText(track, controller.signal);
+      await retryTransientDownload(
+        async () => {
+          const contents = await subtitleText(track, controller.signal);
 
-      if (appState.trackDownloadCancelled || controller.signal.aborted) {
-        return { outcome: "cancelled", saved: false };
-      }
+          if (appState.trackDownloadCancelled || controller.signal.aborted) {
+            throw new DOMException("Download cancelled", "AbortError");
+          }
 
-      await saveBrowserDownload(
-        contents,
-        subtitleName,
-        "text/vtt;charset=utf-8",
+          await saveBrowserDownload(
+            contents,
+            subtitleName,
+            "text/vtt;charset=utf-8",
+          );
+        },
+        { maxRetries: 1, delayMs: retryDelayMs, signal: controller.signal },
       );
 
-      return { outcome: "completed", saved: true };
+      return { outcome: "completed", subtitleStatus: "saved" };
     } catch (error) {
       if (appState.trackDownloadCancelled || isAbortError(error)) {
-        return { outcome: "cancelled", saved: false };
+        return { outcome: "cancelled", subtitleStatus: "none" };
       }
 
       console.info("OPFS Media Packager subtitle download", error);
 
-      return { outcome: "completed", saved: false };
+      return { outcome: "completed", subtitleStatus: "failed" };
     } finally {
       appState.controller = null;
       setBusy(false);

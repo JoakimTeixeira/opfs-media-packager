@@ -52,4 +52,6 @@ export interface DocumentBatchContext {
   ) => void;
   activeResourceId: string | null;
   readonly onStepDone?: () => void;
+  readonly onDocumentFailed?: (label: string) => void;
+  readonly retryDelayMs?: number;
 }

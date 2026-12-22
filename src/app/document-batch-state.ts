@@ -1,4 +1,5 @@
 import { isAbortError } from "../download-display.ts";
+import { retryTransientDownload } from "../lib/downloads/transient-retry.ts";
 import {
   canonicalDocumentUrlKey,
   type TopicFileAsset,
@@ -37,7 +38,7 @@ export function settleDocumentResource(
   context.onResourceState(
     context.activeResourceId,
     status,
-    status === "failed" ? INITIAL_RESOURCE_PROGRESS_PERCENTAGE : 100,
+    status === "failed" ? 0 : 100,
   );
 
   context.activeResourceId = null;
@@ -120,7 +121,18 @@ export async function runOptionalDocumentStep(
       INITIAL_RESOURCE_PROGRESS_PERCENTAGE,
     );
 
-    await task();
+    await retryTransientDownload(task, {
+      maxRetries: 1,
+      delayMs: context.retryDelayMs,
+      signal: context.signal,
+      onRetry: () =>
+        context.onResourceState(
+          context.activeResourceId,
+          "downloading",
+          INITIAL_RESOURCE_PROGRESS_PERCENTAGE,
+        ),
+    });
+
     throwIfAborted(context.signal);
     settleDocumentResource(context, "completed");
     context.onStepDone?.();
@@ -136,6 +148,7 @@ export async function runOptionalDocumentStep(
     onFailure?.();
     console.info(`OPFS Media Packager document (${label})`, error);
     context.warnings.push(label);
+    context.onDocumentFailed?.(label);
     context.onStepDone?.();
 
     return 0;
@@ -231,25 +244,23 @@ export function tryReuseDownloadedDocument(
       : undefined) ??
     null;
 
-  if (!existing) {
+  if (existing?.status !== "downloaded") {
     return { primaryKey, fallbackKey, reused: false };
   }
 
-  if (existing.status === "downloaded") {
-    const folderLabel = relativeFolderLabel(
-      existing.folderPath,
-      context.currentFolderPath,
-    );
+  const folderLabel = relativeFolderLabel(
+    existing.folderPath,
+    context.currentFolderPath,
+  );
 
-    context.topicArtifacts.push({
-      kind,
-      url,
-      ...(fallbackUrl ? { fallbackUrl } : {}),
-      filename: existing.filename,
-      alreadyDownloaded: true,
-      ...(folderLabel ? { folderLabel } : {}),
-    });
-  }
+  context.topicArtifacts.push({
+    kind,
+    url,
+    ...(fallbackUrl ? { fallbackUrl } : {}),
+    filename: existing.filename,
+    alreadyDownloaded: true,
+    ...(folderLabel ? { folderLabel } : {}),
+  });
 
   context.onStepDone?.();
 
