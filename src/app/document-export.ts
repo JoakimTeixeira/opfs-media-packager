@@ -19,6 +19,10 @@ import { safeMediaUrl } from "../lib/security/security.ts";
 import { bytesFromBase64 } from "../background-media.ts";
 import { peekUniqueDocumentFilename } from "./document-batch-state.ts";
 import { exportExcalidrawSlidesPptx } from "./excalidraw-slides-export.ts";
+import {
+  exportSharedExcalidrawSvg,
+  isSharedExcalidrawSceneUrl,
+} from "./excalidraw-scene-export.ts";
 
 const HIDDEN_FRAME_LOAD_TIMEOUT_MS = 15_000;
 
@@ -296,6 +300,14 @@ export function createDocumentExportService(
     readonly mime: string;
   }> {
     if (link.kind === "diagram") {
+      if (isSharedExcalidrawSceneUrl(link.url)) {
+        return Object.freeze({
+          contents: await exportSharedExcalidrawSvg(link.url, signal),
+          extension: "svg",
+          mime: "image/svg+xml",
+        });
+      }
+
       const diagramResponse = await exportViaHiddenFrame<ExportDiagramResponse>(
         {
           url: link.url,

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "npm run build:extension && node scripts/check-extension-files.ts",
+    "build": "npm run build:extension && npm run build:renderer && node scripts/check-extension-files.ts",
+    "build:renderer": "esbuild src/excalidraw-renderer.ts --bundle --format=esm --target=chrome120 --outfile=dist/excalidraw-renderer.js",
     "build:styles": "sass --no-source-map --style=expanded src/scss/app/index.scss:dist/styles.css src/scss/popup/index.scss:dist/popup.css src/scss/track/index.scss:dist/track.css",
     "build:extension": "npm run build:styles && esbuild src/app.ts src/background.ts src/track.ts src/popup.ts --bundle --format=esm --target=chrome120 --sourcemap --tree-shaking=true --outdir=dist && esbuild src/content.ts src/page-track-probe.ts --bundle --format=iife --target=chrome120 --sourcemap --tree-shaking=true --outdir=dist && esbuild src/background/slides-capture-page.ts --bundle --format=iife --target=chrome120 --sourcemap --tree-shaking=true --outfile=dist/slides-capture-page.js",
     "test": "vitest run",
@@ -75,5 +76,10 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.57.1",
     "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "^0.18.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   }
 }
