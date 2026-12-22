@@ -74,28 +74,16 @@ export async function runExcalidrawSvgExport(): Promise<ExcalidrawExportResult> 
   };
 
   const selectOneXScale = (): void => {
-    const radios = Array.from(
-      document.querySelectorAll<HTMLInputElement>(
+    const radio =
+      document.querySelector<HTMLInputElement>(
+        'input[type="radio"][name="exportScale"][value="1"]',
+      ) ||
+      document.querySelector<HTMLInputElement>(
         'input[type="radio"][name="exportScale"]',
-      ),
-    );
+      );
 
-    const matchRadio =
-      radios.find((radio) => {
-        const labelCandidates = [
-          radio.closest("label")?.textContent,
-          radio.getAttribute("aria-label"),
-          radio.parentElement?.textContent,
-          radio.value,
-        ];
-
-        const label = labelCandidates.find(Boolean) ?? "";
-
-        return /\b1\s*[\u00d7x]\b/i.test(label.trim()) || radio.value === "1";
-      }) || radios[0];
-
-    if (matchRadio && !matchRadio.checked) {
-      matchRadio.click();
+    if (radio && !radio.checked) {
+      radio.click();
     }
   };
 
@@ -214,6 +202,21 @@ export async function runExcalidrawSvgExport(): Promise<ExcalidrawExportResult> 
     );
 
     exportButton.click();
+
+    const format = await waitUntil(
+      () =>
+        document.querySelector<HTMLElement>(
+          'button[aria-label="Export to SVG"]',
+        ) ||
+        document.querySelector<HTMLElement>(
+          'input[name="exportFileType"][aria-label="SVG"]',
+        ),
+      10000,
+    );
+
+    if (format instanceof HTMLInputElement && !format.checked) {
+      format.click();
+    }
 
     const exportSvgButton = await waitElement(
       'button[aria-label="Export to SVG"]',

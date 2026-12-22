@@ -4,6 +4,8 @@ A **companion document** is any non-video file that comes with a Topic: Markdown
 
 Shared Excalidraw read-only diagram links are saved as SVG files. The extension reads the shared scene, downloads its embedded images from Excalidraw's Firebase Storage bucket at `firebasestorage.googleapis.com`, and renders the complete diagram locally. If an embedded image cannot be retrieved or decoded, the diagram download reports a failure.
 
+Excalidraw links containing `#json=` load their shared drawing from `json.excalidraw.com`. The downloader waits for the drawing to settle before selecting SVG in the export dialog.
+
 Websites store Topic text in two common ways:
 
 - **HTML (HyperText Markup Language):** the standard markup language web pages use for headings, paragraphs, links, and images.
