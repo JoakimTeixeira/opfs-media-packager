@@ -91,6 +91,27 @@ function isExcludedSlidesTarget(parsed: URL): boolean {
   );
 }
 
+const EXCALIDRAW_SLIDES_PATH_PATTERN = /^\/p\/(?:readonly\/)?[^/]+(?:\/|$)/i;
+
+/**
+ * Returns true for safe HTTPS Excalidraw presentation (`/p/...`) URLs.
+ */
+export function isExcalidrawSlidesUrl(rawUrl: string): boolean {
+  const safe = safeMediaUrl(rawUrl);
+
+  if (!safe) {
+    return false;
+  }
+
+  const parsed = new URL(safe);
+
+  return (
+    parsed.protocol === "https:" &&
+    isExcalidrawUrl(safe) &&
+    EXCALIDRAW_SLIDES_PATH_PATTERN.test(parsed.pathname)
+  );
+}
+
 function isNamedReadonlyExcalidrawDeck(
   parsed: URL,
   anchorTitle: string | undefined,
@@ -115,7 +136,10 @@ export function isSlidesDeckUrl(rawUrl: string, anchorTitle?: string): boolean {
 
   const parsed = new URL(safe);
 
-  if (isNamedReadonlyExcalidrawDeck(parsed, anchorTitle)) {
+  if (
+    isExcalidrawSlidesUrl(safe) ||
+    isNamedReadonlyExcalidrawDeck(parsed, anchorTitle)
+  ) {
     return true;
   }
 
@@ -213,6 +237,10 @@ function normalizeSlidesParams(parsed: URL): void {
 
   if (slideParam !== null && /^\d+$/.test(slideParam)) {
     parsed.searchParams.delete("slide");
+  }
+
+  if (isExcalidrawSlidesUrl(parsed.href)) {
+    parsed.searchParams.delete("startFrame");
   }
 }
 

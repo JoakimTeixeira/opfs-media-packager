@@ -18,6 +18,7 @@ import {
 } from "../lib/materials/topic-markdown.ts";
 import {
   canonicalDocumentUrlKey,
+  isExcalidrawSlidesUrl,
   prefixedDocumentFilename,
   type TopicFileAsset,
   type TopicLinkAsset,
@@ -183,7 +184,12 @@ async function downloadDocumentLinks(
     beginDocumentResource(context, link.kind, index);
     const labelPrefix = link.kind === "diagram" ? "Diagram" : "Slides";
     const fallbackStem = `${labelPrefix} ${index + 1}`;
-    const extension = link.kind === "diagram" ? "svg" : "pdf";
+
+    const defaultSlidesExtension = isExcalidrawSlidesUrl(link.url)
+      ? "pptx"
+      : "pdf";
+
+    const extension = link.kind === "diagram" ? "svg" : defaultSlidesExtension;
 
     const lookup = tryReuseDownloadedDocument(
       link.url,

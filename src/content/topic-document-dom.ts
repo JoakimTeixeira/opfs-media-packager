@@ -103,14 +103,14 @@ export function createTopicDocumentDomService(
     seenSrc.add(src);
     const title = cleanText(iframe.getAttribute("title") || "");
 
-    if (isExcalidrawUrl(src)) {
-      links.push({ url: src, text: title || "Excalidraw diagram" });
+    if (isSlidesDeckUrl(src, title)) {
+      links.push({ url: src, text: title || "Slides" });
 
       return null;
     }
 
-    if (isSlidesDeckUrl(src, title)) {
-      links.push({ url: src, text: title || "Slides" });
+    if (isExcalidrawUrl(src)) {
+      links.push({ url: src, text: title || "Excalidraw diagram" });
 
       return null;
     }
