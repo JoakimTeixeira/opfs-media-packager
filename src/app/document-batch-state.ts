@@ -1,5 +1,9 @@
 import { isAbortError } from "../download-display.ts";
-import { retryTransientDownload } from "../lib/downloads/transient-retry.ts";
+import {
+  isRetryableAssetError,
+  MAX_ASSET_DOWNLOAD_RETRIES,
+  retryTransientDownload,
+} from "../lib/downloads/transient-retry.ts";
 import {
   canonicalDocumentUrlKey,
   type TopicFileAsset,
@@ -111,10 +115,11 @@ export function fileAssetFallbackStem(
 export async function runOptionalDocumentStep(
   label: string,
   context: DocumentBatchContext,
-  task: () => Promise<void>,
+  task: () => Promise<void | { readonly reused: string }>,
   onFailure?: () => void,
 ): Promise<number> {
   throwIfAborted(context.signal);
+  const retries = { count: 0 };
 
   try {
     context.onResourceState(
@@ -123,30 +128,46 @@ export async function runOptionalDocumentStep(
       INITIAL_RESOURCE_PROGRESS_PERCENTAGE,
     );
 
-    await retryTransientDownload(task, {
-      maxRetries: 1,
+    const result = await retryTransientDownload(task, {
+      maxRetries: MAX_ASSET_DOWNLOAD_RETRIES,
+      retryError: isRetryableAssetError,
       delayMs: context.retryDelayMs,
       signal: context.signal,
-      onRetry: () =>
+      onRetry: (retry) => {
+        retries.count = retry;
+
         context.onResourceState(
           context.activeResourceId,
           "downloading",
           INITIAL_RESOURCE_PROGRESS_PERCENTAGE,
-        ),
+          `Retry ${retry} of ${MAX_ASSET_DOWNLOAD_RETRIES}`,
+        );
+      },
     });
 
     throwIfAborted(context.signal);
-    settleDocumentResource(context, "completed");
+
+    settleDocumentResource(
+      context,
+      result ? "reused" : "completed",
+      result?.reused,
+    );
+
     context.onStepDone?.();
 
-    return 1;
+    return result ? 0 : 1;
   } catch (error) {
     if (isAbortError(error)) {
       settleDocumentResource(context, "pending");
       throw error;
     }
 
-    settleDocumentResource(context, "failed");
+    settleDocumentResource(
+      context,
+      "failed",
+      `Failed after ${retries.count} retries`,
+    );
+
     onFailure?.();
     console.info(`OPFS Media Packager document (${label})`, error);
     context.warnings.push(label);
@@ -223,7 +244,7 @@ export function recordFailedDocument(
   });
 }
 
-function reusedResourceDetail(
+export function reusedResourceDetail(
   savedFolderPath: readonly string[],
   currentFolderPath: readonly string[],
   filename: string,

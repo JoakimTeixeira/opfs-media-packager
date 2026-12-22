@@ -137,11 +137,18 @@
               Save
             </button>
           </div>
+          <div class="download-location-actions">
+            <button id="check-local-folder" class="secondary" type="button">
+              Check existing local files
+            </button>
+            <span id="local-folder-status" role="status"></span>
+          </div>
           <p id="target-help">
             Files start immediately and are saved inside your Downloads folder.
             Use a relative folder such as <code>HLS Videos</code> or
             <code>Videos/Archive</code>. Chrome's own “Ask where to save”
-            setting can still show its normal prompt.
+            setting can still show its normal prompt. To recognize files saved
+            manually, select the configured download subfolder for this session.
           </p>
         </section>
 

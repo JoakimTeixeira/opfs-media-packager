@@ -11,6 +11,7 @@ import {
   downloadRelativePath,
   downloadSubfolderOrDefault,
 } from "../lib/downloads/download-subfolder.ts";
+import { createLocalDownloadFolderIndex } from "./local-download-folder.ts";
 
 const DOWNLOAD_SEARCH_SETTLE_DELAY_MS = 150;
 const QUICK_EXISTENCE_WAIT_MS = 250;
@@ -131,6 +132,8 @@ export function createExistingDownloadIndexService({
 }: ExistingDownloadIndexDependencies) {
   const evictedPaths = new Set<string>();
 
+  const localFolder = createLocalDownloadFolderIndex(appState);
+
   async function loadExistingDownloadsIndex(
     folderPath?: readonly string[],
     options?: { readonly quick?: boolean },
@@ -145,19 +148,22 @@ export function createExistingDownloadIndexService({
         const initial = await searchScopedCompletedDownloads(queryTerms);
 
         if (!initial.length) {
-          return new Set<string>();
+          return new Set(await localFolder.refresh());
         }
 
         await new Promise<void>((resolve) =>
           setTimeout(resolve, DOWNLOAD_SEARCH_SETTLE_DELAY_MS),
         );
 
-        return filterEvictedPaths(
-          buildExistingDownloadIndex(
-            await searchScopedCompletedDownloads(queryTerms),
+        return new Set([
+          ...(await localFolder.refresh()),
+          ...filterEvictedPaths(
+            buildExistingDownloadIndex(
+              await searchScopedCompletedDownloads(queryTerms),
+            ),
+            evictedPaths,
           ),
-          evictedPaths,
-        );
+        ]);
       }
 
       if (!options.quick) {
@@ -200,11 +206,14 @@ export function createExistingDownloadIndexService({
         evictedPaths,
       );
 
-      return filterEvictedPaths(settled.paths, evictedPaths);
+      return new Set([
+        ...filterEvictedPaths(settled.paths, evictedPaths),
+        ...(await localFolder.refresh()),
+      ]);
     } catch {
       appState.trackExistingDownloadPathsById = new Map<number, string>();
 
-      return new Set<string>();
+      return new Set(localFolder.cachedPaths());
     }
   }
 
@@ -300,7 +309,13 @@ export function createExistingDownloadIndexService({
           : reconcileBackgroundRefresh(
               appState,
               initialPaths,
-              settled,
+              {
+                ...settled,
+                paths: new Set([
+                  ...settled.paths,
+                  ...localFolder.cachedPaths(),
+                ]),
+              },
               evictedPaths,
             ),
       )
@@ -338,6 +353,7 @@ export function createExistingDownloadIndexService({
   }
 
   return Object.freeze({
+    selectLocalDownloadFolder: localFolder.select,
     loadExistingDownloadsIndex,
     refreshExistingDownloadsInBackground,
     findInProgressDownload,

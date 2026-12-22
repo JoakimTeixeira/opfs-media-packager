@@ -372,7 +372,7 @@ function resourcePercentageForState(
     return 100;
   }
 
-  if (status === "pending") {
+  if (status === "pending" || status === "failed") {
     return 0;
   }
 

@@ -134,7 +134,7 @@ describe("companion resource downloads", () => {
     expect(saveBrowserDownload).not.toHaveBeenCalled();
   });
 
-  it("exports diagrams and skips links already present on disk", async () => {
+  it("exports diagrams once and reuses identical content under different titles", async () => {
     const { context, downloads, saveBrowserDownload, isAlreadyDownloadedFile } =
       createBatch();
 
@@ -144,8 +144,28 @@ describe("companion resource downloads", () => {
       url: "https://diagram.example/flow",
     };
 
-    expect(await downloads.downloadDocumentLinks([link, link], context)).toBe(
-      1,
+    expect(
+      await downloads.downloadDocumentLinks(
+        [
+          link,
+          link,
+          {
+            ...link,
+            title: "Different title",
+            url: "https://diagram.example/other",
+          },
+        ],
+        context,
+      ),
+    ).toBe(1);
+
+    expect(context.topicArtifacts).toHaveLength(3);
+
+    expect(context.onResourceState).toHaveBeenCalledWith(
+      "diagram-2",
+      "reused",
+      100,
+      expect.stringContaining("Already saved as"),
     );
 
     expect(saveBrowserDownload).toHaveBeenCalledWith(
@@ -162,6 +182,55 @@ describe("companion resource downloads", () => {
         context,
       ),
     ).toBe(0);
+  });
+
+  it("completes files already present in the download folder", async () => {
+    const { context, downloads, saveBrowserDownload, isAlreadyDownloadedFile } =
+      createBatch();
+
+    isAlreadyDownloadedFile.mockReturnValue(true);
+
+    await downloads.downloadDocumentNotes(
+      [
+        {
+          title: "A long note title ".repeat(15),
+          markdown: "# Notes\n\nContent",
+        },
+      ],
+      context,
+      [],
+    );
+
+    expect(saveBrowserDownload).not.toHaveBeenCalled();
+
+    expect(context.onResourceState).toHaveBeenCalledWith(
+      "markdown-1",
+      "completed",
+      100,
+      "Already present on disk",
+    );
+  });
+
+  it("saves identical Markdown under different titles only once", async () => {
+    const { context, downloads, saveBrowserDownload } = createBatch();
+
+    await downloads.downloadDocumentNotes(
+      [
+        { title: "First title", markdown: "# Notes\n\nContent" },
+        { title: "Second title", markdown: "# Notes\n\nContent" },
+      ],
+      context,
+      [],
+    );
+
+    expect(saveBrowserDownload).toHaveBeenCalledOnce();
+
+    expect(context.onResourceState).toHaveBeenCalledWith(
+      "markdown-2",
+      "completed",
+      100,
+      "Content already saved",
+    );
   });
 
   it("cleans notes, skips empty notes and reuses duplicate note URLs", async () => {

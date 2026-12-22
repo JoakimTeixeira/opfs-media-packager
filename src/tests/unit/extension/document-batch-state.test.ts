@@ -157,7 +157,7 @@ describe("document failure retry and reuse", () => {
     });
   });
 
-  test("retries transient failures once and reports persistent failures", async () => {
+  test("retries persistent failures three times and reports the retry count", async () => {
     const log = vi.spyOn(console, "info").mockImplementation(() => {});
 
     try {
@@ -194,7 +194,15 @@ describe("document failure retry and reuse", () => {
       );
 
       expect(failed).toBe(0);
-      expect(persistentTask).toHaveBeenCalledTimes(2);
+      expect(persistentTask).toHaveBeenCalledTimes(4);
+
+      expect(failedContext.onResourceState).toHaveBeenCalledWith(
+        "topic-0-pdf-0",
+        "failed",
+        0,
+        "Failed after 3 retries",
+      );
+
       expect(onDocumentFailed).toHaveBeenCalledWith("broken.pdf");
       expect(failedContext.warnings).toEqual(["broken.pdf"]);
     } finally {
