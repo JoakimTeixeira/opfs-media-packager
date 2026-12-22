@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { parseHtmlToElements } from "../../../../lib/materials/html-tree.ts";
+import { htmlBodyToMarkdown } from "../../../../lib/materials/topic-markdown.ts";
 
 test("should decode text and discard script and file-card content", () => {
   const nodes = parseHtmlToElements(
@@ -72,4 +73,28 @@ test("should preserve an incomplete opening tag as text", () => {
     { kind: "text", text: "<" },
     { kind: "text", text: "p" },
   ]);
+});
+
+test("should skip TipTap node-file and file-wrapper transcript preview widgets", () => {
+  const html = [
+    "<h2>Aula</h2>",
+    "<p>Resumo da aula.</p>",
+    '<div class="react-renderer node-file" contenteditable="false">',
+    '<div id="file-wrapper" class="group relative" data-node-view-wrapper="">',
+    '<media-theme><video src="blob:x"></video></media-theme>',
+    "<div>",
+    "<span>00:00</span>",
+    "<div>Fala pessoal, na aula de hoje a gente vai dar</div>",
+    '<button type="button">Mostrar transcrição</button>',
+    "</div>",
+    "</div>",
+    "</div>",
+    '<div id="file-wrapper"><p>Transcript snippet</p></div>',
+    "<h2>Referências</h2>",
+    '<p><a href="https://example.test/book">Livro</a></p>',
+  ].join("");
+
+  expect(htmlBodyToMarkdown(html)).toBe(
+    "## Aula\n\nResumo da aula.\n\n## Referências\n\n[Livro](https://example.test/book)\n",
+  );
 });

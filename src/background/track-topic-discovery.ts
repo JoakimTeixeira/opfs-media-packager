@@ -3,7 +3,10 @@ import {
   isDuplicateStreamForOtherTopic,
   isMismatchedTopicMarkdownTitle,
 } from "../lib/track/track-uniqueness.ts";
-import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
+import {
+  isSingleLinkStubDocuments,
+  type TopicCompanionDocuments,
+} from "../lib/materials/topic-assets.ts";
 import type {
   DiscoveredTopicStream,
   ProbedStream,
@@ -75,6 +78,25 @@ function secondaryDocumentsAsExtraNote(
   };
 }
 
+function shouldPromoteLinkedVideoMarkdown(
+  previous: DiscoveredTopicStream | undefined,
+  incoming: ProbedStream,
+  linkedPostMode = false,
+): boolean {
+  if (!linkedPostMode || !incoming.documents?.markdown.trim()) {
+    return false;
+  }
+
+  const incomingHasVideo = Boolean(incoming.url || incoming.embedUrl);
+  const previousHasVideo = Boolean(previous?.url || previous?.embedUrl);
+
+  if (!incomingHasVideo || previousHasVideo) {
+    return false;
+  }
+
+  return isSingleLinkStubDocuments(previous?.documents);
+}
+
 function createDiscoveredTopicEntry(
   scan: TrackScan,
   topicIndex: number,
@@ -99,15 +121,24 @@ function createDiscoveredTopicEntry(
     ? resolvedTopicTitle(item.fileTitle, effectiveStream.linkedTitle)
     : item.fileTitle;
 
-  const secondaryAsExtraNote = secondaryDocumentsAsExtraNote(
+  const preferSecondaryMarkdown = shouldPromoteLinkedVideoMarkdown(
     previous,
     effectiveStream,
-    noteTitle,
     options?.linkedPostMode,
   );
 
+  const secondaryAsExtraNote = preferSecondaryMarkdown
+    ? undefined
+    : secondaryDocumentsAsExtraNote(
+        previous,
+        effectiveStream,
+        noteTitle,
+        options?.linkedPostMode,
+      );
+
   const merged = mergeCapturedStream(previous || null, effectiveStream, {
     appendDistinctVideo: options?.appendDistinctVideo,
+    preferSecondaryMarkdown,
     secondaryAsExtraNote,
     primaryTitleForSplit: previous?.title || item.fileTitle,
     incomingVideoTitle,

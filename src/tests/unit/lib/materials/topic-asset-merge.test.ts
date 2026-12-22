@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
-import { mergeTopicCompanionDocuments } from "../../../../lib/materials/topic-asset-merge.ts";
+import {
+  isLinkOnlyMarkdownStub,
+  isSingleLinkStubDocuments,
+  mergeTopicCompanionDocuments,
+} from "../../../../lib/materials/topic-asset-merge.ts";
 import { emptyTopicCompanionDocuments } from "../../../../lib/materials/topic-asset-availability.ts";
 import { postNoteMaterials } from "./__fixtures__/post-note-materials.ts";
 
@@ -55,4 +59,83 @@ test("should return no materials for empty input", () => {
   );
 
   expect(withFiles?.files).toHaveLength(2);
+});
+
+test("should detect link-only Topic markdown stubs", () => {
+  expect(
+    isLinkOnlyMarkdownStub(
+      "# 1.4 Topic\n\n[Acessar a aula gravada](https://training.example/c/aulas/parte-4)\n",
+    ),
+  ).toBe(true);
+
+  expect(
+    isLinkOnlyMarkdownStub(
+      "# 1.4 Topic\n\n- [Aula](https://training.example/c/aulas/parte-4)\n",
+    ),
+  ).toBe(true);
+
+  expect(
+    isLinkOnlyMarkdownStub("# 1.4 Topic\n\nhttps://training.example/video\n"),
+  ).toBe(true);
+
+  expect(
+    isLinkOnlyMarkdownStub("# 1.4 Topic\n\n[Broken link](not-http)\n"),
+  ).toBe(false);
+
+  expect(isLinkOnlyMarkdownStub("# 1.4 Topic\n\n[Missing href]\n")).toBe(false);
+
+  expect(
+    isLinkOnlyMarkdownStub(
+      "# 1.4 Topic\n\n- [Aula](https://training.example/c/aulas/parte-4)\n- https://training.example/link\n",
+    ),
+  ).toBe(false);
+
+  expect(
+    isSingleLinkStubDocuments({
+      ...emptyTopicCompanionDocuments(),
+      markdown: "# 1.4 Topic\n\n[Aula](https://training.example/post)\n",
+    }),
+  ).toBe(true);
+
+  expect(
+    isSingleLinkStubDocuments({
+      ...emptyTopicCompanionDocuments(),
+      markdown: "# 1.4 Topic\n\n[Aula](https://training.example/post)\n",
+      images: [
+        {
+          kind: "image",
+          url: "https://assets.example.net/img.png",
+          filename: "img.png",
+        },
+      ],
+    }),
+  ).toBe(false);
+
+  expect(
+    isLinkOnlyMarkdownStub(
+      "# 1.4 Topic\n\nIntro prose.\n\n[Aula](https://training.example/c/aulas/parte-4)\n",
+    ),
+  ).toBe(false);
+
+  expect(isLinkOnlyMarkdownStub("# 1.4 Topic\n")).toBe(false);
+  expect(isLinkOnlyMarkdownStub("")).toBe(false);
+});
+
+test("should promote secondary video markdown and files when preferSecondaryMarkdown is true", () => {
+  const stub = {
+    ...emptyTopicCompanionDocuments(),
+    markdown: "# 1.4 Topic\n\n[Aula](https://training.example/post)\n",
+  };
+
+  const merged = mergeTopicCompanionDocuments(stub, postNoteMaterials, {
+    preferSecondaryMarkdown: true,
+    secondaryAsExtraNote: {
+      title: "Should not become extra note",
+      sourceUrl: "https://training.example/post",
+    },
+  });
+
+  expect(merged?.markdown).toBe(postNoteMaterials.markdown);
+  expect(merged?.extraNotes).toHaveLength(1);
+  expect(merged?.images?.[0]?.sourceUrl).toBeUndefined();
 });

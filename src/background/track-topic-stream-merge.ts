@@ -190,11 +190,28 @@ function mergeSameTopicStream(
   });
 }
 
+function buildDocumentMergeOptions(options?: {
+  readonly preferSecondaryMarkdown?: boolean;
+  readonly secondaryAsExtraNote?: {
+    readonly title: string;
+    readonly sourceUrl?: string;
+  };
+}): Parameters<typeof mergeTopicCompanionDocuments>[2] {
+  if (options?.preferSecondaryMarkdown) {
+    return { preferSecondaryMarkdown: true };
+  }
+
+  return options?.secondaryAsExtraNote
+    ? { secondaryAsExtraNote: options.secondaryAsExtraNote }
+    : undefined;
+}
+
 export function mergeCapturedStream(
   current: ProbedStream | null,
   incoming: ProbedStream,
   options?: {
     readonly appendDistinctVideo?: boolean;
+    readonly preferSecondaryMarkdown?: boolean;
     readonly secondaryAsExtraNote?: {
       readonly title: string;
       readonly sourceUrl?: string;
@@ -210,9 +227,7 @@ export function mergeCapturedStream(
   const documents = mergeTopicCompanionDocuments(
     current.documents,
     incoming.documents,
-    options?.secondaryAsExtraNote
-      ? { secondaryAsExtraNote: options.secondaryAsExtraNote }
-      : undefined,
+    buildDocumentMergeOptions(options),
   );
 
   const primaryIdentity = current.url
