@@ -5,6 +5,8 @@ import {
   peekUniqueDocumentFilename,
   recordFailedDocument,
   recordSavedDocument,
+  resolveBatchFilename,
+  resourceProgressReporter,
   runOptionalDocumentStep,
   settleDocumentResource,
   throwIfAborted,
@@ -116,12 +118,7 @@ async function downloadDocumentFiles(
         const { bytes, contentType } = await fetchDocumentFile(
           asset,
           context.signal,
-          (percentage) =>
-            context.onResourceState(
-              context.activeResourceId,
-              "downloading",
-              percentage,
-            ),
+          resourceProgressReporter(context),
         );
 
         const { extension, mimeType } = resolvedFileAssetFormat(
@@ -130,17 +127,15 @@ async function downloadDocumentFiles(
           contentType,
         );
 
-        const targetName = uniqueDocumentFilename(
-          resolvedBatchAssetName(
-            context.topicTitle,
-            asset.filename,
-            extension,
-            fallbackStem,
-            asset.sourceUrl,
-            context.ordinalBySource,
-          ),
-          context.usedFilenames,
-        );
+        const targetName = resolveBatchFilename({
+          resolveName: resolvedBatchAssetName,
+          context,
+          rawName: asset.filename,
+          extension,
+          fallbackStem,
+          sourceUrl: asset.sourceUrl,
+          reserve: true,
+        });
 
         const existsOnDisk = isAlreadyDownloadedFile(targetName);
 
@@ -204,17 +199,15 @@ async function downloadDocumentLinks(
       continue;
     }
 
-    const plannedName = peekUniqueDocumentFilename(
-      resolvedBatchAssetName(
-        context.topicTitle,
-        link.title,
-        extension,
-        fallbackStem,
-        link.sourceUrl,
-        context.ordinalBySource,
-      ),
-      context.usedFilenames,
-    );
+    const plannedName = resolveBatchFilename({
+      resolveName: resolvedBatchAssetName,
+      context,
+      rawName: link.title,
+      extension,
+      fallbackStem,
+      sourceUrl: link.sourceUrl,
+      reserve: false,
+    });
 
     if (isAlreadyDownloadedFile(plannedName)) {
       context.usedFilenames.add(plannedName.toLowerCase());
@@ -238,21 +231,23 @@ async function downloadDocumentLinks(
       link.title || fallbackStem,
       context,
       async () => {
-        const exported = await exportLinkPayload(link, context.signal);
+        const exported = await exportLinkPayload(
+          link,
+          context.signal,
+          resourceProgressReporter(context),
+        );
 
         throwIfAborted(context.signal);
 
-        const targetName = uniqueDocumentFilename(
-          resolvedBatchAssetName(
-            context.topicTitle,
-            link.title,
-            exported.extension,
-            fallbackStem,
-            link.sourceUrl,
-            context.ordinalBySource,
-          ),
-          context.usedFilenames,
-        );
+        const targetName = resolveBatchFilename({
+          resolveName: resolvedBatchAssetName,
+          context,
+          rawName: link.title,
+          extension: exported.extension,
+          fallbackStem,
+          sourceUrl: link.sourceUrl,
+          reserve: true,
+        });
 
         const savedName = await saveBrowserDownload(
           exported.contents,

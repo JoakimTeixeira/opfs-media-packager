@@ -32,6 +32,7 @@ const allowedPublicIntegrationHosts = new Set([
   "excalidraw.com",
   "app.excalidraw.com",
   "link.excalidraw.com",
+  "export.excalidraw.com",
   "e2e.excalidraw.com",
   "notexcalidraw.com",
   "json.schemastore.org",

@@ -18,6 +18,7 @@ import { formatTopicAssetStem } from "../lib/materials/extra-material.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { bytesFromBase64 } from "../background-media.ts";
 import { peekUniqueDocumentFilename } from "./document-batch-state.ts";
+import { exportExcalidrawSlidesPptx } from "./excalidraw-slides-export.ts";
 
 const HIDDEN_FRAME_LOAD_TIMEOUT_MS = 15_000;
 
@@ -174,20 +175,6 @@ function decodeSlidesExportPayload(
   readonly extension: string;
   readonly mime: string;
 } {
-  if (response?.pptxBase64 && response.ok !== false) {
-    const pptxBytes = bytesFromBase64(response.pptxBase64);
-
-    if (!pptxBytes.byteLength) {
-      throw new Error("Empty slide deck PPTX.");
-    }
-
-    return Object.freeze({
-      contents: pptxBytes,
-      extension: "pptx",
-      mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    });
-  }
-
   if (!response?.pdfBase64 || response.ok === false) {
     throw new Error(response?.error || "Could not export slide deck.");
   }
@@ -302,6 +289,7 @@ export function createDocumentExportService(
   async function exportLinkPayload(
     link: TopicLinkAsset,
     signal: AbortSignal,
+    onProgress?: (percentage: number) => void,
   ): Promise<{
     readonly contents: Uint8Array | string;
     readonly extension: string;
@@ -338,8 +326,18 @@ export function createDocumentExportService(
       throw new Error("Unsafe slides URL.");
     }
 
+    const normalizedSlidesUrl = slidesStartUrl(safeSlidesUrl);
+
+    if (isExcalidrawSlidesUrl(safeSlidesUrl)) {
+      return exportExcalidrawSlidesPptx(
+        normalizedSlidesUrl,
+        signal,
+        onProgress,
+      );
+    }
+
     const response = await exportViaHiddenFrame<ExportSlidesResponse>({
-      url: slidesStartUrl(safeSlidesUrl),
+      url: normalizedSlidesUrl,
       framePrefix: "opfs-media-packager-slides-frame:",
       messageType: "export-slides-pdf",
       width: 1440,

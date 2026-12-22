@@ -184,10 +184,10 @@ test("should show each selected Track resource and update per-file and overall p
       await expect(downloadPage.locator(".track-resource-row")).toContainText([
         "1.1 Sample lesson Video",
         "1.1 Sample lesson · English Subtitle",
-        "1.1 Sample lesson Markdown",
         "1.1 guide.pdf PDF",
-        "1.1 diagram.png Image",
         "1.1 notes.txt Document",
+        "1.1 diagram.png Image",
+        "1.1 Sample lesson Markdown",
       ]);
 
       await expect(downloadPage.locator("#track-resource-count")).toHaveText(

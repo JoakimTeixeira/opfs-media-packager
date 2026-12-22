@@ -47,13 +47,13 @@ test("should list every selected topic resource in Track order", () => {
       "video",
       "subtitle",
       "video",
-      "markdown",
-      "markdown",
       "pdf",
-      "image",
       "document",
+      "image",
       "diagram",
       "slides",
+      "markdown",
+      "markdown",
     ],
   );
 
@@ -68,14 +68,42 @@ test("should list every selected topic resource in Track order", () => {
       "1.1 Sample lesson",
       "1.1 Sample lesson · English",
       "1.1.1 Material Extra - Supplementary session",
-      "1.1 Sample lesson",
-      "1.1.2 Material Extra - Reading notes",
       "1.1 guide.pdf",
-      "1.1 diagram.png",
       "1.1 data.csv",
+      "1.1 diagram.png",
       "1.1 System map.svg",
       "1.1 Workshop deck.pdf",
+      "1.1.2 Material Extra - Reading notes",
+      "1.1 Sample lesson",
     ],
+  );
+});
+
+test("should label Excalidraw presentation slides as .pptx and other slides as .pdf", () => {
+  const resources = createTrackResourcePlan(
+    [
+      {
+        title: "1.2 Slides lesson",
+        documents: {
+          slides: [
+            {
+              title: "Excalidraw deck",
+              url: "https://link.excalidraw.com/p/readonly/XoVToSQxsHvQoHWsmI6C",
+            },
+            {
+              title: "Standard deck",
+              url: "https://slides.example.test/deck",
+            },
+          ],
+        },
+      },
+    ],
+    { mode: "documents", includeSubtitles: false },
+  );
+
+  assert.deepEqual(
+    resources.map((resource) => resource.title),
+    ["1.2 Excalidraw deck.pptx", "1.2 Standard deck.pdf"],
   );
 });
 
@@ -128,10 +156,10 @@ test("should align extra video, subtitle, note, and asset prefixes when sharing 
       "1.2 Spec lesson",
       "1.2.1 Material Extra - Code Review",
       "1.2.1 Material Extra - Code Review · Portuguese",
-      "1.2.1 Material Extra - Code Review",
       "1.2.1 Material Extra - checklist.pdf",
       "1.2 cover",
       "1.2 banner",
+      "1.2.1 Material Extra - Code Review",
     ],
   );
 });
@@ -165,7 +193,7 @@ test("should omit videos, subtitles, or documents according to Track download mo
       mode: "documents",
       includeSubtitles: true,
     }).map((resource) => resource.kind),
-    ["markdown", "pdf"],
+    ["pdf", "markdown"],
   );
 
   assert.deepEqual(

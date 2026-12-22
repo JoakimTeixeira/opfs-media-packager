@@ -3,19 +3,14 @@ import {
   type ExternalRecord,
 } from "../lib/security/external-values.ts";
 import type { RuntimeMessageResponse } from "./types.ts";
-import {
-  isExcalidrawSlidesUrl,
-  isExcalidrawUrl,
-} from "../lib/materials/topic-assets.ts";
+import { isExcalidrawUrl } from "../lib/materials/topic-assets.ts";
 import { safeMediaUrl, validTabId } from "../lib/security/security.ts";
 import { runExcalidrawSvgExport } from "./excalidraw-capture.ts";
-import { runExcalidrawSlidesPptxExport } from "./excalidraw-slides-capture.ts";
 import { runHeadlessSlidesCapture } from "./slides-capture.ts";
 import { runExportFrameScriptInFrame } from "./export-frame-script-runner.ts";
 import {
   errorText,
   pdfExportOutcome,
-  pptxExportOutcome,
   svgFromExportOutcome,
 } from "./export-frame-results.ts";
 
@@ -63,7 +58,6 @@ async function exportSlidesToPdf(
   | {
       readonly ok: true;
       readonly pdfBase64?: string;
-      readonly pptxBase64?: string;
       readonly pageCount?: number;
     }
   | { readonly ok: false; readonly error: string }
@@ -90,17 +84,6 @@ async function exportSlidesToPdf(
         ok: false,
         error: "Hidden slides frame did not register in time.",
       };
-    }
-
-    if (isExcalidrawSlidesUrl(safeUrl)) {
-      const rawPptxOutcome = await dependencies.runExportFrameScript(
-        senderTabId,
-        frameId,
-        frameToken,
-        runExcalidrawSlidesPptxExport,
-      );
-
-      return pptxExportOutcome(externalRecord(rawPptxOutcome));
     }
 
     const rawOutcome = await dependencies.runExportFrameScript(

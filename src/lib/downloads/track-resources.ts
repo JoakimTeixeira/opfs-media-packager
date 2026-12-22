@@ -1,4 +1,5 @@
 import type { TrackDownloadMode } from "./download-preferences.ts";
+import { isExcalidrawSlidesUrl } from "../materials/topic-assets.ts";
 import {
   buildTopicResourceOrdinals,
   formatDocumentResourceTitle,
@@ -23,6 +24,7 @@ export type TrackResourceStatus =
 interface TrackNamedAsset {
   readonly title?: string;
   readonly filename?: string;
+  readonly url?: string;
   readonly sourceUrl?: string;
 }
 
@@ -171,14 +173,12 @@ interface NamedTopicResourcesInput {
   readonly topicOrder: number;
   readonly topicTitle: string;
   readonly kind: TrackResourceKind;
-  readonly entries: readonly {
-    readonly title?: string;
-    readonly filename?: string;
+  readonly entries: readonly (TrackNamedAsset & {
     readonly markdown?: string;
-    readonly sourceUrl?: string;
-  }[];
+  })[];
   readonly fallbackLabel: string;
-  readonly defaultExtension?: string;
+  readonly defaultExtension?:
+    string | ((entry: { readonly url?: string }) => string | undefined);
   readonly ordinals: TopicResourceOrdinals;
   readonly ordinalOffset?: number;
 }
@@ -202,6 +202,11 @@ function addNamedResources({
     const ordinal = index + ordinalOffset;
     const fallbackStem = `${fallbackLabel} ${index + 1}`;
 
+    const resolvedDefaultExtension =
+      typeof defaultExtension === "function"
+        ? defaultExtension(entry)
+        : defaultExtension;
+
     const displayTitle =
       kind === "markdown"
         ? formatExtraNoteResourceTitle(
@@ -213,13 +218,17 @@ function addNamedResources({
             topicTitle,
             rawName: entry.title || entry.filename || "",
             fallbackStem,
-            defaultExtension,
+            defaultExtension: resolvedDefaultExtension,
             sourceUrl: entry.sourceUrl,
             ordinalBySource: ordinals.bySource,
           });
 
     addResource(resources, topicOrder, topicTitle, kind, ordinal, displayTitle);
   }
+}
+
+function slidesDefaultExtension(entry: { readonly url?: string }): string {
+  return entry.url && isExcalidrawSlidesUrl(entry.url) ? "pptx" : "pdf";
 }
 
 function addTopicDocuments(
@@ -235,73 +244,57 @@ function addTopicDocuments(
     return;
   }
 
-  if (documents.markdown?.trim()) {
-    addResource(resources, topicOrder, topicTitle, "markdown", 0, topicTitle);
-  }
+  const base = { resources, topicOrder, topicTitle, ordinals };
 
   addNamedResources({
-    resources,
-    topicOrder,
-    topicTitle,
-    kind: "markdown",
-    entries: documents.extraNotes || [],
-    fallbackLabel: "Note",
-    ordinals,
-    ordinalOffset: 1,
-  });
-
-  addNamedResources({
-    resources,
-    topicOrder,
-    topicTitle,
+    ...base,
     kind: "pdf",
     entries: documents.pdfs || [],
     fallbackLabel: "PDF",
     defaultExtension: "pdf",
-    ordinals,
   });
 
   addNamedResources({
-    resources,
-    topicOrder,
-    topicTitle,
-    kind: "image",
-    entries: documents.images || [],
-    fallbackLabel: "Image",
-    ordinals,
-  });
-
-  addNamedResources({
-    resources,
-    topicOrder,
-    topicTitle,
+    ...base,
     kind: "document",
     entries: documents.files || [],
     fallbackLabel: "Document",
-    ordinals,
   });
 
   addNamedResources({
-    resources,
-    topicOrder,
-    topicTitle,
+    ...base,
+    kind: "image",
+    entries: documents.images || [],
+    fallbackLabel: "Image",
+  });
+
+  addNamedResources({
+    ...base,
     kind: "diagram",
     entries: documents.diagrams || [],
     fallbackLabel: "Diagram",
     defaultExtension: "svg",
-    ordinals,
   });
 
   addNamedResources({
-    resources,
-    topicOrder,
-    topicTitle,
+    ...base,
     kind: "slides",
     entries: documents.slides || [],
     fallbackLabel: "Slides",
-    defaultExtension: "pdf",
-    ordinals,
+    defaultExtension: slidesDefaultExtension,
   });
+
+  addNamedResources({
+    ...base,
+    kind: "markdown",
+    entries: documents.extraNotes || [],
+    fallbackLabel: "Note",
+    ordinalOffset: 1,
+  });
+
+  if (documents.markdown?.trim()) {
+    addResource(resources, topicOrder, topicTitle, "markdown", 0, topicTitle);
+  }
 }
 
 function addResourcesForTopic(
