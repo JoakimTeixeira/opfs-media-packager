@@ -26,10 +26,6 @@ export function svgFromExportOutcome(outcome: ExternalRecord): string | null {
   return outcome.svg;
 }
 
-type PptxExportOutcome =
-  | { readonly ok: true; readonly pptxBase64: string }
-  | { readonly ok: false; readonly error: string };
-
 type PdfExportOutcome =
   | {
       readonly ok: true;
@@ -37,26 +33,6 @@ type PdfExportOutcome =
       readonly pageCount: number;
     }
   | { readonly ok: false; readonly error: string };
-
-export function pptxExportOutcome(
-  outcome: ExternalRecord | null,
-): PptxExportOutcome {
-  if (
-    outcome?.ok === true &&
-    typeof outcome.pptxBase64 === "string" &&
-    outcome.pptxBase64.length > 0
-  ) {
-    return { ok: true, pptxBase64: outcome.pptxBase64 };
-  }
-
-  return {
-    ok: false,
-    error:
-      typeof outcome?.error === "string" && outcome.error
-        ? outcome.error
-        : "Excalidraw PPTX export produced invalid output.",
-  };
-}
 
 export function pdfExportOutcome(
   outcome: ExternalRecord | null,

@@ -138,23 +138,20 @@ describe("companion document exports", () => {
     );
   });
 
-  it("exports Excalidraw presentation slides as PPTX and strips startFrame", async () => {
-    const pptxPayload = "PK\u0003\u0004demo-pptx";
+  it("exports Excalidraw presentation slides directly as PPTX without a hidden frame", async () => {
+    const pptxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00]);
+    const progress: number[] = [];
 
-    const sendMessage = vi.fn(async () => ({
-      ok: true,
-      pptxBase64: btoa(pptxPayload),
-    }));
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response('<html>scene:"2fwcloIs372"</html>', { status: 200 }),
+      )
+      .mockResolvedValueOnce(new Response(pptxBytes, { status: 200 }));
 
-    vi.stubGlobal("chrome", { runtime: { sendMessage } });
+    vi.stubGlobal("fetch", fetchMock);
 
-    vi.spyOn(document.body, "append").mockImplementation((...nodes) => {
-      const frame = nodes[0];
-
-      if (frame instanceof HTMLIFrameElement) {
-        queueMicrotask(() => frame.dispatchEvent(new Event("load")));
-      }
-    });
+    const appendSpy = vi.spyOn(document.body, "append");
 
     const result = await createService().exportLinkPayload(
       {
@@ -163,6 +160,7 @@ describe("companion document exports", () => {
         url: "https://link.excalidraw.com/p/readonly/XoVToSQxsHvQoHWsmI6C?startFrame=LNVWtKUL5XtracFdDynDN",
       },
       new AbortController().signal,
+      (percentage) => progress.push(percentage),
     );
 
     expect(result).toMatchObject({
@@ -170,12 +168,22 @@ describe("companion document exports", () => {
       mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     });
 
-    expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "export-slides-pdf",
-        url: "https://link.excalidraw.com/p/readonly/XoVToSQxsHvQoHWsmI6C",
-      }),
+    expect(result.contents).toEqual(pptxBytes);
+    expect(appendSpy).not.toHaveBeenCalled();
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "https://link.excalidraw.com/p/readonly/XoVToSQxsHvQoHWsmI6C",
+      expect.any(Object),
     );
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "https://export.excalidraw.com/api/v1/export/s/2fwcloIs372/format/pptx/presentation",
+      expect.any(Object),
+    );
+
+    expect(progress.at(-1)).toBe(95);
   });
 
   it("rejects unsafe slide URLs and propagates export failures", async () => {

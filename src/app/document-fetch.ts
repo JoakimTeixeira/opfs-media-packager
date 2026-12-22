@@ -7,7 +7,7 @@ import { isValidDocumentPayload } from "./document-format.ts";
 const MAX_DOCUMENT_PROGRESS_PERCENT = 95;
 const MIN_DOCUMENT_PROGRESS_PERCENT = 5;
 
-async function fetchWithCredentialFallback(
+export async function fetchWithCredentialFallback(
   safeUrl: string,
   signal: AbortSignal,
 ): Promise<Response> {
@@ -32,7 +32,7 @@ async function fetchWithCredentialFallback(
   }
 }
 
-async function readDocumentResponse(
+export async function readDocumentResponse(
   response: Response,
   onProgress?: (percentage: number) => void,
 ): Promise<Uint8Array> {

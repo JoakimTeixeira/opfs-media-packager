@@ -266,3 +266,44 @@ export function tryReuseDownloadedDocument(
 
   return { primaryKey, fallbackKey, reused: true };
 }
+
+export function resourceProgressReporter(
+  context: DocumentBatchContext,
+): (percentage: number) => void {
+  return (percentage: number) =>
+    context.onResourceState(
+      context.activeResourceId,
+      "downloading",
+      percentage,
+    );
+}
+
+export function resolveBatchFilename(options: {
+  readonly resolveName: (
+    topicTitle: string,
+    rawName: string,
+    extension: string,
+    fallbackStem: string,
+    sourceUrl?: string,
+    ordinalBySource?: ReadonlyMap<string, number>,
+  ) => string;
+  readonly context: DocumentBatchContext;
+  readonly rawName: string;
+  readonly extension: string;
+  readonly fallbackStem: string;
+  readonly sourceUrl?: string;
+  readonly reserve: boolean;
+}): string {
+  const candidate = options.resolveName(
+    options.context.topicTitle,
+    options.rawName,
+    options.extension,
+    options.fallbackStem,
+    options.sourceUrl,
+    options.context.ordinalBySource,
+  );
+
+  return options.reserve
+    ? uniqueDocumentFilename(candidate, options.context.usedFilenames)
+    : peekUniqueDocumentFilename(candidate, options.context.usedFilenames);
+}
