@@ -106,12 +106,27 @@ function decodeHtmlEntities(text: string): string {
   );
 }
 
+function hasCssClass(
+  classValue: string | undefined,
+  targetClass: string,
+): boolean {
+  if (!classValue) {
+    return false;
+  }
+
+  return classValue.split(/\s+/).includes(targetClass);
+}
+
 function isSkippedElement(tag: string, attrs: Record<string, string>): boolean {
   if (SKIP_HTML_TAGS.has(tag)) {
     return true;
   }
 
-  return attrs["data-testid"] === "editor-content-blocks-file-card";
+  return (
+    attrs["data-testid"] === "editor-content-blocks-file-card" ||
+    attrs.id === "file-wrapper" ||
+    hasCssClass(attrs.class, "node-file")
+  );
 }
 
 function closeTagInStack(stack: HtmlElementNode[], tag: string): void {

@@ -13,7 +13,10 @@ export type {
   TopicLinkAsset,
   TopicMarkdownNote,
 } from "./topic-asset-types.ts";
-export { mergeTopicCompanionDocuments } from "./topic-asset-merge.ts";
+export {
+  isSingleLinkStubDocuments,
+  mergeTopicCompanionDocuments,
+} from "./topic-asset-merge.ts";
 import {
   SGID_LINK_NODE_TYPES,
   EMBED_LINK_NODE_TYPES,

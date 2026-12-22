@@ -1,5 +1,6 @@
 import {
   extractRichTextLinkedPostUrls,
+  isSingleLinkStubDocuments,
   mergeTopicCompanionDocuments,
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
@@ -80,6 +81,58 @@ function emitObservedMediaTracks(
   }
 }
 
+function shouldPromoteLinkedVideoDocuments(
+  parentDocuments: TopicCompanionDocuments,
+  linkedStream: ProbedStream,
+): boolean {
+  if (!linkedStream.documents?.markdown.trim()) {
+    return false;
+  }
+
+  const hasLinkedVideo = Boolean(
+    linkedStream.mediaUrl || linkedStream.url || linkedStream.embedUrl,
+  );
+
+  return hasLinkedVideo && isSingleLinkStubDocuments(parentDocuments);
+}
+
+function mergeLinkedStreamDocuments(
+  parentDocuments: TopicCompanionDocuments | null,
+  linkedStream: ProbedStream,
+): ProbedStream {
+  if (!parentDocuments || !linkedStream.documents) {
+    const documents = parentDocuments || linkedStream.documents || null;
+
+    return documents
+      ? Object.freeze({ ...linkedStream, documents })
+      : linkedStream;
+  }
+
+  const shouldPromoteVideoMarkdown = shouldPromoteLinkedVideoDocuments(
+    parentDocuments,
+    linkedStream,
+  );
+
+  const sourceUrl = linkedStream.sourceUrl || "";
+
+  const merged = mergeTopicCompanionDocuments(
+    parentDocuments,
+    linkedStream.documents,
+    shouldPromoteVideoMarkdown
+      ? { preferSecondaryMarkdown: true }
+      : {
+          secondaryAsExtraNote: {
+            title: linkedStream.linkedTitle || "Post",
+            ...(sourceUrl ? { sourceUrl } : {}),
+          },
+        },
+  );
+
+  return merged
+    ? Object.freeze({ ...linkedStream, documents: merged })
+    : linkedStream;
+}
+
 export function createTopicRecordIndex(
   dependencies: TopicRecordIndexDependencies,
 ) {
@@ -111,36 +164,6 @@ export function createTopicRecordIndex(
     cachedStreamsById.set(topicId, stream);
 
     return stream;
-  }
-
-  function mergeLinkedStreamDocuments(
-    parentDocuments: TopicCompanionDocuments | null,
-    linkedStream: ProbedStream,
-  ): ProbedStream {
-    if (parentDocuments && linkedStream.documents) {
-      const sourceUrl = linkedStream.sourceUrl || "";
-
-      const merged = mergeTopicCompanionDocuments(
-        parentDocuments,
-        linkedStream.documents,
-        {
-          secondaryAsExtraNote: {
-            title: linkedStream.linkedTitle || "Post",
-            ...(sourceUrl ? { sourceUrl } : {}),
-          },
-        },
-      );
-
-      return merged
-        ? Object.freeze({ ...linkedStream, documents: merged })
-        : linkedStream;
-    }
-
-    const documents = parentDocuments || linkedStream.documents || null;
-
-    return documents
-      ? Object.freeze({ ...linkedStream, documents })
-      : linkedStream;
   }
 
   function indexTopicRecord(

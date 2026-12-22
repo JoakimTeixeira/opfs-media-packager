@@ -136,10 +136,79 @@ function combineDocumentCollections(
   return countTopicCompanionDocuments(merged) > 0 ? merged : undefined;
 }
 
+function isSingleLinkOrUrlLine(line: string): boolean {
+  const withoutListMarker = line.trim().replace(/^(?:[-*+]|\d+\.)\s+/, "");
+
+  if (/^https?:\/\/\S+$/i.test(withoutListMarker)) {
+    return true;
+  }
+
+  if (!withoutListMarker.startsWith("[") || !withoutListMarker.endsWith(")")) {
+    return false;
+  }
+
+  const separatorIndex = withoutListMarker.indexOf("](http");
+
+  if (separatorIndex <= 1) {
+    return false;
+  }
+
+  const href = withoutListMarker.slice(separatorIndex + 2, -1);
+
+  return /^https?:\/\/\S+$/i.test(href);
+}
+
+/**
+ * Returns true when a Topic's Markdown only contains heading(s) and a single
+ * bare link/URL entry (such as a Track stub pointing to the primary video post).
+ */
+export function isLinkOnlyMarkdownStub(markdown: string): boolean {
+  const contentLines = markdown
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => Boolean(line) && !/^#{1,6}\s+/.test(line));
+
+  return contentLines.length === 1 && isSingleLinkOrUrlLine(contentLines[0]);
+}
+
+function hasOwnCompanionAssets(documents: TopicCompanionDocuments): boolean {
+  return [
+    documents.images,
+    documents.pdfs,
+    documents.files,
+    documents.diagrams,
+    documents.slides,
+    documents.extraNotes,
+  ].some((group) => Boolean(group?.length));
+}
+
+export function isSingleLinkStubDocuments(
+  documents: TopicCompanionDocuments | null | undefined,
+): boolean {
+  return Boolean(
+    documents &&
+    !hasOwnCompanionAssets(documents) &&
+    isLinkOnlyMarkdownStub(documents.markdown),
+  );
+}
+
+function selectMergedMarkdown(
+  baseMarkdown: string,
+  secondaryMarkdown: string,
+  preferSecondary: boolean,
+  hasNoteMeta: boolean,
+): string {
+  if (preferSecondary) {
+    return secondaryMarkdown.trim() ? secondaryMarkdown : baseMarkdown;
+  }
+
+  return hasNoteMeta ? baseMarkdown : baseMarkdown || secondaryMarkdown;
+}
+
 /**
  * Merges two sets of TopicCompanionDocuments, deduplicating files/links by canonical
  * URL and optionally preserving the secondary page's Markdown as a distinct
- * linked-post note (`extraNotes`).
+ * linked-post note (`extraNotes`) or promoting it over a link-only stub.
  */
 export function mergeTopicCompanionDocuments(
   primary: TopicCompanionDocuments | null | undefined,
@@ -149,6 +218,7 @@ export function mergeTopicCompanionDocuments(
       readonly title: string;
       readonly sourceUrl?: string;
     };
+    readonly preferSecondaryMarkdown?: boolean;
   },
 ): TopicCompanionDocuments | undefined {
   if (!primary && !secondary) {
@@ -162,11 +232,15 @@ export function mergeTopicCompanionDocuments(
   }
 
   const base = primary ?? emptyTopicCompanionDocuments();
-  const noteMeta = options?.secondaryAsExtraNote;
+  const preferSecondary = Boolean(options?.preferSecondaryMarkdown);
+  const noteMeta = preferSecondary ? undefined : options?.secondaryAsExtraNote;
 
-  const markdown = noteMeta
-    ? base.markdown
-    : base.markdown || secondary.markdown;
+  const markdown = selectMergedMarkdown(
+    base.markdown,
+    secondary.markdown,
+    preferSecondary,
+    Boolean(noteMeta),
+  );
 
   const extraNotes = mergeUniqueNotes(
     base.extraNotes ?? [],
