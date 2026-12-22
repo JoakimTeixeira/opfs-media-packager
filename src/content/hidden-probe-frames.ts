@@ -28,6 +28,11 @@ export function createHiddenProbeFrameService(
 
     const frame = document.createElement("iframe");
 
+    frame.setAttribute(
+      "sandbox",
+      "allow-scripts allow-same-origin allow-forms",
+    );
+
     frame.name = `${framePrefix}${probeId}`;
     frame.setAttribute("aria-hidden", "true");
     frame.setAttribute("tabindex", "-1");

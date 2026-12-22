@@ -15,6 +15,10 @@ import type { DownloadedDocumentRecord } from "./document-types.ts";
 import { isAbortError } from "../download-display.ts";
 import { missingResourcesFailureAttempt } from "./track-download-rules.ts";
 import { createNonvideoTopicSubtitleService } from "./nonvideo-topic-subtitle.ts";
+import {
+  configureDocumentsOnlyProgress,
+  setDocumentsOnlyCompletionStatus,
+} from "./nonvideo-document-progress.ts";
 import type {
   NonvideoTopicDownloadState,
   NonvideoTopicSubtitleDependencies,
@@ -52,44 +56,6 @@ interface NonvideoTopicActivity {
   hadContent: boolean;
   downloadedAny: boolean;
   failedResources: string[];
-}
-
-function configureDocumentsOnlyProgress(
-  item: TrackTopicDownload,
-  topicTitle: string,
-  countCompanionDocuments: NonvideoTopicDownloadDependencies["countTopicCompanionDocuments"],
-  progress: HTMLProgressElement,
-  setStatus: (title: string, details?: string) => void,
-): void {
-  const totalSteps = Math.max(countCompanionDocuments(item.documents), 1);
-
-  setStatus("Downloading companion documents…", topicTitle);
-  progress.max = totalSteps;
-  progress.value = 0;
-}
-
-function setDocumentsOnlyCompletionStatus(
-  savedCount: number,
-  progress: HTMLProgressElement,
-  currentDownloadSubfolder: () => string,
-  setStatus: (title: string, details?: string) => void,
-): void {
-  progress.value = progress.max;
-
-  const downloadFolder = `Downloads / ${currentDownloadSubfolder()}`;
-  const hasSavedFiles = savedCount > 0;
-
-  const statusTitle = hasSavedFiles
-    ? "Companion documents finished"
-    : "Companion documents already present";
-
-  const fileLabel = savedCount === 1 ? "file" : "files";
-
-  const statusDetails = hasSavedFiles
-    ? `${savedCount} ${fileLabel} saved to ${downloadFolder}.`
-    : `All companion documents already exist in ${downloadFolder}.`;
-
-  setStatus(statusTitle, statusDetails);
 }
 
 async function runNonvideoDocumentsPhase(
@@ -276,10 +242,17 @@ export function createNonvideoTopicDownloadService(
       return true;
     }
 
+    if (subtitleResult.failed) {
+      activity.failedResources.push(`${item.title || "Topic"} subtitle`);
+
+      return false;
+    }
+
     setTrackResourceProgress(
       subtitleResourceId,
-      subtitleResult.saved ? "completed" : "skipped",
+      "completed",
       100,
+      subtitleResult.saved ? undefined : "Already present on disk",
     );
 
     if (subtitleResult.saved) {

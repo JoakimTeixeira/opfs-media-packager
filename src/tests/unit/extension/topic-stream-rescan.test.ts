@@ -116,6 +116,26 @@ function makeRequest(
 }
 
 describe("topic stream rescan", () => {
+  it("keeps recovery scans away from the user's source tab", async () => {
+    const observedTabs: (number | null)[] = [];
+
+    const harness = makeHarness({
+      runHeadless: async (scanId, tabId, scans) => {
+        observedTabs.push(tabId);
+        const current = scans.get(scanId)!;
+
+        scans.set(scanId, {
+          ...current,
+          status: "ready",
+          discovered: [makeDiscovered()],
+        });
+      },
+    });
+
+    await harness.rescanner.rescanTopicStream(makeRequest({ sourceTabId: 7 }));
+    expect(observedTabs).toEqual([null]);
+  });
+
   it("returns the refreshed primary stream from the topic URL and removes the ephemeral scan", async () => {
     const fresh = makeDiscovered();
 

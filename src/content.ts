@@ -48,6 +48,8 @@ import {
   type TrackOutline,
 } from "./lib/track/track-plan.ts";
 import { normalizeEmbedPlayerUrl } from "./lib/media/embed-player.ts";
+import { createDirectVideoReporter } from "./content/direct-video-report.ts";
+import { installPageDetectionObservers } from "./content/page-detection-observers.ts";
 
 // Detect subtitle tracks that the player declares in its DOM before the viewer
 // opens the CC menu. This also runs inside player iframes.
@@ -95,6 +97,8 @@ const isHiddenHelperFrame = Boolean(
   currentHiddenDiagramToken ||
   currentHiddenSlidesToken,
 );
+
+const reportDirectVideos = createDirectVideoReporter(isHiddenHelperFrame);
 
 const offscreenOutlineState: {
   inFlight: {
@@ -292,6 +296,7 @@ const runtimeMessageHandlers = createRuntimeMessageHandlers({
   currentPageHeading,
   clickSidebarTopic,
   collectDomDirectVideoUrl,
+  reportDirectVideos,
 });
 
 chrome.runtime.onMessage.addListener(
@@ -358,6 +363,7 @@ const embeddedPlayerReporter = createEmbeddedPlayerReporter({
 });
 
 function runDetections(force = false): void {
+  void reportDirectVideos(force);
   reportTracks(force);
   embeddedPlayerReporter.report(force);
   reportTrackOutline(force)?.catch(() => {});
@@ -368,29 +374,5 @@ if (
   !currentHiddenDiagramToken &&
   !currentHiddenSlidesToken
 ) {
-  const syncPageDetections = (): void => {
-    if (!reportPageLocation()) {
-      runDetections();
-    }
-  };
-
-  syncPageDetections();
-  globalThis.addEventListener("popstate", syncPageDetections);
-  globalThis.addEventListener("hashchange", syncPageDetections);
-
-  globalThis.addEventListener("pageshow", (event) => {
-    if (event.persisted) {
-      reportPageLocation(true);
-    }
-  });
-
-  new MutationObserver(syncPageDetections).observe(
-    document.documentElement || document,
-    {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["src", "srclang", "lang", "label"],
-    },
-  );
+  installPageDetectionObservers(reportPageLocation, runDetections);
 }

@@ -187,7 +187,8 @@ export function createTopicStreamRescanner(
     request: TopicRescanRequest,
   ): Promise<readonly DiscoveredTopicStream[]> {
     const scanId = crypto.randomUUID();
-    const tabId = await resolveSourceTab(request.sourceTabId, topic.url);
+    // Recovery may click sidebar controls. Keep those actions in the worker.
+    const tabId = await resolveSourceTab(null, topic.url);
 
     await setTrackScan({
       ...ephemeralScan(topic, scanId, request.trackUrl),

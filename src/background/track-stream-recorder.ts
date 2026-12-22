@@ -4,6 +4,7 @@ import {
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
 import { streamIdentity } from "../lib/media/stream-identity.ts";
+import { createPageDirectVideoRecorder } from "./page-direct-video-recorder.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { normalizeEmbedPlayerUrl } from "../lib/media/embed-player.ts";
 import { validatedDocumentsRecord } from "./document-validation.ts";
@@ -20,7 +21,7 @@ import type {
   WorkerTabProbe,
 } from "./types.ts";
 
-interface TrackStreamRecorderDependencies {
+export interface TrackStreamRecorderDependencies {
   readonly mediaAuthorizationRuleId: number;
   readonly hiddenFrameProbes: Map<string, HiddenFrameProbe>;
   readonly hiddenFrameKey: (tabId: number, frameId: number) => string;
@@ -325,5 +326,13 @@ export function createTrackStreamRecorder({
     );
   }
 
-  return Object.freeze({ recordTrackStream });
+  const recordPageDirectVideo = createPageDirectVideoRecorder({
+    enqueueDetection,
+    synchronizePageState,
+    buildProbedStream,
+    mediaAuthorizationRuleId,
+    storeActiveTabProbedStream,
+  });
+
+  return Object.freeze({ recordTrackStream, recordPageDirectVideo });
 }

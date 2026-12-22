@@ -35,6 +35,7 @@ interface RuntimeMessageDependencies {
     section?: string,
   ) => Promise<SidebarClickResult>;
   readonly collectDomDirectVideoUrl: () => string;
+  readonly reportDirectVideos?: (force?: boolean) => Promise<void>;
 }
 
 export function createRuntimeMessageHandlers(
@@ -57,6 +58,7 @@ export function createRuntimeMessageHandlers(
     currentPageHeading,
     clickSidebarTopic,
     collectDomDirectVideoUrl,
+    reportDirectVideos,
   } = dependencies;
 
   const handleProbeTrackTopics = (
@@ -122,6 +124,16 @@ export function createRuntimeMessageHandlers(
   };
 
   const handlers: Record<string, RuntimeMessageHandler> = {
+    "collect-page-detections"(_message, sendResponse) {
+      reportTracks(true);
+      reportEmbedPlayerIframes(true);
+
+      Promise.resolve(reportDirectVideos?.(true))
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }));
+
+      return true;
+    },
     "open-hidden-probe-frame"(message, sendResponse) {
       if (
         typeof message.probeId !== "string" ||

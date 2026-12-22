@@ -48,6 +48,7 @@ interface TrackVideoDownloadDependencies {
     readonly container: HTMLSelectElement;
   };
   readonly retryDelayMs?: number;
+  readonly onSubtitleRetry?: (retry: number) => void;
   readonly isAlreadyDownloadedFile: (filename: string) => boolean;
   readonly findInProgressDownload?: FindInProgressDownloadFn;
   readonly monitorBrowserDownload?: MonitorBrowserDownloadFn;
@@ -263,6 +264,7 @@ export function createTrackVideoDownloader(
   async function downloadDirectTrackVideo(
     item: TrackTopicDownload,
     trackDownload: TrackDownloadPlan,
+    onSubtitleRetry?: (retry: number) => void,
   ): Promise<TrackVideoAttemptResult> {
     const safeUrl = safeMediaUrl(item.url || "");
 
@@ -345,7 +347,7 @@ export function createTrackVideoDownloader(
         }
 
         const subtitleStatus = await downloadDirectSubtitleSidecar(
-          dependencies,
+          { ...dependencies, onSubtitleRetry },
           track,
           savedFilename,
           controller.signal,
@@ -386,7 +388,13 @@ export function createTrackVideoDownloader(
   const runHlsTrackVideo = (
     videoEntry: TrackTopicDownload,
     trackDownload: TrackDownloadPlan,
-  ) => runHlsTrackVideoEntry(dependencies, videoEntry, trackDownload);
+    onSubtitleRetry?: (retry: number) => void,
+  ) =>
+    runHlsTrackVideoEntry(
+      { ...dependencies, onSubtitleRetry },
+      videoEntry,
+      trackDownload,
+    );
 
   return Object.freeze({ downloadDirectTrackVideo, runHlsTrackVideo });
 }

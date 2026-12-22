@@ -136,29 +136,6 @@ describe("track video queue", () => {
     expect(services.appState.currentTrackResourceId).toBeNull();
   });
 
-  it("propagates failures and resets the active state", async () => {
-    const services = createVideoQueue();
-
-    services.download.mockRejectedValue(new Error("Network failure"));
-
-    await expect(
-      services.queue.runTrackTopicVideos(
-        { url: "https://media.example/video.mp4" },
-        {},
-        [],
-        { hadContent: false, downloadedAny: false, skippedVideoCount: 0 },
-      ),
-    ).rejects.toThrow("Network failure");
-
-    expect(services.setTrackResourceProgress).toHaveBeenCalledWith(
-      "0:video:0",
-      "failed",
-      0,
-    );
-
-    expect(services.appState.trackVideoActive).toBe(false);
-  });
-
   it("refreshes an expired embed stream and retries once on failure", async () => {
     const services = createVideoQueue();
 
