@@ -1,5 +1,6 @@
 import {
   buildExistingDownloadIndex,
+  buildExistingDownloadMap,
   existingDownloadQueryTerms,
   findInProgressDownload as matchInProgressDownload,
   hasExistingDownload,
@@ -12,6 +13,9 @@ import {
 } from "../lib/downloads/download-subfolder.ts";
 
 const DOWNLOAD_SEARCH_SETTLE_DELAY_MS = 150;
+const QUICK_EXISTENCE_WAIT_MS = 250;
+const EXISTENCE_EVICTION_DEBOUNCE_MS = 300;
+const EXISTENCE_MAX_WAIT_MS = 2000;
 
 function waitForDownloadExistenceUpdate(
   downloadIds: readonly number[],
@@ -31,8 +35,9 @@ function waitForDownloadExistenceUpdate(
   return new Promise((resolve) => {
     const state: {
       settled: boolean;
-      timeout: ReturnType<typeof setTimeout> | null;
-    } = { settled: false, timeout: null };
+      debounceTimer: ReturnType<typeof setTimeout> | null;
+      maxTimer: ReturnType<typeof setTimeout> | null;
+    } = { settled: false, debounceTimer: null, maxTimer: null };
 
     const finish = (): void => {
       if (state.settled) {
@@ -41,8 +46,12 @@ function waitForDownloadExistenceUpdate(
 
       state.settled = true;
 
-      if (state.timeout !== null) {
-        clearTimeout(state.timeout);
+      if (state.debounceTimer !== null) {
+        clearTimeout(state.debounceTimer);
+      }
+
+      if (state.maxTimer !== null) {
+        clearTimeout(state.maxTimer);
       }
 
       events.removeListener(listener);
@@ -50,21 +59,37 @@ function waitForDownloadExistenceUpdate(
     };
 
     const listener = (delta: chrome.downloads.DownloadDelta): void => {
-      if (watchedDownloadIds.has(delta.id) && delta.exists?.current === false) {
-        finish();
+      if (
+        !watchedDownloadIds.has(delta.id) ||
+        delta.exists?.current !== false
+      ) {
+        return;
       }
+
+      if (state.debounceTimer !== null) {
+        clearTimeout(state.debounceTimer);
+      }
+
+      state.debounceTimer = globalThis.setTimeout(
+        finish,
+        EXISTENCE_EVICTION_DEBOUNCE_MS,
+      );
     };
 
-    state.timeout = globalThis.setTimeout(finish, fallbackDelayMs);
+    const maxWaitMs = Math.max(fallbackDelayMs * 2, EXISTENCE_MAX_WAIT_MS);
+
+    state.debounceTimer = globalThis.setTimeout(finish, fallbackDelayMs);
+    state.maxTimer = globalThis.setTimeout(finish, maxWaitMs);
     events.addListener(listener);
   });
 }
 
-interface ExistingDownloadIndexState {
-  downloadSubfolder: string;
-  trackExistingDownloads: Set<string> | null;
-  trackExistingDownloadPathsById: Map<number, string>;
-}
+import {
+  filterEvictedPaths,
+  mergePathsById,
+  reconcileBackgroundRefresh,
+  type ExistingDownloadIndexState,
+} from "./existing-download-index-helpers.ts";
 
 interface ExistingDownloadIndexDependencies {
   readonly appState: ExistingDownloadIndexState;
@@ -104,6 +129,8 @@ export function createExistingDownloadIndexService({
   currentDownloadSubfolder,
   setStatus,
 }: ExistingDownloadIndexDependencies) {
+  const evictedPaths = new Set<string>();
+
   async function loadExistingDownloadsIndex(
     folderPath?: readonly string[],
     options?: { readonly quick?: boolean },
@@ -125,8 +152,11 @@ export function createExistingDownloadIndexService({
           setTimeout(resolve, DOWNLOAD_SEARCH_SETTLE_DELAY_MS),
         );
 
-        return buildExistingDownloadIndex(
-          await searchScopedCompletedDownloads(queryTerms),
+        return filterEvictedPaths(
+          buildExistingDownloadIndex(
+            await searchScopedCompletedDownloads(queryTerms),
+          ),
+          evictedPaths,
         );
       }
 
@@ -143,7 +173,7 @@ export function createExistingDownloadIndexService({
           .join("/"),
       );
 
-      const settled = await settleExistingDownloadMap({
+      const initialSettled = await settleExistingDownloadMap({
         search: () => searchScopedCompletedDownloads(queryTerms),
         waitForExistenceUpdate: waitForDownloadExistenceUpdate,
         relevantFolder,
@@ -152,9 +182,25 @@ export function createExistingDownloadIndexService({
         quick: options.quick,
       });
 
-      appState.trackExistingDownloadPathsById = settled.pathsById;
+      const settled =
+        options.quick && initialSettled.paths.size > 0
+          ? await waitForDownloadExistenceUpdate(
+              [...initialSettled.pathsById.keys()],
+              QUICK_EXISTENCE_WAIT_MS,
+            ).then(async () =>
+              buildExistingDownloadMap(
+                await searchScopedCompletedDownloads(queryTerms),
+              ),
+            )
+          : initialSettled;
 
-      return settled.paths;
+      mergePathsById(
+        appState.trackExistingDownloadPathsById,
+        settled.pathsById,
+        evictedPaths,
+      );
+
+      return filterEvictedPaths(settled.paths, evictedPaths);
     } catch {
       appState.trackExistingDownloadPathsById = new Map<number, string>();
 
@@ -185,6 +231,7 @@ export function createExistingDownloadIndexService({
         return;
       }
 
+      evictedPaths.add(stalePath);
       appState.trackExistingDownloads?.delete(stalePath);
       appState.trackExistingDownloadPathsById.delete(delta.id);
     };
@@ -214,6 +261,7 @@ export function createExistingDownloadIndexService({
       return;
     }
 
+    evictedPaths.delete(normalized);
     appState.trackExistingDownloads?.add(normalized);
   }
 
@@ -222,9 +270,10 @@ export function createExistingDownloadIndexService({
   ): { readonly promise: Promise<number>; readonly cancel: () => void } {
     const refreshState = { cancelled: false };
 
-    const initialPaths = new Set(
-      appState.trackExistingDownloadPathsById.values(),
-    );
+    const initialPaths = new Set([
+      ...appState.trackExistingDownloadPathsById.values(),
+      ...(appState.trackExistingDownloads ?? []),
+    ]);
 
     const queryTerms = existingDownloadQueryTerms(
       appState.downloadSubfolder,
@@ -245,31 +294,16 @@ export function createExistingDownloadIndexService({
         new Promise<void>((resolve) => setTimeout(resolve, milliseconds)),
       quick: false,
     })
-      .then((settled) => {
-        if (
-          refreshState.cancelled ||
-          appState.trackExistingDownloads === null
-        ) {
-          return 0;
-        }
-
-        const evicted = { count: 0 };
-
-        for (const previousPath of initialPaths) {
-          if (!settled.paths.has(previousPath)) {
-            appState.trackExistingDownloads.delete(previousPath);
-            evicted.count += 1;
-          }
-        }
-
-        for (const currentPath of settled.paths) {
-          appState.trackExistingDownloads.add(currentPath);
-        }
-
-        appState.trackExistingDownloadPathsById = settled.pathsById;
-
-        return evicted.count;
-      })
+      .then((settled) =>
+        refreshState.cancelled
+          ? 0
+          : reconcileBackgroundRefresh(
+              appState,
+              initialPaths,
+              settled,
+              evictedPaths,
+            ),
+      )
       .catch(() => 0);
 
     return {
