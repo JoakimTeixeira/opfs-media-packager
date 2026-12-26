@@ -41,6 +41,27 @@ Automated contract tests and linters enforce several rules beyond basic compilat
 - **Anonymized test data:** Use synthetic hostnames only (such as `.example` or `.test`) in tests, fixtures, and documentation.
 - **Documentation limits:** Keep `README.md` at `100` lines or fewer, all other Markdown files at `200` lines or fewer, and keep every relative Markdown link and `#section` anchor pointing to an existing file and heading.
 
+## Commit messages
+
+The `commit-msg` hook checks the message after Git opens the commit editor.
+Use a capitalized title of at most 100 characters without ending punctuation.
+Leave a blank line, then start with a bullet explaining the reason
+for the change. Add at least one bullet describing the implementation.
+Use two to six bullets in total, including the motivation. Format code
+identifiers, commands, and paths with inline backticks. Include at least one
+formatted reference in the description.
+For example
+
+```text
+Synchronize page state before recording manifests
+
+- prevent valid video manifests from being discarded during navigation
+- capture the tab generation in `captureManifestPageGeneration` after synchronizing page state
+- cover stale page rejection
+```
+
+Run `npm run setup:hooks` after cloning to enable the repository hooks.
+
 ## What CI checks on your PR
 
 Local pre-commit hooks (`npm run setup:hooks`) run lint, strict TypeScript type-checking, and unit tests before each commit. Pull requests run the full pipeline documented in [docs/testing-and-quality.md](docs/testing-and-quality.md):
