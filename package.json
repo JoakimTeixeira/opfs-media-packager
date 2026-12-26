@@ -45,7 +45,8 @@
     "check:quality": "npm run check:duplication && npm run check:dead-code && npm run check:language",
     "harness:score": "harness-score",
     "verify": "npm run build && npm run format:check && npm run lint && npm run check:quality && npm run typecheck && npm run coverage:check -- --reporter=default --reporter=json --outputFile.json=reports/ci-metrics/vitest-results.json && npm run coverage:objectives && npm run test:e2e && npm run check:test-pyramid",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check:commit-message": "commitlint --edit"
   },
   "overrides": {
     "minimatch@^10": "11.0.1",
@@ -53,6 +54,7 @@
     "qs": "6.17.1"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
     "@playwright/test": "^1.58.2",
     "@sonar/scan": "^5.1.0",
     "@stryker-mutator/core": "^10.1.1",
