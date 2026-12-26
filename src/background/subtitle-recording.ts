@@ -151,10 +151,8 @@ export function createSubtitleRecordingService({
         return [];
       }
 
-      const newTracks = tracks.filter(
-        (track) =>
-          !state.subtitles.some((existing) => existing.url === track.url),
-      );
+      const existingUrls = new Set(state.subtitles.map((track) => track.url));
+      const newTracks = tracks.filter((track) => !existingUrls.has(track.url));
 
       const updatedSubtitles = [...newTracks, ...state.subtitles].slice(
         0,
@@ -272,9 +270,10 @@ export function createSubtitleRecordingService({
         .catch(() => null),
     );
 
+    const existingUrls = new Set(existingSubtitles.map((track) => track.url));
+
     const candidates = knownSubtitleTracksFromPage(response?.tracks).filter(
-      (candidate) =>
-        !existingSubtitles.some((existing) => existing.url === candidate.url),
+      (candidate) => !existingUrls.has(candidate.url),
     );
 
     if (!candidates.length) {

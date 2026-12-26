@@ -1,4 +1,7 @@
-import { collectSlideCssUrlTokens } from "./slides-capture-css.ts";
+import {
+  collectSlideCssUrlTokens,
+  replaceSlideCssUrls,
+} from "./slides-capture-css.ts";
 
 const SLIDE_FRAME_SETTLE_DELAY_MS = 40;
 const HOME_SLIDE_SETTLE_DELAY_MS = 30;
@@ -59,28 +62,18 @@ const inlineCssUrls = async (
   const unique = collectSlideCssUrlTokens(filtered, baseUrl);
 
   const entries = await Promise.all(
-    [...unique.entries()].map(
-      async ([resolved, tokens]): Promise<
-        readonly [readonly string[], string | null]
-      > => [tokens, await fetchAsDataUrl(resolved)],
+    [...unique.keys()].map(
+      async (url) => [url, await fetchAsDataUrl(url)] as const,
     ),
   );
 
-  const rewrittenState = { css: filtered };
+  const dataUrls = new Map(
+    entries.filter(
+      (entry): entry is readonly [string, string] => entry[1] !== null,
+    ),
+  );
 
-  for (const [tokens, dataUrl] of entries) {
-    if (!dataUrl) {
-      continue;
-    }
-
-    for (const token of tokens) {
-      rewrittenState.css = rewrittenState.css
-        .split(token)
-        .join(`url("${dataUrl}")`);
-    }
-  }
-
-  return rewrittenState.css;
+  return replaceSlideCssUrls(filtered, baseUrl, dataUrls);
 };
 
 const fetchStyleElementCss = async (styleElement: Element): Promise<string> => {

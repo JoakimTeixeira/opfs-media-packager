@@ -1,3 +1,4 @@
+import { uniqueBy } from "../lib/shared/unique-by.ts";
 import type { TopicCompanionDocuments } from "../lib/materials/topic-assets.ts";
 import { isStoryboardSubtitleUrl } from "../lib/subtitles/subtitle-tracks.ts";
 import {
@@ -78,12 +79,10 @@ export function extractLinkedHtmlResult(
       .filter((url) => isSafeHttpsUrl(url) && !isStoryboardSubtitleUrl(url))
       .map((url) => Object.freeze({ url, language: "", label: "" }));
 
-    const subtitles = [...propsResult.subtitles, ...htmlSubtitles]
-      .filter(
-        (track, index, all) =>
-          all.findIndex((other) => other.url === track.url) === index,
-      )
-      .slice(0, 10);
+    const subtitles = uniqueBy(
+      [...propsResult.subtitles, ...htmlSubtitles],
+      (track) => track.url,
+    ).slice(0, 10);
 
     return Object.freeze({
       stream: Object.freeze({

@@ -4,6 +4,7 @@ import {
   languageLabel,
 } from "../background-media.ts";
 import { boundedText, safeMediaUrl } from "../lib/security/security.ts";
+import { uniqueBy } from "../lib/shared/unique-by.ts";
 import {
   isStoryboardSubtitleUrl,
   isTranscriptMetadataUrl,
@@ -74,10 +75,9 @@ function knownSubtitleLanguage(
 export function uniqueSubtitles(
   tracks: readonly SubtitleTrack[],
 ): SubtitleTrack[] {
-  return tracks.filter(
-    (track, index, all) =>
-      Boolean(track?.url) &&
-      all.findIndex((other) => other.url === track.url) === index,
+  return uniqueBy(
+    tracks.filter((track) => Boolean(track?.url)),
+    (track) => track.url,
   );
 }
 
