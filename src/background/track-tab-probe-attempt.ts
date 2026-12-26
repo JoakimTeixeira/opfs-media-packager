@@ -1,3 +1,7 @@
+import {
+  createIndexedQueue,
+  type IndexedQueue,
+} from "../lib/shared/indexed-queue.ts";
 import { externalRecord } from "../lib/security/external-values.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { normalizeEmbedPlayerUrl } from "../lib/media/embed-player.ts";
@@ -61,7 +65,7 @@ export interface TrackProbeAttemptRuntime {
   readonly scan: TrackScan;
   readonly tabUrl: string;
   readonly payload: readonly TrackProbeTopicPayload[];
-  readonly inspectionQueue: ProbeJob[];
+  readonly inspectionQueue: IndexedQueue<ProbeJob>;
   readonly progress: TrackProbeProgress;
   readonly resolve: (result: TrackProbeAttemptResult) => void;
 }
@@ -94,7 +98,7 @@ function finishProbeAttemptIfReady(runtime: TrackProbeAttemptRuntime): void {
   if (
     !progress.probeDone ||
     progress.activeWorkers > 0 ||
-    inspectionQueue.length
+    inspectionQueue.hasPending()
   ) {
     return;
   }
@@ -128,9 +132,9 @@ function pumpProbeInspections(runtime: TrackProbeAttemptRuntime): void {
 
   while (
     progress.activeWorkers < dependencies.inspectConcurrency &&
-    inspectionQueue.length > 0
+    inspectionQueue.hasPending()
   ) {
-    const job = inspectionQueue.shift();
+    const job = inspectionQueue.take();
 
     if (!job) {
       break;
@@ -292,7 +296,7 @@ function enqueueProbeInspection(
     stream?.supplementaryStreams,
   );
 
-  runtime.inspectionQueue.push({
+  runtime.inspectionQueue.enqueue({
     topicIndex,
     rawUrl,
     ...(embedUrl ? { embedUrl } : {}),
@@ -347,7 +351,7 @@ export function runTrackProbeAttempt(
     const runtime: TrackProbeAttemptRuntime = {
       ...input,
       requestId,
-      inspectionQueue: [],
+      inspectionQueue: createIndexedQueue<ProbeJob>(),
       progress: {
         activeWorkers: 0,
         probeDone: false,

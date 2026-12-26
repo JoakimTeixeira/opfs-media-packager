@@ -1,3 +1,4 @@
+import { createIndexedQueue } from "../lib/shared/indexed-queue.ts";
 import { externalRecord } from "../lib/security/external-values.ts";
 import { isTrackPage } from "../lib/track/track-adapters.ts";
 import { collectOtherTopicStreamKeys } from "../lib/track/track-uniqueness.ts";
@@ -188,16 +189,21 @@ export function createHiddenFrameTopicNavigation({
   async function runParallelHiddenIframeQueue(
     context: ParallelHiddenIframeContext,
   ): Promise<void> {
-    const queue = [...context.topicIndices];
+    const queue = createIndexedQueue(context.topicIndices);
     const isTrack = isTrackPage(context.scan.topics[0]?.url || "");
     const concurrency = isTrack ? 1 : hiddenIframeConcurrency;
-    const workerCount = Math.min(concurrency, Math.max(queue.length, 1));
+
+    const workerCount = Math.min(
+      concurrency,
+      Math.max(context.topicIndices.length, 1),
+    );
+
     const firstTopicOrigin = originOfUrl(context.scan.topics[0]?.url || "");
 
     await Promise.all(
       Array.from({ length: workerCount }, async () => {
-        while (queue.length > 0) {
-          const topicIndex = queue.shift();
+        while (queue.hasPending()) {
+          const topicIndex = queue.take();
 
           if (topicIndex === undefined) {
             break;
@@ -223,7 +229,7 @@ export function createHiddenFrameTopicNavigation({
               previousStreamKey: "",
             });
 
-            if (isTrack && queue.length > 0) {
+            if (isTrack && queue.hasPending()) {
               await pauseMs(TRACK_TOPIC_STEP_PAUSE_MILLISECONDS);
             }
 
@@ -246,7 +252,7 @@ export function createHiddenFrameTopicNavigation({
             );
           }
 
-          if (isTrack && queue.length > 0) {
+          if (isTrack && queue.hasPending()) {
             await pauseMs(TRACK_TOPIC_STEP_PAUSE_MILLISECONDS);
           }
         }

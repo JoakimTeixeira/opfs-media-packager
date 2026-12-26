@@ -6,9 +6,9 @@ interface SourcePageFetchResponse {
 }
 
 export type SegmentFetchOutcome =
-  | { readonly bytes: Uint8Array; readonly fatal: false }
+  | { readonly kind: "success"; readonly bytes: Uint8Array }
   | {
-      readonly bytes?: undefined;
+      readonly kind: "failure";
       readonly error: Error;
       readonly fatal: boolean;
       readonly status?: number;
