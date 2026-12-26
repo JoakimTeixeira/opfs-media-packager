@@ -28,11 +28,20 @@ export function topicUrl(item: Element, currentUrl: URL): string {
 
   const url = new URL(currentUrl.href);
 
-  const chapterId = /^chapter-(\d+)$/.exec(
+  const groupId = /^chapter-(\d+)$/.exec(
     item.closest('[id^="chapter-"]')?.id || "",
   )?.[1];
 
   const currentChapter = url.searchParams.get("capitulo");
+
+  // Some Track pages group Topics under sidebar chapter IDs while the URL
+  // identifies the enclosing Section. Rewrite only matching route chapters.
+  const hasRouteChapters =
+    !/^\/courses\/[^/]+\/\d+\/\d+\/\d+\/conteudos\/?$/.test(url.pathname) ||
+    !currentChapter ||
+    Boolean(document.getElementById(`chapter-${currentChapter}`));
+
+  const chapterId = hasRouteChapters ? groupId : undefined;
 
   if (chapterId && currentChapter && chapterId !== currentChapter) {
     url.pathname = url.pathname.replace(

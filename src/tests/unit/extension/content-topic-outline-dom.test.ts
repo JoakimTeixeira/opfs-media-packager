@@ -10,6 +10,23 @@ import {
 } from "../../../content/topic-outline-dom.ts";
 
 describe("page topic outline extraction", () => {
+  test("preserves the Track Section when sidebar groups use different identifiers", () => {
+    const group = document.createElement("section");
+    const topicElement = document.createElement("li");
+
+    group.id = "chapter-1058";
+    topicElement.id = "list-content-9824";
+    group.append(topicElement);
+
+    const currentUrl = new URL(
+      "https://academy.example.test/courses/course/177/168/178/conteudos?capitulo=178&conteudo=9823",
+    );
+
+    expect(topicUrl(topicElement, currentUrl)).toBe(
+      "https://academy.example.test/courses/course/177/168/178/conteudos?capitulo=178&conteudo=9824",
+    );
+  });
+
   test("should point to the selected chapter and lesson in course routes", () => {
     const chapter = document.createElement("section");
 

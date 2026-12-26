@@ -1,4 +1,5 @@
 import { stripTrailingSiteSuffixes } from "../lib/track/track-plan.ts";
+import { elementsWithDataValue } from "./data-attribute-values.ts";
 
 function isBackNavigationHeading(heading: string): boolean {
   return (
@@ -30,12 +31,15 @@ export function activeTopicDialogRoot(): Element | null {
   ];
 
   return (
-    dialogs.findLast((dialog) =>
-      Boolean(
-        dialog.querySelector(
-          '[data-testid="tip-tap-editor-content"], [data-circle="rich-text-content"], [data-circle="event-body"], [data-testid="post-body"], media-theme, hls-video, video, h1, h2',
-        ),
-      ),
+    dialogs.findLast(
+      (dialog) =>
+        Boolean(
+          dialog.querySelector(
+            '[data-testid="tip-tap-editor-content"], [data-testid="post-body"], media-theme, hls-video, video, h1, h2',
+          ),
+        ) ||
+        elementsWithDataValue(dialog, "rich-text-content").length > 0 ||
+        elementsWithDataValue(dialog, "event-body").length > 0,
     ) || null
   );
 }
@@ -51,23 +55,27 @@ export function activeTopicRoot(): Element | null {
 export function currentPageHeading(): string {
   const dialogRoot = activeTopicDialogRoot();
 
+  const eventHeading = (root: ParentNode): string =>
+    elementsWithDataValue(root, "event-title")
+      .map((heading) => cleanHeading(heading.textContent || ""))
+      .find(
+        (heading) => Boolean(heading) && !isBackNavigationHeading(heading),
+      ) || "";
+
   const dialogHeading = dialogRoot
-    ? firstNonEmptyHeading(dialogRoot, [
-        '[data-circle="event-title"]',
-        "h1",
-        "h2",
-      ])
+    ? eventHeading(dialogRoot) || firstNonEmptyHeading(dialogRoot, ["h1", "h2"])
     : "";
 
   if (dialogHeading) {
     return dialogHeading;
   }
 
-  const mainHeading = firstNonEmptyHeading(document, [
-    '[data-circle="event-title"]',
-    "main h1, [role=main] h1",
-    "main h2, [role=main] h2",
-  ]);
+  const mainHeading =
+    eventHeading(document) ||
+    firstNonEmptyHeading(document, [
+      "main h1, [role=main] h1",
+      "main h2, [role=main] h2",
+    ]);
 
   if (mainHeading && !isBackNavigationHeading(mainHeading)) {
     return mainHeading;

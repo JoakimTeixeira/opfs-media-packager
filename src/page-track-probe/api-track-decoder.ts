@@ -5,6 +5,7 @@ import {
   tryParseUrl,
 } from "./link-extraction.ts";
 import { extractMediaFromJson } from "./media-extraction.ts";
+import { extractDocumentsFromPayload } from "./topic-payload.ts";
 import type { DecodedEnvelopeResult, ProbedStream } from "./types.ts";
 
 const videoPlayerHostPattern =
@@ -12,6 +13,13 @@ const videoPlayerHostPattern =
 
 const EMBEDDED_PLAYER_API_TYPE_CODE = 7;
 const DIRECT_VIDEO_API_TYPE_CODE = 12;
+
+function isKnownVideoType(value: Record<string, unknown>): boolean {
+  return (
+    value.tipo === EMBEDDED_PLAYER_API_TYPE_CODE ||
+    value.tipo === DIRECT_VIDEO_API_TYPE_CODE
+  );
+}
 
 function looksLikeDirectVideoAddress(url: string): boolean {
   if (!isSafeHttpsUrl(url)) {
@@ -43,14 +51,18 @@ function decodedStreamFromValue(
   const extracted = extractMediaFromJson(value);
   const mediaUrl = embeddedMediaUrl(value) || extracted.mediaUrl;
 
-  const isKnownVideoType =
-    value.tipo === EMBEDDED_PLAYER_API_TYPE_CODE ||
-    value.tipo === DIRECT_VIDEO_API_TYPE_CODE;
-
   const url =
-    isKnownVideoType || looksLikeDirectVideoAddress(rawUrl) ? rawUrl : "";
+    isKnownVideoType(value) || looksLikeDirectVideoAddress(rawUrl)
+      ? rawUrl
+      : "";
 
-  if (!url && !mediaUrl) {
+  const documents = extractDocumentsFromPayload(
+    value,
+    typeof value.nome === "string" ? value.nome : "",
+    globalThis.location?.href || "",
+  );
+
+  if (!url && !mediaUrl && !documents) {
     return Object.freeze({ validEnvelope: true, stream: null });
   }
 
@@ -58,6 +70,7 @@ function decodedStreamFromValue(
     url,
     mediaUrl,
     subtitles: extracted.subtitles,
+    ...(documents ? { documents } : {}),
   });
 
   if (topicId) {

@@ -35,7 +35,10 @@ test("should refresh the popup's Track and video lists when navigating away and 
             '<div><a href="/c/' + track + '/sections/1/lessons/1"><span>' +
             title + ' Topic</span></a></div></div>';
           document.title = title + " Track";
-          fetch("/media/" + track + "/master.m3u8", { cache: "no-store" });
+          if (window.initialPageRendered) {
+            fetch("/media/" + track + "/master.m3u8", { cache: "no-store" });
+          }
+          window.initialPageRendered = true;
         }
         window.addEventListener("popstate", showPage);
         window.navigateTo = (path) => {
@@ -72,6 +75,13 @@ test("should refresh the popup's Track and video lists when navigating away and 
     await serviceWorker.evaluate(async (tabId) => {
       await chrome.tabs.sendMessage(tabId, { type: "collect-track-outline" });
     }, sourceTabId);
+
+    // Start the initial media request after the extension has initialized the tab.
+    await source.evaluate(() =>
+      fetch("/media/one/master.m3u8", { cache: "no-store" }).then(
+        () => undefined,
+      ),
+    );
 
     await expect
       .poll(

@@ -162,7 +162,7 @@ test("should deduplicate card grid links, extract open dialog media and inline P
           <dialog open>
             <h2>Skill Benchmarks</h2>
             <div data-testid="tip-tap-editor-content">
-              <div data-circle="rich-text-content">
+              <div data-content="rich-text-content">
                 <p>Review the attached research paper.</p>
                 <media-theme downloadurl="https://assets.example/media/skill-benchmarks.mp4"></media-theme>
                 <div class="inline-pdf-card">
