@@ -2,6 +2,55 @@ import { assert, test, vi } from "vitest";
 import { EXT_ID, TRACK_ORIGIN } from "./__mocks__/headless-track-scan-types.ts";
 import { extSender, harness } from "./__mocks__/headless-track-scan-setup.ts";
 
+test("keeps a detected video when the same navigation reports loading again", async () => {
+  harness.reset();
+  const tabId = 96;
+  const previousUrl = `${TRACK_ORIGIN}/previous`;
+  const pageUrl = `${TRACK_ORIGIN}/current`;
+  const manifestUrl = "https://media.example.net/current/master.m3u8";
+
+  harness.tabs.set(tabId, { id: tabId, url: previousUrl, title: "Previous" });
+  await harness.emitTabUpdated(tabId, { url: pageUrl, status: "loading" });
+
+  await vi.waitFor(() => {
+    const state = harness.sessionStore.get(`detections:${tabId}`) as
+      { pageUrl: string } | undefined;
+
+    assert.equal(state?.pageUrl, pageUrl);
+  });
+
+  await harness.chromeMock.storage.session.set({
+    [`detections:${tabId}`]: {
+      pageUrl,
+      streams: [{ url: manifestUrl, qualityOptions: [], subtitles: [] }],
+      subtitles: [],
+    },
+  });
+
+  await harness.emitTabUpdated(tabId, { status: "loading" });
+  await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+  const state = harness.sessionStore.get(`detections:${tabId}`) as {
+    streams: readonly { url: string }[];
+  };
+
+  assert.deepEqual(
+    state.streams.map(({ url }) => url),
+    [manifestUrl],
+  );
+
+  await harness.emitTabUpdated(tabId, { status: "complete" });
+  await harness.emitTabUpdated(tabId, { status: "loading" });
+
+  await vi.waitFor(() => {
+    const reloaded = harness.sessionStore.get(`detections:${tabId}`) as {
+      streams: readonly unknown[];
+    };
+
+    assert.deepEqual(reloaded.streams, []);
+  });
+});
+
 test("should keep the current track and video when a previous topic's popup refresh finishes late", async () => {
   harness.reset();
   const tabId = 92;

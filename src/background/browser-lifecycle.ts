@@ -38,7 +38,12 @@ export function registerBrowserLifecycle({
   triggerProbeNavigation,
   advanceWorkerProbe,
 }: BrowserLifecycleDependencies): void {
+  // A URL change already synchronizes the page state. Chrome can also emit a
+  // separate loading event for that same navigation after media is detected.
+  const navigatingUrls = new Map<number, string>();
+
   chrome.tabs.onRemoved.addListener(async (tabId) => {
+    navigatingUrls.delete(tabId);
     clearWorkerEarlyAdvance(tabId);
 
     await chrome.storage.session.remove([
@@ -150,14 +155,25 @@ export function registerBrowserLifecycle({
 
   chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (typeof changeInfo.url === "string" && changeInfo.url) {
+      navigatingUrls.delete(tabId);
+
+      if (tab?.status === "loading" || changeInfo.status === "loading") {
+        navigatingUrls.set(tabId, changeInfo.url);
+      }
+
       handleTabUrlChange(tabId, changeInfo.url).catch(() => {});
     }
 
-    if (changeInfo.status === "loading" && !changeInfo.url) {
+    if (
+      changeInfo.status === "loading" &&
+      !changeInfo.url &&
+      navigatingUrls.get(tabId) !== tab?.url
+    ) {
       handleTabReload(tabId, tab?.url || "").catch(() => {});
     }
 
     if (changeInfo.status === "complete") {
+      navigatingUrls.delete(tabId);
       handleTabLoadComplete(tabId, tab?.url || "").catch(() => {});
     }
   });

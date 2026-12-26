@@ -9,6 +9,7 @@ export const TRACK_ORIGIN = "https://training.example";
 export interface MockTab {
   readonly id: number;
   readonly url: string;
+  readonly status?: string;
   readonly windowId?: number;
   readonly title: string;
 }

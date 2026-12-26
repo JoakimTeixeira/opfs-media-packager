@@ -313,6 +313,14 @@ export function createHarness() {
       tabs.set(tabId, { ...existing, url: changeInfo.url });
     }
 
+    if (changeInfo.status) {
+      const existing = tabs.get(tabId);
+
+      if (existing) {
+        tabs.set(tabId, { ...existing, status: changeInfo.status });
+      }
+    }
+
     const tab = tabs.get(tabId);
 
     for (const listener of tabUpdatedListeners) {

@@ -284,7 +284,7 @@ export function createDetectionMessageHandlers({
       pageUrl,
       tab.title || "",
       state.subtitles,
-    );
+    ).catch(() => []);
 
     const activePageTitle =
       upgradedStreams[0]?.title || authoritativeTitle || pageHeading;
