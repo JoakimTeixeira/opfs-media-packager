@@ -52,6 +52,22 @@ test("should ignore an unrelated URL in a decoded Track response", async () => {
   expect(result).toEqual({ validEnvelope: true, stream: null });
 });
 
+test("should retain documents from a decoded Track topic without video", async () => {
+  const cachedStreamsById = new Map();
+  const { decodeApiTrackEnvelope } = createApiTrackDecoder(cachedStreamsById);
+
+  const response = await compressedEnvelope({
+    nome: "Reading notes",
+    body_html: "<p>Example Topic notes.</p>",
+  });
+
+  const result = await decodeApiTrackEnvelope(response, "42");
+
+  expect(result.validEnvelope).toBe(true);
+  expect(result.stream?.documents?.markdown).toContain("Example Topic notes.");
+  expect(cachedStreamsById.get("42")).toEqual(result.stream);
+});
+
 test("should reject a malformed compressed Track response", async () => {
   const { decodeApiTrackEnvelope } = createApiTrackDecoder(new Map());
 

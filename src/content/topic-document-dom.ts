@@ -1,3 +1,4 @@
+import { findExistingTopicEditor } from "./topic-editor-root.ts";
 import {
   countTopicCompanionDocuments,
   extractTopicCompanionDocumentsFromLinksAndHtml,
@@ -10,6 +11,7 @@ import {
   type TopicCompanionDocuments,
 } from "../lib/materials/topic-assets.ts";
 import { isDirectVideoUrl } from "../lib/media/stream-identity.ts";
+import { findApiTrackTopicBody } from "./api-track-topic-body.ts";
 import type {
   DomTopicLinkInput,
   createTopicFileDomService,
@@ -155,12 +157,20 @@ export function createTopicDocumentDomService(
   ): Element | null {
     const scope = containerRoot || document;
 
-    const matched = scope.querySelector(
-      '[data-testid="tip-tap-editor-content"] [data-circle="rich-text-content"], [data-testid="tip-tap-editor-content"], [data-circle="event-body"], [data-testid="post-body"], article .ProseMirror, main .ProseMirror, dialog .ProseMirror, [role="dialog"] .ProseMirror, .trix-content',
-    );
+    const matched = findExistingTopicEditor(scope);
 
     if (matched) {
       return matched;
+    }
+
+    const apiTopicBody = findApiTrackTopicBody(
+      pageUrl(),
+      isOutsideTopicBody,
+      commentsBoundary,
+    );
+
+    if (apiTopicBody) {
+      return apiTopicBody;
     }
 
     if (!dialogRoot) {
