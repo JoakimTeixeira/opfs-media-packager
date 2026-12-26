@@ -27,6 +27,8 @@ const allowedPublicIntegrationHosts = new Set([
   "vimeo.com",
   "www.vimeo.com",
   "player.vimeo.com",
+  "player.mediadelivery.net",
+  "b-cdn.net",
   "iframely.net",
   "www.iframely.net",
   "excalidraw.com",

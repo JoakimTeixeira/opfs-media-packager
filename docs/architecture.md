@@ -4,6 +4,10 @@ OPFS Media Packager reads supported pages, finds videos and companion files, and
 
 ## The extension and its environment
 
+The API Track adapter can read captions from Bunny's rendered video player
+(`player.mediadelivery.net`) when the media manifest is hosted on
+`b-cdn.net`. The sidebar Track adapter keeps its existing discovery behavior.
+
 Chrome runs the background coordinator as a **service worker**, a browser-managed program that can stop between events and start again when a message arrives. The coordinator receives each request from the extension pages, then schedules the scan or download work.
 
 Page readers inspect the open site, while extension pages show the popup, Track table, and download progress. When a reader finds page details, it reports them to the background coordinator. The coordinator checks the message sender and its contents before using them. It does not receive the person's sign-in credentials. Chrome keeps those credentials in the browser session and uses them when a media host requires a signed-in request.

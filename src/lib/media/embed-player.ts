@@ -7,8 +7,12 @@ import {
   type RawSubtitleTrack,
   type VideoQualityOption,
 } from "./hls-master.ts";
-import { normalizeEmbedPlayerUrl } from "./embed-player-url.ts";
+import {
+  isBunnyPlayerUrl,
+  normalizeEmbedPlayerUrl,
+} from "./embed-player-url.ts";
 import { extractProgressiveOptionsFromFiles } from "./embed-player-progressive.ts";
+import { parseBunnyPlayerConfig } from "./bunny-player-config.ts";
 
 export {
   extractNestedEmbedPlayerUrl,
@@ -333,6 +337,10 @@ export function parseEmbedPlayerConfig(
 ): ParsedEmbedPlayerConfig | null {
   if (!payloadText.trim()) {
     return null;
+  }
+
+  if (isBunnyPlayerUrl(baseUrl)) {
+    return parseBunnyPlayerConfig(payloadText, baseUrl);
   }
 
   const root = parseConfigRecordFromText(payloadText);

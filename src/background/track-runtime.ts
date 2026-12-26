@@ -132,6 +132,7 @@ export function createTrackRuntime(dependencies: TrackRuntimeDependencies) {
   });
 
   const { finalizeHiddenFrameTopic } = createHiddenFrameFinalizer({
+    resolveEmbedPlayerStream,
     collectDomDirectVideoInFrame,
     buildProbedStream,
     extractFrameDocuments,

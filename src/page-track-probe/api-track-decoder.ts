@@ -5,6 +5,7 @@ import {
   tryParseUrl,
 } from "./link-extraction.ts";
 import { extractMediaFromJson } from "./media-extraction.ts";
+import { isBunnyPlayerUrl } from "../lib/media/embed-player-url.ts";
 import { extractDocumentsFromPayload } from "./topic-payload.ts";
 import type { DecodedEnvelopeResult, ProbedStream } from "./types.ts";
 
@@ -19,6 +20,10 @@ function isKnownVideoType(value: Record<string, unknown>): boolean {
     value.tipo === EMBEDDED_PLAYER_API_TYPE_CODE ||
     value.tipo === DIRECT_VIDEO_API_TYPE_CODE
   );
+}
+
+function bunnyPlayerFields(rawUrl: string): { readonly embedUrl?: string } {
+  return isBunnyPlayerUrl(rawUrl) ? { embedUrl: rawUrl } : {};
 }
 
 function looksLikeDirectVideoAddress(url: string): boolean {
@@ -69,6 +74,7 @@ function decodedStreamFromValue(
   const stream: ProbedStream = Object.freeze({
     url,
     mediaUrl,
+    ...bunnyPlayerFields(rawUrl),
     subtitles: extracted.subtitles,
     ...(documents ? { documents } : {}),
   });
