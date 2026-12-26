@@ -5,6 +5,20 @@ const VIMEO_PUBLIC_HOST = /^(?:www\.)?vimeo\.com$/i;
 const IFRAMELY_HOST = /^(?:www\.)?iframely\.net$/i;
 const VIMEO_VIDEO_ID = /^\/(?:video\/)?(\d+)(?:\/([a-f0-9]+))?/i;
 const VIMEO_SHARE_PATH = /^\/share\/([a-f0-9-]{8,64})\/?$/i;
+const BUNNY_PLAYER_HOST = /^(?:player|iframe)\.mediadelivery\.net$/i;
+
+const BUNNY_PLAYER_PATH =
+  /^\/embed\/\d+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i;
+
+export function isBunnyPlayerUrl(value: unknown): boolean {
+  const parsed = safeHttpsUrl(value);
+
+  return Boolean(
+    parsed &&
+    BUNNY_PLAYER_HOST.test(parsed.hostname) &&
+    BUNNY_PLAYER_PATH.test(parsed.pathname),
+  );
+}
 
 function normalizeVimeoVideoUrl(parsed: URL): string | null {
   const videoMatch = VIMEO_VIDEO_ID.exec(parsed.pathname);
@@ -87,6 +101,10 @@ export function normalizeEmbedPlayerUrl(value: unknown): string | null {
     return null;
   }
 
+  if (isBunnyPlayerUrl(parsed.href)) {
+    return parsed.href;
+  }
+
   const vimeoTarget = normalizeVimeoTargetUrl(parsed);
 
   if (vimeoTarget) {
@@ -131,8 +149,9 @@ export function isDirectEmbedPlayerUrl(value: unknown): boolean {
   const parsed = new URL(normalized);
 
   return (
-    VIMEO_PLAYER_HOST.test(parsed.hostname) &&
-    VIMEO_VIDEO_ID.test(parsed.pathname)
+    isBunnyPlayerUrl(normalized) ||
+    (VIMEO_PLAYER_HOST.test(parsed.hostname) &&
+      VIMEO_VIDEO_ID.test(parsed.pathname))
   );
 }
 

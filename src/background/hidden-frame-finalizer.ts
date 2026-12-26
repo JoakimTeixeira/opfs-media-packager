@@ -1,4 +1,5 @@
 import { uniqueSubtitles } from "./subtitle-resolver.ts";
+import { resolveApiTrackBunnyPlayer } from "./api-track-bunny-player.ts";
 import {
   isDuplicateDocumentsForOtherTopic,
   isMismatchedTopicMarkdownTitle,
@@ -15,6 +16,14 @@ import type {
 } from "./types.ts";
 
 interface HiddenFrameFinalizerDependencies {
+  readonly resolveEmbedPlayerStream?: (
+    url: string,
+    sourceUrl: string,
+    subtitles: readonly SubtitleCandidate[],
+    ruleId: number,
+    title: string,
+    sourceTabId: number,
+  ) => Promise<ProbedStream | null>;
   readonly collectDomDirectVideoInFrame: (
     tabId: number,
     frameId: number,
@@ -60,6 +69,37 @@ interface HiddenFrameFinalizerDependencies {
   ) => Promise<SubtitleTrack[]>;
 }
 
+async function resolveHiddenFramePlayer(
+  context: FinalizeHiddenFrameContext,
+  stream: ProbedStream,
+  subtitles: readonly SubtitleTrack[],
+  resolvePlayer: HiddenFrameFinalizerDependencies["resolveEmbedPlayerStream"],
+): Promise<ProbedStream | null> {
+  if (subtitles.length || !resolvePlayer) {
+    return null;
+  }
+
+  const playerUrl = await resolveApiTrackBunnyPlayer(
+    stream.url,
+    context.targetUrl,
+    context.sourceTabId,
+    context.frameId,
+  );
+
+  if (!playerUrl) {
+    return null;
+  }
+
+  return resolvePlayer(
+    playerUrl,
+    context.targetUrl,
+    [],
+    context.slotRuleId,
+    context.item.fileTitle,
+    context.sourceTabId,
+  ).catch(() => null);
+}
+
 function hasInvalidFrameDocuments(
   context: FinalizeHiddenFrameContext,
   documents: TopicCompanionDocuments | undefined,
@@ -100,6 +140,7 @@ export function createHiddenFrameFinalizer(
     findLinkedVideoInFrame,
     incrementCheckedTopicCount,
     collectFrameDomSubtitles,
+    resolveEmbedPlayerStream,
   } = dependencies;
 
   async function finalizeDirectVideoIfAvailable(
@@ -274,6 +315,13 @@ export function createHiddenFrameFinalizer(
       ...fallbackDomTracks,
     ]);
 
+    const playerStream = await resolveHiddenFramePlayer(
+      context,
+      context.capturedStream,
+      mergedSubtitles,
+      resolveEmbedPlayerStream,
+    );
+
     const storeTopic = context.deferCountChecked
       ? storeDiscoveredTopic
       : storeDiscoveredTopicAndAdvance;
@@ -283,7 +331,11 @@ export function createHiddenFrameFinalizer(
       context.topicIndex,
       {
         ...context.capturedStream,
-        subtitles: mergedSubtitles,
+        ...(playerStream?.embedUrl ? { embedUrl: playerStream.embedUrl } : {}),
+        subtitles: uniqueSubtitles([
+          ...mergedSubtitles,
+          ...(playerStream?.subtitles || []),
+        ]),
         ...(linkedTitle ? { linkedTitle } : {}),
         ...(documents ? { documents } : {}),
       },

@@ -1,4 +1,6 @@
 import { normalizeEmbedPlayerUrl } from "../lib/media/embed-player.ts";
+import { isBunnyPlayerUrl } from "../lib/media/embed-player-url.ts";
+import { resolveApiTrackBunnyPlayer } from "./api-track-bunny-player.ts";
 import { externalRecord } from "../lib/security/external-values.ts";
 import { safeMediaUrl } from "../lib/security/security.ts";
 import { validatedDocumentsRecord } from "./document-validation.ts";
@@ -83,6 +85,19 @@ function resolveProbeJobStream({
   buildProbedStream,
   resolveEmbedPlayerStream,
 }: ProbeJobStreamDependencies): Promise<ProbedStream | null> {
+  const bunnyPlayerUrl = [job.embedUrl, job.rawUrl].find(isBunnyPlayerUrl);
+
+  if (bunnyPlayerUrl) {
+    return resolveEmbedPlayerStream(
+      bunnyPlayerUrl,
+      job.sourceUrl || sourceUrl,
+      job.subtitles,
+      ruleId,
+      title,
+      tabId,
+    );
+  }
+
   if (job.rawUrl) {
     return buildProbedStream(
       job.rawUrl,
@@ -207,9 +222,16 @@ export async function inspectProbeJob({
 }: InspectProbeJobDependencies): Promise<void> {
   const topicTitle = scan.topics[job.topicIndex]?.fileTitle || "";
   const streamTitle = `${topicTitle} ${scan.title || ""}`;
+  const topicUrl = scan.topics[job.topicIndex]?.url || "";
+
+  const playerUrl = job.embedUrl
+    ? ""
+    : await resolveApiTrackBunnyPlayer(job.rawUrl, topicUrl, tabId);
+
+  const resolvedJob = playerUrl ? { ...job, embedUrl: playerUrl } : job;
 
   const built = await resolveProbeJobStream({
-    job,
+    job: resolvedJob,
     sourceUrl,
     tabId,
     ruleId,
