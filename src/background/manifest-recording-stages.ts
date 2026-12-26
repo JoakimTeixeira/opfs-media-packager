@@ -7,7 +7,7 @@ import type {
   HlsMasterMetadata,
   VideoQualityOption,
 } from "../lib/media/hls-master.ts";
-import type { ProbedStream } from "./types.ts";
+import type { ProbedStream, TabDetectionState } from "./types.ts";
 
 const HTTP_SUCCESS_STATUS_MINIMUM = 200;
 const HTTP_CLIENT_ERROR_STATUS_MINIMUM = 400;
@@ -29,6 +29,34 @@ interface ManifestRecordingPageContext {
   readonly tabId: number;
   readonly pageUrl: string;
   readonly tabTitle: string;
+}
+
+interface ManifestPageGenerationDependencies {
+  readonly enqueueDetection: ManifestRecordingPreparationDependencies["enqueueDetection"];
+  readonly synchronizePageState: (
+    tabId: number,
+    pageUrl: string,
+  ) => Promise<TabDetectionState>;
+  readonly currentTabGeneration: (tabId: number) => number;
+}
+
+/** Binds a manifest to the synchronized page generation before asynchronous inspection. */
+export async function captureManifestPageGeneration(
+  tabId: number,
+  pageUrl: string,
+  dependencies: ManifestPageGenerationDependencies,
+): Promise<number | null> {
+  return dependencies.enqueueDetection(async () => {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+
+    if (tab?.url !== pageUrl) {
+      return null;
+    }
+
+    await dependencies.synchronizePageState(tabId, pageUrl);
+
+    return dependencies.currentTabGeneration(tabId);
+  });
 }
 
 function isEligibleManifestResponse(
