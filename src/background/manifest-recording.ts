@@ -21,6 +21,7 @@ import type {
 } from "../lib/media/hls-master.ts";
 import type { ProbedStream, TabDetectionState } from "./types.ts";
 import {
+  captureManifestPageGeneration,
   prepareManifestRecording,
   resolveManifestQualityOptions,
 } from "./manifest-recording-stages.ts";
@@ -294,7 +295,16 @@ export function createManifestRecordingService({
     }
 
     const { tabId, pageUrl, tabTitle } = pageContext;
-    const loadGeneration = currentTabGeneration(tabId);
+
+    const loadGeneration = await captureManifestPageGeneration(tabId, pageUrl, {
+      enqueueDetection,
+      synchronizePageState,
+      currentTabGeneration,
+    });
+
+    if (loadGeneration === null) {
+      return;
+    }
 
     const { manifestUrl, metadata } = await inspectAuthorizedManifest(
       details.url,
