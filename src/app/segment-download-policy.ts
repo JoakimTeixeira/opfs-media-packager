@@ -54,7 +54,7 @@ function isRateLimited(
 }
 
 export function nextSegmentRetryDelay(
-  outcome: Exclude<SegmentFetchOutcome, { readonly bytes: Uint8Array }>,
+  outcome: Extract<SegmentFetchOutcome, { readonly kind: "failure" }>,
   retryState: SegmentRetryState,
   onBackoff?: (status: number) => void,
 ): number | null {

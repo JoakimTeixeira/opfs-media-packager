@@ -27,6 +27,7 @@ describe("video segment retry policy", () => {
     const state = retryState();
 
     const outcome = {
+      kind: "failure" as const,
       error: new Error("Temporary network failure"),
       fatal: false,
     };
@@ -45,6 +46,7 @@ describe("video segment retry policy", () => {
     const backoff = vi.fn();
 
     const outcome = {
+      kind: "failure" as const,
       error: new Error("HTTP 429"),
       fatal: true,
       status: 429,
@@ -63,7 +65,12 @@ describe("video segment retry policy", () => {
 
     expect(
       nextSegmentRetryDelay(
-        { error: new Error("HTTP 404"), fatal: true, status: 404 },
+        {
+          kind: "failure",
+          error: new Error("HTTP 404"),
+          fatal: true,
+          status: 404,
+        },
         state,
       ),
     ).toBeNull();

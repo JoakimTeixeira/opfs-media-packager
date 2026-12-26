@@ -1,3 +1,4 @@
+import { createIndexedQueue } from "../lib/shared/indexed-queue.ts";
 import type { HeadlessProbeResult, ProbeTopicInput } from "./types.ts";
 
 const PROBE_MESSAGE_SOURCE = "opfs-media-packager";
@@ -76,7 +77,7 @@ export function createTopicProbeBatch(
     const unresolvedIndices: number[] = [];
     const unresolvedLinks: Record<string, string> = {};
     const unresolvedLinkLists: Record<string, readonly string[]> = {};
-    const queue = [...items];
+    const queue = createIndexedQueue(items);
 
     const workerCount = Math.min(
       apiTrackConcurrency,
@@ -85,8 +86,8 @@ export function createTopicProbeBatch(
 
     await Promise.all(
       Array.from({ length: workerCount }, async () => {
-        while (queue.length > 0 && !batchState.rateLimited) {
-          const item = queue.shift();
+        while (queue.hasPending() && !batchState.rateLimited) {
+          const item = queue.take();
 
           if (!item) {
             break;
@@ -128,7 +129,7 @@ export function createTopicProbeBatch(
     );
 
     if (batchState.rateLimited) {
-      for (const skipped of queue) {
+      for (const skipped of queue.remaining()) {
         unresolvedIndices.push(skipped.topicIndex);
       }
     }

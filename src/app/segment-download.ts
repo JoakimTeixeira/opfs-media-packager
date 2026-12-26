@@ -223,10 +223,11 @@ export function createSegmentDownloader(
 
     if (sourceResponse) {
       if (isSuccessfulHttpStatus(sourceResponse.status)) {
-        return { bytes: bytesFromBase64(sourceResponse.body), fatal: false };
+        return { kind: "success", bytes: bytesFromBase64(sourceResponse.body) };
       }
 
       return {
+        kind: "failure",
         error: new Error(`HTTP ${sourceResponse.status}`),
         fatal: isFatalSegmentHttpStatus(sourceResponse.status),
         status: sourceResponse.status,
@@ -247,12 +248,13 @@ export function createSegmentDownloader(
 
       if (response.ok) {
         return {
+          kind: "success",
           bytes: new Uint8Array(await response.arrayBuffer()),
-          fatal: false,
         };
       }
 
       return {
+        kind: "failure",
         error: new Error(`HTTP ${response.status}`),
         fatal: isFatalSegmentHttpStatus(response.status),
         status: response.status,
@@ -261,6 +263,7 @@ export function createSegmentDownloader(
     } catch (error) {
       if (attemptTimeout.isTimedOut()) {
         return {
+          kind: "failure",
           error: new Error("Segment request timed out."),
           fatal: false,
         };
@@ -299,7 +302,7 @@ export function createSegmentDownloader(
       try {
         const outcome = await attemptSegmentFetch(safeUrl, headers, signal);
 
-        if (outcome.bytes) {
+        if (outcome.kind === "success") {
           return outcome.bytes;
         }
 
