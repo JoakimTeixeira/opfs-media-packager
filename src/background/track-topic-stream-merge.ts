@@ -10,6 +10,7 @@ import {
   type VideoQualityOption,
 } from "../lib/media/hls-master.ts";
 import { streamIdentity } from "../lib/media/stream-identity.ts";
+import { uniqueBy } from "../lib/shared/unique-by.ts";
 import type { ProbedStream, TopicExtraVideo } from "./types.ts";
 
 const MAX_LINKED_TITLE_LENGTH = 240;
@@ -17,17 +18,10 @@ const MAX_LINKED_TITLE_LENGTH = 240;
 export function uniqueQualityOptions(
   qualityOptions: readonly VideoQualityOption[],
 ): VideoQualityOption[] {
-  return qualityOptions
-    .filter(
-      (qualityOption, index, all) =>
-        all.findIndex(
-          (item) => qualityOptionKey(item) === qualityOptionKey(qualityOption),
-        ) === index,
-    )
-    .sort(
-      (left, right) =>
-        Number.parseInt(right.label, 10) - Number.parseInt(left.label, 10),
-    );
+  return uniqueBy(qualityOptions, qualityOptionKey).sort(
+    (left, right) =>
+      Number.parseInt(right.label, 10) - Number.parseInt(left.label, 10),
+  );
 }
 
 export function cleanLinkedTitle(rawTitle: string): string {

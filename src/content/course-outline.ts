@@ -1,3 +1,4 @@
+import { uniqueBy } from "../lib/shared/unique-by.ts";
 import type {
   TrackOutline,
   UsableTrackTopic as TrackOutlineTopic,
@@ -53,10 +54,7 @@ export function createTrackOutline(
     ? chapterTopics
     : fallbackTrackTopics(dependencies, currentUrl, rootFolder);
 
-  const unique = topics.filter(
-    (item, index, all) =>
-      all.findIndex((other) => other.id === item.id) === index,
-  );
+  const unique = uniqueBy(topics, (item) => item.id);
 
   return unique.length ? { title: rootName, topics: unique } : null;
 }

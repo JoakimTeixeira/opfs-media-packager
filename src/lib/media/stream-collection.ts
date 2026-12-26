@@ -1,5 +1,6 @@
 import { qualityOptionKey } from "./hls-master.ts";
 import { streamIdentity } from "./stream-identity.ts";
+import { uniqueBy } from "../shared/unique-by.ts";
 
 export interface StreamQualityLike {
   readonly url?: string;
@@ -30,30 +31,22 @@ export function isExtensionOwnedPageUrl(
 function uniqueQualityOptions<Q extends StreamQualityLike>(
   values: readonly Q[],
 ): Q[] {
-  return values
-    .filter(
-      (value, index, all) =>
-        typeof value?.url === "string" &&
-        all.findIndex(
-          (other) =>
-            typeof other?.url === "string" &&
-            qualityOptionKey(other) === qualityOptionKey(value),
-        ) === index,
-    )
-    .sort(
-      (left, right) =>
-        Number.parseInt(right.label || "0", 10) -
-        Number.parseInt(left.label || "0", 10),
-    );
+  return uniqueBy(
+    values.filter((value) => typeof value?.url === "string"),
+    qualityOptionKey,
+  ).sort(
+    (left, right) =>
+      Number.parseInt(right.label || "0", 10) -
+      Number.parseInt(left.label || "0", 10),
+  );
 }
 
 function uniqueSubtitleTracks<S extends StreamSubtitleLike>(
   values: readonly S[],
 ): S[] {
-  return values.filter(
-    (value, index, all) =>
-      typeof value?.url === "string" &&
-      all.findIndex((other) => other?.url === value.url) === index,
+  return uniqueBy(
+    values.filter((value) => typeof value?.url === "string"),
+    (value) => value.url,
   );
 }
 

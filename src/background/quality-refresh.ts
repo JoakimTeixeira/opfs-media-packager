@@ -1,3 +1,4 @@
+import { uniqueBy } from "../lib/shared/unique-by.ts";
 import { uniqueQualityOptions } from "./track-topic-stream-merge.ts";
 import { mergeDetectedStreams } from "../lib/media/stream-collection.ts";
 import { masterUrlForDetectedManifest } from "../lib/media/player-adapters.ts";
@@ -87,9 +88,9 @@ export function createQualityRefreshService({
             url: metadata.isMaster ? manifestUrl : stream.url,
             kind: metadata.isMaster ? "master" : stream.kind,
             qualityOptions: nextOptions,
-            subtitles: [...stream.subtitles, ...metadata.subtitles].filter(
-              (track, index, all) =>
-                all.findIndex((item) => item.url === track.url) === index,
+            subtitles: uniqueBy(
+              [...stream.subtitles, ...metadata.subtitles],
+              (track) => track.url,
             ),
           };
         } catch {

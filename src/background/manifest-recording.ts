@@ -1,3 +1,4 @@
+import { uniqueBy } from "../lib/shared/unique-by.ts";
 import { boundedText } from "../lib/security/security.ts";
 import {
   externalRecord,
@@ -186,9 +187,9 @@ function updatedManifestStream(
     ...qualityOptions,
   ]);
 
-  const mergedSubtitles = [...existing.subtitles, ...metadata.subtitles].filter(
-    (track, index, all) =>
-      all.findIndex((item) => item.url === track.url) === index,
+  const mergedSubtitles = uniqueBy(
+    [...existing.subtitles, ...metadata.subtitles],
+    (track) => track.url,
   );
 
   return {
